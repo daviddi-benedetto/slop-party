@@ -30,14 +30,14 @@ function hot(m,U,uC,key,body,vhead='',vbody='',fhead=''){m.onBeforeCompile=s=>{O
 const LIT='{vec3 d=uC-vG;float l=length(d),k=max(0.,1.-l/.2);totalEmissiveRadiance+=vec3(1.,.3,.045)*k*k*(.25+1.1*max(0.,dot(normalize(vGn),d/l)))*uHeat;}';   // metal is lit by the fire it holds, on the side that faces it
 
 export default {id:'FlameStaff',name:'Flame Staff',desc:'Lobs fireballs that burst\nand leave a burn',tier:4,cls:'staff',
- auto:false,rpm:150,damage:22,head:1.3,mag:10,reload:1.8,equip:.4,spread:2.8,pellets:1,knock:.35,range:35,move:1,
- proj:{kind:'ball',color:SHOT,speed:32,gravity:5,radius:.15,life:2.4,explode:2,burn:8,trail:{color:SHOT,width:.13,life:.28},
+ auto:false,aim:'zoom',recoil:[1.2,.35],rpm:170,damage:32,head:1.3,mag:10,reload:1.8,equip:.4,spread:1.4,pellets:1,knock:.35,range:35,move:1,
+ proj:{kind:'ball',color:SHOT,speed:40,gravity:5,radius:.15,life:2.4,explode:2,burn:8,trail:{color:SHOT,width:.13,life:.28},
   build(k){const {THREE,mesh,ball,glow,mat,group,bake}=k,g=group(),r=.15,heart=glow(0xffd766,2.6),fl=glow(0xff4a06,1.15),deep=glow(0xc81c04,.8),char=mat(0x33201c,{rough:.85});   // a white-hot heart in a shell of swirling tongues and crust
    g.add(mesh(ball(r*.74,18),heart));const tg=(h,w)=>tongue(THREE,h,w,0).rotateX(Math.PI/2);const A=tg(r*2.5,r*.5),B=tg(r*1.9,r*.36);
    for(let i=0;i<5;i++){const a=i/5*TAU;g.add(mesh(A,fl,Math.cos(a)*r*.52,Math.sin(a)*r*.52,-r*.62,Math.sin(a)*.2,-Math.cos(a)*.2+.22*Math.sin(a),0))}
    for(let i=0;i<5;i++){const a=(i+.5)/5*TAU;g.add(mesh(B,deep,Math.cos(a)*r*.6,Math.sin(a)*r*.6,-r*.45,Math.sin(a)*.3,-Math.cos(a)*.3+.25*Math.sin(a),0))}
    for(let i=0;i<6;i++){const a=i*2.4,q=.35+.5*(i/6);g.add(mesh(new THREE.DodecahedronGeometry(r*.2),char,Math.cos(a)*r*q*.9,Math.sin(a)*r*q*.9,-r*.84*Math.sqrt(1-q*q*.7),i,i*2,0,[1,1,.7]))}return bake(g)}},
- hip:[.335,-.45,-.265],hipRot:[.7,.17,0],adsDist:.36,zoom:.85,kick:1.5,
+ hip:[.335,-.45,-.265],hipRot:[.7,.17,0],adsDist:.36,zoom:.82,kick:1.5,
  build(k){const {C,THREE,rbox,cylZ,ball,lathe,torus,mesh,mat,plastic,glow,bake,group}=k,V=THREE.Vector3,g=group(),st=group(),PI=Math.PI,H=PI/2;
   const U={uT:{value:0},uHeat:{value:1},uGem:{value:1},uA:{value:0},uB:{value:1.2}},gem=new V(0,0,HZ),std=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
   const brass=hot(std(0xf0a93a,.27,.78),U,gem,'lit',LIT),bronze=hot(std(0x9a5a22,.42,.65),U,gem,'lit',LIT),leather=mat(0xa82c22,{rough:.6}),seam=mat(0x5e1613,{rough:.75}),stud=mat(0xd3122c,{rough:.15,clear:1,emissive:0xff2a10,glow:.35});

@@ -26,8 +26,8 @@ const day=d=>new Date(d+'T12:00:00').toLocaleDateString('en',{day:'numeric',mont
 const diary=()=>load('squeaker.me',[]).filter(p=>p&&p.text).slice(0,6);
 bus.on('matchend',async e=>{try{const me=e.table?.find(r=>r.isMe);if(G.mode!=='rounds'||!me)return;const{WEAPONS:W}=await import('../weapons/index.js'),x=(n,w)=>n+' '+w+(n===1?'':'s'),gun=W?.[me.fav]?.name,a=me.awards?.[0],map=G.map?.name||'the arena';
  const text=[me.rank===1?`I won on ${map}!`:`Came ${['','','second','third'][me.rank]||me.rank+'th'} of ${e.table.length} on ${map}.`,`${x(me.kos,'knockout')}, got knocked out ${me.deaths===1?'once':me.deaths+' times'}.`,gun&&me.kos?`Best toy of the match: ${gun}.`:'',a?`They gave me the "${a.title}" award.`:''].filter(Boolean).join(' ');
- save('squeaker.me',[{me:1,key:'me'+Date.now(),t:Date.now()/1000|0,char:me.char,team:me.team,name:G.chars?.[me.char]?.name||me.char,text},...diary()].slice(0,6))}catch(err){console.warn('squeaker',err.message)}});
-let badge=null;const toy=p=>{const e=h('span.sq-face.sq-me',{'aria-hidden':'true'});(badge||=import('./hud.js').then(m=>m.face)).then(f=>e.innerHTML=f(p.char,p.team)).catch(()=>e.textContent=p.name?.[0]||'?');return e};
+ save('squeaker.me',[{me:1,key:'me'+Date.now(),t:Date.now()/1000|0,char:me.char,team:me.team,look:me.a?.look,name:me.a?.look?.name||G.chars?.[me.char]?.name||me.char,text},...diary()].slice(0,6))}catch(err){console.warn('squeaker',err.message)}});
+let badge=null;const toy=p=>{const e=h('span.sq-face.sq-me',{'aria-hidden':'true'});(badge||=import('./hud.js').then(m=>m.face)).then(f=>e.innerHTML=f(p.char,p.team,p.look)).catch(()=>e.textContent=p.name?.[0]||'?');return e};
 const words=s=>s.split(/(@[A-Za-z0-9]+)/).map(x=>x[0]==='@'&&D.people[x.slice(1)]?h('button.sq-at',{type:'button',onclick(e){e.stopPropagation();profile(x.slice(1))}},'@'+who(x.slice(1)).name):x);
 
 // ---- the tile in the menu ---------------------------------------------------------------------------------------------------

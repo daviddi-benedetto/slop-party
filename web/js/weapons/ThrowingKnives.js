@@ -31,10 +31,10 @@ function knife(k,col){const {THREE,C,mesh,lathe,torus,cyl,ball,rbox,extrude,star
 const COL=k=>[k.C.red,k.C.amber,k.C.teal];
 
 export default {id:'ThrowingKnives',name:'Throwing Knives',desc:'Six quick knives a hand\nlight on your feet',tier:0,cls:'thrown',
- auto:false,rpm:230,damage:34,head:2,mag:6,reload:.9,equip:.2,spread:.6,pellets:1,knock:.5,range:110,move:1.08,
- proj:{kind:'ball',color:0xdfe9f5,speed:52,gravity:7,radius:.07,life:2.5,spin:26,sticky:.8,trail:{color:0xf2f7ff,width:.05,life:.12},
+ auto:false,aim:'zoom',recoil:[.5,.2],rpm:230,damage:34,head:2,mag:6,reload:.9,equip:.2,spread:.6,pellets:1,knock:.5,range:110,move:1.08,
+ proj:{kind:'ball',color:0xdfe9f5,speed:60,gravity:7,radius:.07,life:2.5,spin:26,sticky:.8,trail:{color:0xf2f7ff,width:.05,life:.12},
   build(k){const o=knife(k,COL(k)[0]);o.position.z=.155;const r=k.group(o);r.rotation.z=Math.PI/2;r.scale.setScalar(1.35);return k.bake(k.group(r))}},   // on edge, so it cartwheels in the plane of its blade
- hip:[.2,-.165,-.31],hipRot:[.62,.2,-.1],adsDist:.36,zoom:.85,kick:.5,
+ hip:[.2,-.165,-.31],hipRot:[.62,.2,-.1],adsDist:.36,zoom:.8,kick:.5,
  build(k){const {THREE,C,mesh,lathe,cyl,torus,extrude,star,metal,bake}=k,g=new THREE.Group(),F=new THREE.Group(),hub=new THREE.Group(),dial=new THREE.Group(),brass=metal(0xe0a23c),pm=coat(k),H=Math.PI/2;
   F.rotation.x=.2;g.add(F);
   // the hub: a charcoal saucer below, a six-lobed cap on top that ratchets one click per throw, a brass star bolt through both

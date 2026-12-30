@@ -21,9 +21,9 @@ function disc(k,R=DR){const {THREE,extrude,mesh,lathe}=k,g=new THREE.Group(),st=
  for(let i=0;i<3;i++){const a=i*2.0944;g.add(mesh(paint(k,k.ball(.0066*q,8),0xe2281e),st,Math.cos(a)*.033*q,.009*q,Math.sin(a)*.033*q,0,0,0,[1,.6,1]))}
  return k.bake(g)}
 export default {id:'Ripper',name:'Ripper',desc:'Saw discs that bounce off walls\nand cut through three enemies',tier:2,cls:'heavy',
- auto:true,rpm:150,damage:38,head:1.4,pellets:1,mag:6,reload:1.8,equip:.4,spread:.8,knock:1.3,range:120,move:.96,
- proj:{kind:'disc',color:0xffc98a,speed:42,gravity:0,radius:.13,life:4,bounces:3,pierce:3,trail:{color:0xffd9a6,width:.1,life:.2},build:k=>disc(k,.17)},
- hip:[.2,-.265,-.42],hipRot:[.17,.14,.16],adsDist:.42,zoom:.85,kick:1.7,
+ auto:true,aim:'zoom',recoil:[1.6,.4],rpm:165,damage:46,head:1.4,pellets:1,mag:6,reload:1.8,equip:.4,spread:.8,knock:1.3,range:120,move:.96,
+ proj:{kind:'disc',color:0xffc98a,speed:48,gravity:0,radius:.13,life:4,bounces:3,pierce:3,trail:{color:0xffd9a6,width:.1,life:.2},build:k=>disc(k,.17)},
+ hip:[.2,-.265,-.42],hipRot:[.17,.14,.16],adsDist:.42,zoom:.82,kick:1.7,
  build(k){const {C,THREE,mesh,cyl,cylZ,lathe,extrude,tube,plastic,metal,mat,group,bake}=k,rbox=(w,h,d,r,q=2)=>k.rbox(w,h,d,r,q),torus=(R,r)=>new THREE.TorusGeometry(R,r,8,30),g=new THREE.Group(),st=new THREE.Group(),H=Math.PI/2,add=(...m)=>st.add(...m.flat());
   const red=plastic(0xdc2a20),coal=plastic(C.charcoal),cream=plastic(C.cream),brass=metal(C.gold),rub=mat(C.black,{rough:.85}),en=enamel(k,.72,.27);
   const sm3=q=>toCreasedNormals(q,.75),slab=(p,w,m,b=.012,X=0,r)=>mesh(sm3(extrude(soft(p,r),Math.max(.001,w-b*2),b,3).rotateY(H)),m,X),plan=(p,h,m,y,b=.01,r)=>mesh(sm3(extrude(soft(p,r),h-b*2,b,3).rotateX(-H)),m,0,y);

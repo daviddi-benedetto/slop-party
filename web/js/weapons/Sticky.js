@@ -11,13 +11,13 @@ function goo(k){if(gooMat)return gooMat;let s=11;const rnd=()=>(s=s*16807%214748
   for(let i=0;i<26;i++)dot(rnd()*w,rnd()*h,4+rnd()*rnd()*17,(x,y,r)=>{g.fillStyle='rgba(150,240,50,.8)';g.beginPath();g.arc(x,y,r,0,7);g.fill();g.fillStyle='rgba(46,150,12,.85)';g.beginPath();g.arc(x+r*.14,y+r*.16,r*.74,0,7);g.fill();g.fillStyle='rgba(226,255,170,.9)';g.beginPath();g.arc(x-r*.34,y-r*.36,r*.2,0,7);g.fill()})},{repeat:[1,1]});
  return gooMat=new k.THREE.MeshPhysicalMaterial({map,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.8,roughness:.3,clearcoat:.6,clearcoatRoughness:.12})}
 export default {id:'Sticky',name:'Sticky',desc:'Goo bombs cling to anything\nthen go off a second later',tier:2,cls:'heavy',
- auto:false,rpm:105,damage:72,head:1,mag:5,reload:2,equip:.4,spread:.8,pellets:1,knock:2.2,range:90,move:.96,
- proj:{kind:'ball',color:0x7be82a,speed:34,gravity:10,radius:.13,life:5,sticky:1.1,explode:3,spin:7,trail:{color:0x8df03a,width:.13,life:.28},
+ auto:false,aim:'zoom',recoil:[2,.4],rpm:90,damage:96,head:1,mag:5,reload:2,equip:.4,spread:.8,pellets:1,knock:2.2,range:90,move:.96,
+ proj:{kind:'ball',color:0x7be82a,speed:40,gravity:10,radius:.13,life:5,sticky:.9,explode:3,spin:7,trail:{color:0x8df03a,width:.13,life:.28},
   // a lumpy fistful of goo with a brass detonator button sunk in it
   build(k){const geo=k.ball(.13,26),p=geo.attributes.position,v=new k.THREE.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).normalize();const n=Math.sin(v.x*3.3+1)+Math.sin(v.y*3.9+2.2)+Math.sin(v.z*3.6+.5);v.multiplyScalar(.12*(1+.085*n));p.setXYZ(i,v.x,v.y,v.z)}geo.computeVertexNormals();
    const g=new k.THREE.Group(),m=goo(k),brass=k.metal(k.C.gold),coal=k.plastic(k.C.charcoal);g.add(k.mesh(geo,m),k.mesh(k.ball(.05,16),m,.085,.06,.02),k.mesh(k.ball(.042,14),m,-.085,-.045,-.045),k.mesh(k.ball(.045,14),m,-.025,.09,-.045));
    g.add(k.mesh(prof(k,[[.05,.095],[.056,.108],[.053,.124],[.04,.132],[0,.132]],24),coal),k.mesh(prof(k,[[.03,.12],[.031,.14],[.024,.15],[0,.153]],20),brass));return k.bake(g)}},
- hip:[.225,-.268,-.375],hipRot:[.02,.1,0],adsDist:.54,zoom:.85,kick:2,
+ hip:[.225,-.268,-.375],hipRot:[.02,.1,0],adsDist:.54,zoom:.82,kick:2,
  build(k){const {C,THREE,mesh,cyl,cylZ,ball,plastic,metal,extrude,tube,bake}=k,g=new THREE.Group(),b=new THREE.Group(),P=Math.PI,u=g.userData,rbox=(w,h,d,r,q=2)=>k.rbox(w,h,d,r,q),torus=(R,r,n=20)=>new THREE.TorusGeometry(R,r,8,n),add=(...m)=>b.add(...m),
    olive=plastic(OLIVE),coal=plastic(C.charcoal),cream=plastic(C.cream),brass=metal(C.gold),slime=goo(k);
   // --- barrel: short and wide, moulded ribs, a rolled brass mouth with a dark bore

@@ -1,0 +1,16 @@
+SLOP PARTY
+
+1. Unpack the whole zip into a folder of your own, for example C:\Games.
+2. Open that folder and double click "Slop Party.exe".
+
+The first time, Windows may say "Windows protected your PC", because this game
+is not signed by a company. Click "More info", then "Run anyway".
+
+F11 or Alt+Enter   window or full screen
+Alt+F4             quit
+
+The game needs no internet and installs nothing. To remove it, delete the
+folder, and C:\Users\<you>\AppData\Roaming\Slop Party (your settings).
+
+If it says your graphics card is not helping: install the newest graphics
+driver, restart, and try again.

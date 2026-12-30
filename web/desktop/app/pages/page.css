@@ -1,0 +1,9 @@
+/* Plain messages from the app itself, in the look of the game's cream panels. */
+@font-face{font-family:Fredoka;src:url(slop://game/fonts/Fredoka.ttf);font-weight:300 700}
+@font-face{font-family:"Lilita One";src:url(slop://game/fonts/LilitaOne.ttf)}
+html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#8fd0f5;color:#2e333d;font:500 clamp(16px,1.5vw,24px)/1.45 Fredoka,"Segoe UI",sans-serif;user-select:none}
+main{max-width:34em;margin:1em;padding:1.6em 2em 1.8em;background:#fff1d6;border-radius:22px;box-shadow:0 .4em 0 #dcc49a,0 1.2em 2.4em #1c3a5240}
+h1{margin:0 0 .5em;font:400 2em/1.1 "Lilita One",sans-serif}p{margin:.6em 0}ol{margin:.6em 0;padding-left:1.3em}li{margin:.35em 0}
+.name{display:block;margin:.5em 0;padding:.6em .8em;background:#fff;border-radius:14px;font-weight:600;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
+button{margin-top:.8em;padding:.55em 1.6em;font:400 1.15em "Lilita One",sans-serif;color:#2e333d;background:#ffb52e;border:0;border-radius:16px;box-shadow:0 .28em 0 #c98412;cursor:pointer}
+button:hover,button:focus-visible{background:#ffc557;outline:4px solid #2e333d;outline-offset:3px}button:active{transform:translateY(.2em) scale(.98,.94);box-shadow:0 .08em 0 #c98412}

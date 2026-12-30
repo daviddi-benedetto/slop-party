@@ -1,6 +1,6 @@
 // The eyes of the game: first-person view, view kicks, shake, freeze frames, slow motion, death camera and victory orbit.
-// Rule: weight comes from roll, position and field of view. Anything that moves the aim point is tiny and is back before
-// the next shot, because shots go along actor.yaw/pitch, not along the camera.
+// Rule: a shot really turns the player's aim (recoil() moves actor.yaw/pitch, so bullets always go to the middle of the ring) and then
+// gives 90% of it back. Everything else about a shot (roll, push, field of view, shake) moves only the picture.
 import {Vector3,Quaternion,Matrix4} from 'three';
 import {bus,clamp,damp,lerp,smooth,easeOut,wrapPi,Spring,DEG,TAU} from '../util.js';
 import {G} from './state.js';
@@ -11,10 +11,11 @@ const T={
  sprintFov:5, speedFov:9, slideFov:3, dashFov:7, padFov:7,             // deg on top of settings.fov
  slideRoll:4, wallRoll:14, strafeRoll:.9,                              // deg
  landDip:.2, landPitch:1.1,                                            // at a 15 m/s landing
- kickPitch:.7, kickRoll:.55, kickFov:.9, kickBack:.018,                // per point of weapon kick
- heavePitch:1.1, heaveBack:.03,                                        // slow second push of big guns, per point above 1
+ kickRoll:.6, kickFov:1.1, kickBack:.021, kickShake:.15,               // per point of weapon kick (the climb is the weapon's own recoil:[up,side] in deg)
+ heaveBack:.03,                                                        // slow second push of big guns, per point above 1
+ climbIn:38, climbOut:7, climbKeep:.1, climbMax:7,                     // recoil: how fast it hits, how fast it settles, the part that stays, where a long burst stops climbing (deg)
  shakePitch:.8, shakeRoll:3.6, shakePos:.075, shakeRate:15, shakeFade:1.7,
- koStop:.05, heavyStop:.025, meleeStop:.06, meleeKoStop:.085, heavyDmg:60,
+ koStop:.05, heavyStop:.025, slashStop:.045, slamStop:.06, meleeKoStop:.06, heavyDmg:60,
  deadDist:3.4, winDist:4.7};
 
 /** A spring you kick by the height you want it to reach. w = speed (rad/s), z = damping (1 = no bounce). */
@@ -48,14 +49,15 @@ export class CameraRig{
   this.third=false;                                                    // true while we look at our own toy from outside
   this.mode='eye';this.t=0;                                            // eye | dead | win, and seconds in it
   this.trauma=0;this.clock=0;this.speedFov=0;this.roll=0;this.step=0;this.climb=0;this.eye=1.42;this.ads=0;this.show=null;this.side=1;this.slideSide=1;this.sinceShot=9;this.shotTime=-1;
-  this.kp=new Kick(36,.98,4*DEG);this.kr=new Kick(26,.6,5*DEG);this.kf=new Kick(26,.8,9);this.kb=new Kick(30,.8,.09);   // shots
-  this.hp=new Kick(13,.9,5*DEG);this.hb=new Kick(13,.9,.12);           // slow heave of big guns
+  this.kr=new Kick(26,.6,5*DEG);this.kf=new Kick(26,.8,9);this.kb=new Kick(30,.8,.09);   // shots
+  this.hb=new Kick(13,.9,.12);           // slow heave of big guns
   this.fp=new Kick(20,.75,2.2*DEG);this.fr=new Kick(15,.55,6*DEG);this.sx=new Kick(18,.7,.1);this.sz=new Kick(18,.7,.1);  // being shoved
   this.dip=new Kick(13,.62,.3);this.dp=new Kick(16,.75,2*DEG);this.boost=new Kick(9,.85,14);                              // landings; dash and pads
-  this.springs=[this.kp,this.kr,this.kf,this.kb,this.hp,this.hb,this.fp,this.fr,this.sx,this.sz,this.dip,this.dp,this.boost];
+  this.springs=[this.kr,this.kf,this.kb,this.hb,this.fp,this.fr,this.sx,this.sz,this.dip,this.dp,this.boost];
   this.last=V();this.lastVy=0;this.lastGround=false;this.safe=V();this.fresh=true;
   this.from=V();this.fromQ=new Quaternion();this.fromFov=60;this.pivot=V();this.dist=0;this.yaw=0;this.wide=false;this.void=false;this.killer=null;
   this.stop={t:0,scale:1,cool:0};this.slo={t:0,scale:1,ease:.4,len:.4};this.wrote=1;
+  this.rc={up:0,back:0,pend:0,side:0,after:null};this.kickX=this.kickY=0;                                                 // recoil in radians: applied, still to give back, still to come; this frame's turn (the gun on screen reads it)
   this.listen()}
 
  // -------------------------------------------------------------- public tools
@@ -63,19 +65,20 @@ export class CameraRig{
  hitstop(sec,scale=.04){if(this.stop.cool>0&&this.stop.t<=0)return;if(sec>this.stop.t){this.stop.t=sec;this.stop.scale=scale}this.stop.cool=sec+.09}
  slowmo(scale,sec,ease=.4){Object.assign(this.slo,{t:sec+ease,scale,ease:Math.max(.01,ease),len:sec})}
  /** Forget every kick and start clean in the player's eyes (spawn, new match, teleport). */
- reset(){for(const s of this.springs)s.set(0);this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.fresh=true;this.mode='eye';this.t=0;this.third=false}
+ reset(){for(const s of this.springs)s.set(0);Object.assign(this.rc,{up:0,back:0,pend:0,side:0,after:null});this.kickX=this.kickY=0;this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.fresh=true;this.mode='eye';this.t=0;this.third=false}
 
  // -------------------------------------------------------------- what the world does to the view
  listen(){const me=a=>a&&a===G.me,on=(n,f)=>bus.on(n,e=>e&&f(e));
   on('shot',e=>{if(!me(e.a)||e.def?.cls==='melee'||this.shotTime===G.time)return;this.shotTime=G.time;
-   const k=e.def?.kick??1,rest=Math.min(this.sinceShot,gap(e)),quick=clamp(rest/.16,.1,1),soft=clamp(rest/.12,.6,1),slow=clamp(rest/.6,0,1),z=this.zoomScale()*(1-.35*this.ads);this.sinceShot=0;
+   const k=e.def?.kick??1,rest=Math.min(this.sinceShot,gap(e)),soft=clamp(rest/.12,.6,1),slow=clamp(rest/.6,0,1),z=this.zoomScale()*(1-.35*this.ads);this.sinceShot=0;
    this.side=Math.random()<.7?-this.side:this.side;                    // mostly left, right, left, right
-   this.kp.to(T.kickPitch*k*quick*z*DEG);this.kr.to(T.kickRoll*k*soft*z*this.side*DEG);this.kf.to(T.kickFov*k*soft*(1-.5*this.ads));this.kb.to(T.kickBack*k*soft);
-   if(k>1){const h=(k-1)*slow;this.hp.to(T.heavePitch*h*z*DEG);this.hb.to(T.heaveBack*h);this.shake(.1*h)}});
+   this.recoil(e.def,k);this.kr.to(T.kickRoll*k*soft*z*this.side*DEG);this.kf.to(T.kickFov*k*soft*(1-.5*this.ads));this.kb.to(T.kickBack*k*soft);
+   this.trauma=Math.max(this.trauma,Math.min(.62,this.trauma*.6+T.kickShake*(.6+k)*soft*(1-.4*this.ads)));   // one bang jolts, a burst rattles, neither piles up
+   if(k>1)this.hb.to(T.heaveBack*(k-1)*slow)});
   on('hit',e=>{if(me(e.v)&&e.dmg>0)this.shoved(e.dir,clamp(e.dmg/45,e.dmg<8?.03:.18,1.3)*(e.melee?1.35:1));   // burn and poison ticks barely nudge
    if(!me(e.a)||me(e.v))return;const d=e.dmg||0;
    if(e.killed){this.kf.to(-3);return}                                 // the ko event does the freeze
-   if(e.melee){this.hitstop(T.meleeStop);this.shake(.16);this.kr.to(1.1*this.side*DEG);this.kf.to(-1.6)}
+   if(e.melee){this.hitstop(e.def?.melee?.style==='slam'?T.slamStop:T.slashStop);this.shake(.16);this.kr.to(1.1*this.side*DEG);this.kf.to(-1.6)}
    else if(d>=T.heavyDmg&&e.kind!=='burn'&&e.kind!=='poison'){this.hitstop(T.heavyStop,.08);this.shake(.08)}});
   on('ko',e=>{if(me(e.v)){this.killer=e.a&&e.a!==e.v?e.a:null;this.shake(.5);return}
    if(me(e.a)){this.hitstop(e.melee?T.meleeKoStop:T.koStop);this.shake(e.melee?.28:.18)}});
@@ -106,6 +109,20 @@ export class CameraRig{
  motion(){return Math.min(1,shakeSetting())}
  zoomScale(){return clamp(G.me?.zoomFov||1,.15,1)}                     // through a scope the same angle looks bigger
 
+ // -------------------------------------------------------------- recoil
+ /** A shot throws the aim up and a little to one side. Long bursts climb less and less, so an automatic gun ends in a rattle, not in the sky. */
+ recoil(def,k){const r=def?.recoil||[k*.9,k*.25],R=this.rc,S=.35+.65*Math.min(1.4,shakeSetting()),a=.75+.25*(1-this.ads),c=clamp(1-(R.up+R.back)/(T.climbMax*DEG),.12,1);
+  R.pend+=r[0]*DEG*S*a*c*(.9+Math.random()*.2);R.side+=(Math.random()*2-1)*r[1]*DEG*S*a}
+ /** Turn the aim: in fast, wait until the gun is quiet, back slowly. What the player already pulled down is theirs and is not taken again. */
+ settle(a,dt){const R=this.rc;this.kickX=this.kickY=0;if(!R.up&&!R.back&&!R.pend&&!R.side){R.after=null;return}
+  if(R.after!=null){let down=Math.max(0,R.after-a.pitch);const t=Math.min(down,R.back);R.back-=t;R.up=Math.max(0,R.up-(down-t))}
+  let y=0,x=0;if(Math.abs(R.pend)+Math.abs(R.side)>2e-5){const k=1-Math.exp(-T.climbIn*dt);y=R.pend*k;x=R.side*k;R.pend-=y;R.side-=x;R.up+=y;if(R.pend+Math.abs(R.side)<4e-5){R.pend=R.side=0}}
+  else R.pend=R.side=0;
+  const quiet=Math.max(.12,a.stats?.auto?1.3*(a.stats?.interval||0):0);
+  if(this.sinceShot>quiet&&R.up>0){R.back=Math.min(R.back+R.up*(1-T.climbKeep),6*DEG);R.up=0}
+  if(R.back>0){const s=Math.min(R.back,R.back*T.climbOut*dt+.5*DEG*dt);R.back-=s;y-=s;if(R.back<1e-6)R.back=0}
+  const p=clamp(a.pitch+y,-1.54,1.54);this.kickY=p-a.pitch;this.kickX=x;a.pitch=p;a.yaw+=x;R.after=p}
+
  // -------------------------------------------------------------- time
  calm(){this.stop.t=this.stop.cool=this.slo.t=0;if(G.slow===this.wrote)G.slow=1;this.wrote=1}
  time(dt){const s=this.stop,o=this.slo;let f=1;s.cool=Math.max(0,s.cool-dt);
@@ -124,7 +141,7 @@ export class CameraRig{
   const mode=this.show?'win':!a.alive&&G.phase!=='countdown'&&G.phase!=='loading'?'dead':'eye';
   if(mode!==this.mode)this.enter(mode,a,cam);
   cam.rotation.order='YXZ';
-  if(mode==='eye')this.eyeView(a,cam,dt);else this.outside(a,cam,dt);
+  if(mode==='eye'){this.settle(a,dt);this.eyeView(a,cam,dt)}else this.outside(a,cam,dt);
   cam.updateMatrixWorld()}
  setFov(cam,f){if(Math.abs(cam.fov-f)>.005||cam.aspect!==this.aspect){cam.fov=f;this.aspect=cam.aspect;cam.updateProjectionMatrix()}}
  /** Shake for this frame: out.x pitch, out.y yaw, out.z roll (radians); this.off = metres in view space. */
@@ -153,7 +170,7 @@ export class CameraRig{
   f=2*Math.atan(Math.tan(f*DEG/2)*zoom)/DEG;this.setFov(cam,f);
   // Direction: the player's aim plus kicks.
   const r=this.rattle(v2,zs*(1-.45*ads)),k=S;
-  const pitch=clamp(a.pitch+(this.kp.x+this.hp.x+this.fp.x)*Math.min(1.2,.35+k*.65)+this.dp.x+r.x,-1.565,1.565),rot=this.roll+(this.kr.x+this.fr.x)*k+r.z;
+  const pitch=clamp(a.pitch+this.fp.x*Math.min(1.2,.35+k*.65)+this.dp.x+r.x,-1.565,1.565),rot=this.roll+(this.kr.x+this.fr.x)*k+r.z;
   cam.rotation.set(pitch,a.yaw+r.y,rot);
   // Position: feet, smoothed eye height, dips, and pushes in view space. The eye never leaves the body or enters a ceiling.
   const px=this.sx.x*k+this.off.x,pz=(this.kb.x+this.hb.x)*(1-.4*ads)+this.sz.x*k,lim=(a.radius||.4)*.45;

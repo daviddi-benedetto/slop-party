@@ -16,7 +16,7 @@ const puff=o=>G.fx.particles?.burst?.(o);
 
 // ---------- drawing tools ----------
 /** Many copies of one toy part: one InstancedMesh per material. */
-class Inst{constructor(proto,n,parent,still){this.n=n;this.m=proto.children.map(c=>{const I=new THREE.InstancedMesh(c.geometry,c.material,n);I.castShadow=c.castShadow&&(!still||c.material.metalness>.5);I.receiveShadow=true;I.frustumCulled=false;if(!still)I.instanceMatrix.setUsage(THREE.DynamicDrawUsage);parent.add(I);return I})}
+class Inst{constructor(proto,n,parent,still){this.n=n;this.m=proto.children.map(c=>{const I=new THREE.InstancedMesh(c.geometry,c.material,n);I.castShadow=c.castShadow&&(!still||c.material===ghost||c.material.metalness>.5);I.receiveShadow=c.material!==ghost;I.frustumCulled=false;if(!still)I.instanceMatrix.setUsage(THREE.DynamicDrawUsage);parent.add(I);return I})}
  set(i,m){for(const I of this.m){I.setMatrixAt(i,m);I.instanceMatrix.needsUpdate=true}}
  color(i,c){for(const I of this.m){I.setColorAt(i,c);I.instanceColor.needsUpdate=true}}
  dispose(){for(const I of this.m)I.dispose()}}
@@ -24,7 +24,7 @@ class Inst{constructor(proto,n,parent,still){this.n=n;this.m=proto.children.map(
 const top=(p,n)=>lathe(p.reverse(),n);
 /** Lamp plastic: the copy's colour is its light. Dark colour = switched off. */
 const lamp=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35});lamp.name='lamp';
-lamp.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','float L=max(vColor.r,max(vColor.g,vColor.b));diffuseColor.rgb*=.75;totalEmissiveRadiance+=vColor.rgb*smoothstep(.1,.9,L)*.85;')};
+lamp.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#ifdef USE_COLOR\nfloat L=max(vColor.r,max(vColor.g,vColor.b));diffuseColor.rgb*=.75;totalEmissiveRadiance+=vColor.rgb*smoothstep(.1,.9,L)*.85;\n#endif\n')};
 /** Rune light: vertices carry aIdx (which rune); uFill runes are lit, a slow wave runs round the ring. */
 function runeMat(){const u={uFill:{value:RUNES},uTime:{value:0},uCol:{value:new THREE.Color()},uFlash:{value:0}},m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.4});m.userData.u=u;m.customProgramCacheKey=()=>'shrineRune';
  m.onBeforeCompile=s=>{Object.assign(s.uniforms,u);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aIdx;varying float vI;').replace('#include <begin_vertex>','#include <begin_vertex>\nvI=aIdx;');
@@ -43,6 +43,17 @@ function wedge(a,b,span,h,bev){const s=new THREE.Shape(),g=bev/((a+b)/2);s.absar
 const around=(n,r,f,off=0)=>Array.from({length:n},(_,i)=>{const a=(i+off)/n*TAU,g=f(i);const o=g.isObject3D?group(g):g;o.position.set(Math.sin(a)*r,0,Math.cos(a)*r);o.rotation.y=a;return o});
 const plusShape=(R,w)=>[[-w,-R],[w,-R],[w,-w],[R,-w],[R,w],[w,w],[w,R],[-w,R],[-w,w],[-R,w],[-R,-w],[-w,-w]];
 const box=new THREE.Box3();
+/** One coarse body that only throws a shadow: all parts melted, corners snapped to a grid (size/n), flat leftovers dropped. A 20,000 triangle gun becomes about 1,000, its soft shadow looks the same. */
+const ghost=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});ghost.name='shadow only';
+function shadowBody(root,n=30,pick=()=>true){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),V=[],at=new Map(),I=[],p=new THREE.Vector3(),m=new THREE.Matrix4(),tri=[0,0,0];let step=0;box.makeEmpty();const bb=new THREE.Box3();
+ const parts=[];root.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.visible&&o.castShadow&&!o.material.transparent&&pick(o)){parts.push(o);if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();box.union(bb.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv,o.matrixWorld)))}});if(!parts.length)return null;const s=box.getSize(new THREE.Vector3());step=Math.max(s.x,s.y,s.z)/n;
+ const seen=new Set();for(const o of parts){const a=o.geometry.attributes.position,ix=o.geometry.index,c=ix?ix.count:a.count;m.multiplyMatrices(inv,o.matrixWorld);
+  for(let i=0;i<c;i++){p.fromBufferAttribute(a,ix?ix.getX(i):i).applyMatrix4(m);const k=Math.round(p.x/step)*4000003+Math.round(p.y/step)*2003+Math.round(p.z/step);let v=at.get(k);if(v===undefined){at.set(k,v=V.length/3);V.push(p.x,p.y,p.z)}tri[i%3]=v;
+   if(i%3===2&&tri[0]!==tri[1]&&tri[1]!==tri[2]&&tri[0]!==tri[2]){const q=[...tri].sort((x,y)=>x-y).join();if(!seen.has(q)){seen.add(q);I.push(...tri)}}}
+  o.castShadow=false}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setIndex(I);const b=new THREE.Mesh(g,ghost);b.castShadow=true;b.receiveShadow=false;return b}
+/** Swap the shadows of a finished toy part for one coarse body. */
+const thrift=(g,n,pick)=>{const b=shadowBody(g,n,pick);if(pick)dim(g);if(b)g.add(b);return g};const dim=g=>{for(const m of g.children)m.castShadow=false;return g};
 
 // ---------- summoning circle model ----------
 // Rune strokes on a small grid: [x1,y1,x2,y2]…
@@ -98,13 +109,13 @@ function buildProtos(){if(protos)return protos;
  const LD=group(mesh(rbox(.58,.12,.32,.05,4),grn,0,.05,.15),mesh(rbox(.59,.028,.33,.012,2),enam,0,.008,.15),mesh(rbox(.49,.012,.23,.006,1),pit,0,-.008,.15),mesh(extrude(plusShape(.075,.026),.014,.007,2),wht,-.0,.112,.15,-Math.PI/2),
   mesh(rbox(.09,.06,.03,.012,2),brass,0,.012,.318),mesh(ball(.016,10),old,0,.006,.335),...[-1,1].map(s=>mesh(cyl(.018,.018,.09,12),brass,s*.17,.0,-.008,0,0,Math.PI/2)),
   mesh(tube([[-.17,.09,.15],[-.165,.17,.15],[-.1,.205,.15],[.1,.205,.15],[.165,.17,.15],[.17,.09,.15]],.016,24),brass),mesh(cyl(.028,.028,.17,16),mat(C.wood,{rough:.5,clear:.4}),0,.205,.15,0,0,Math.PI/2),...[-1,1].map(s=>mesh(cyl(.036,.036,.02,16),brass,s*.17,.112,.15)));
- const b=K.bake;return protos={st:b(st),runes:mergeRunes(runes),orbs,hoop:b(hoop),beads:b(group(...beads)),orb:b(group(mesh(ball(.105,20),lamp))),PB:b(PB),SP:b(SP),PT:b(PT),chev:b(chev),HB:b(HB),pip:b(pip),TN:b(TN),LD:b(LD),beam:new THREE.CylinderGeometry(.62,.24,2.3,40,1,true)}}
+ const b=K.bake;return protos={st:thrift(b(st),70,o=>o.material.metalness>.5),runes:mergeRunes(runes),orbs,hoop:thrift(b(hoop),36),beads:dim(b(group(...beads))),orb:dim(b(group(mesh(ball(.105,20),lamp)))),PB:dim(b(PB)),SP:dim(b(SP)),PT:thrift(b(PT),26),chev:dim(b(chev)),HB:dim(b(HB)),pip:dim(b(pip)),TN:thrift(b(TN),16),LD:thrift(b(LD),14),beam:new THREE.CylinderGeometry(.62,.24,2.3,40,1,true)}}
 function mergeRunes(list){let n=0;for(const g of list)n+=g.attributes.position.count;const o=new THREE.BufferGeometry();for(const [k,s] of [['position',3],['normal',3],['aIdx',1]]){const a=new Float32Array(n*s);let i=0;for(const g of list){a.set(g.attributes[k].array,i);i+=g.attributes[k].array.length}o.setAttribute(k,new THREE.BufferAttribute(a,s))}return o}
 
 // ---------- the weapons on show ----------
 const shows={};
 /** One display copy per weapon, centred, about a metre long. Built once, lent to one circle at a time. */
-function show(id){if(id in shows)return shows[id];const d=WEAPONS[id];let o=null;try{const g=d.build(K),h=new THREE.Group();box.setFromObject(g);const s=box.getSize(new THREE.Vector3()),k=Math.min(1.15/Math.max(s.x,s.y,s.z),3);box.getCenter(g.position).multiplyScalar(-1);h.add(g);h.scale.setScalar(k);const w=new THREE.Group();w.add(h);w.userData={g,d,used:null};w.visible=false;o=w}catch(e){console.warn('shrine show '+id,e.message)}return shows[id]=o}
+function show(id){if(id in shows)return shows[id];const d=WEAPONS[id];let o=null;try{const g=d.build(K),h=new THREE.Group();box.setFromObject(g);const s=box.getSize(new THREE.Vector3()),k=Math.min(1.15/Math.max(s.x,s.y,s.z),3);box.getCenter(g.position).multiplyScalar(-1);h.add(g);h.scale.setScalar(k);const sh=shadowBody(g);if(sh)g.add(sh);const w=new THREE.Group();w.add(h);w.userData={g,d,used:null};w.visible=false;o=w}catch(e){console.warn('shrine show '+id,e.message)}return shows[id]=o}
 const held=a=>a?.weapon?.def?.tier??0,WT=[0,5,4.5,2.5,1.5];
 /** Next weapon to show: rarer tiers less often, never below minTier, not what the taker holds, not shown elsewhere or lately. */
 function nextId(s,a){const min=a?held(a):0,mine=a?.weapon?.def?.id;let list=Object.keys(WEAPONS).filter(id=>{const d=WEAPONS[id];return d.tier>=Math.max(1,min)&&id!==mine&&!s.last.includes(id)&&!shrines.some(o=>o!==s&&o.id===id)});
@@ -131,6 +142,8 @@ export function buildSpots(L){for(const k in I)I[k]?.dispose();for(const s of sh
    for(let j=0;j<PIPS;j++){const a=-(j+.5)/PIPS*TAU;I.pip.set(i*PIPS+j,M4.makeRotationY(a).setPosition(d.x-Math.sin(a)*.4,d.y+.075,d.z-Math.cos(a)*.4))}tins.push(s)})}
  for(const k of ['st','pb','hb'])if(I[k])for(const m of I[k].m){m.computeBoundingSphere();m.frustumCulled=true}
  L.dynamic.add(root);reset();stepSpots(0)}
+/** Every gun that can appear in a circle, for the warm-up behind the loading picture. */
+export function showcase(){const g=new THREE.Group();if(shrines.length)for(const id in shows){const o=shows[id];if(o&&!o.parent)g.add(o)}return g}
 function reset(){for(const s of shrines){s.left=0;s.last.length=0;s.fly=null;swap(s,nextId(s,null),true)}for(const s of tins){s.left=0;s.show=1;s.open=0}}
 function swap(s,id,quiet){if(!id)return;if(s.obj){s.obj.visible=false;s.obj.removeFromParent()}s.prev=s.id;s.id=id;s.last.push(id);if(s.last.length>5)s.last.shift();s.obj=show(id);s.pop=0;s.t=0;if(s.obj){s.hold.add(s.obj);s.obj.visible=true}if(!quiet)bus.emit('shrine',{pos:s.pos,def:WEAPONS[id],taken:false})}
 function take(s,a){

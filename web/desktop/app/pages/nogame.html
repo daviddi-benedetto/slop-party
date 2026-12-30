@@ -1,0 +1,4 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Slop Party</title><link rel="stylesheet" href="page.css"></head><body><main><h1>The game folder is missing</h1><p>Slop Party.exe expects a folder called <b>game</b> inside <b>resources</b>. Unpack the whole zip again and start it from there.</p><button data-quit>Quit</button></main>
+<script>const q=new URLSearchParams(location.search);for(const e of document.querySelectorAll('[data-q]')){const v=q.get(e.dataset.q);e.textContent=v||e.dataset.none||'unknown'}
+const b=document.querySelector('[data-again]');if(b)b.onclick=()=>{location.href='slop://game/index.html'};const x=document.querySelector('[data-quit]');x.onclick=()=>desktop.quit();(b||x).focus();
+let was=1;setInterval(()=>{const p=[...navigator.getGamepads()].find(g=>g?.connected),d=!!p?.buttons[0]?.pressed;if(d&&!was)document.activeElement?.click?.();was=d},50)</script></body></html>

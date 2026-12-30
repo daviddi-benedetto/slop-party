@@ -1,10 +1,10 @@
-// The look: renderer, sun and shadows, painted sky with clay clouds, environment light, haze, and the picture finish (AO, bloom, film grade, AA).
+// The look: renderer, sun and shadows, the sky with its baked clouds (fx/sky.js), environment light, haze, and the picture finish (AO, bloom, film grade, AA).
 // Shadows: the arena is drawn ONCE into a big sun map; only moving things are redrawn (second map that follows you). A blurred height map
 // from above dims the sky light under roofs. All three ride on directional lights so every normal three.js material gets them for free.
 import * as THREE from 'three';
 import {EffectComposer,RenderPass,EffectPass,Effect,EffectAttribute,BlendFunction,BloomEffect,SMAAEffect,SMAAPreset,EdgeDetectionMode,FXAAEffect} from 'postprocessing';
 import {N8AOPostPass} from 'n8ao';
-import {G} from './game/state.js';import {bus,clamp,damp,rng,DEG} from './util.js';import {Blur} from './fx/blur.js';
+import {G} from './game/state.js';import {bus,clamp,damp,DEG} from './util.js';import {Blur} from './fx/blur.js';import {Sky,SKY_GLSL,lookOf,dropSkies} from './fx/sky.js';import {GpuClock,probe} from './bench.js';
 
 /* ---------- 1. Sun rig shader: switched on only in scenes with exactly three shadow lights (ours); menus and card pictures keep stock lighting ---------- */
 const RIG='defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3',SC=THREE.ShaderChunk;
@@ -57,50 +57,7 @@ ${stock}
 #endif
 `}}
 
-/* ---------- 2. Sky ---------- */
-const SKY_GLSL=`uniform vec3 uTop,uHor,uGround,uSunCol,uSunDir;
-vec3 skyColor(vec3 d){float h=max(d.y,0.),s=max(dot(d,uSunDir),0.);vec3 c=mix(uHor,uTop,1.-exp(-h*3.9));
- c=mix(c,uHor*1.06+uSunCol*.05,exp(-h*14.)*.45);                                   // pale band of haze on the horizon
- c+=uSunCol*(pow(s,5.)*.09+pow(s,40.)*.16+pow(s,420.)*.5);                          // warm glow round the sun
- return mix(c,uGround,smoothstep(0.,-.32,d.y)*.85);}
-`;
-const skyUniforms=()=>({uTop:{value:new THREE.Color()},uHor:{value:new THREE.Color()},uGround:{value:new THREE.Color()},uSunCol:{value:new THREE.Color()},uSunDir:{value:new THREE.Vector3(0,1,0)}});
-/** One clay cloud: spheres melted together, with a flattened base. Rays from the outside find the melted surface, so the bumps have soft creases. */
-function cloudGeo(seed){const r=rng(seed),B=[],n=7+r()*4|0;for(let i=0;i<n;i++){const u=i/(n-1)*2-1,R=(.66-.3*u*u)*(.8+r()*.4);B.push([u*1.05+(r()-.5)*.2,R*.5+r()*.55*(1-u*u),(r()-.5)*.8,R])}
- const K=.085,sd=(x,y,z)=>{let e=0;for(const b of B)e+=Math.exp(-(Math.hypot(x-b[0],y-b[1],z-b[2])-b[3])/K);let d=-K*Math.log(e+1e-30);const f=-y-.02,h=clamp(.5+.5*(d-f)/.4,0,1);return d*h+f*(1-h)+.4*h*(1-h)};
- const g=new THREE.IcosahedronGeometry(1,15),p=g.attributes.position,N=g.attributes.normal,v=new THREE.Vector3();
- for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).normalize();let t=3.4;for(let k=0;k<40;k++){const d=sd(v.x*t,v.y*t+.35,v.z*t);t-=d*.8;if(d<.004||t<.05)break}
-  t=Math.max(t,.05);const x=v.x*t,y=v.y*t+.35,z=v.z*t,e=.03;p.setXYZ(i,x,y,z);v.set(sd(x+e,y,z)-sd(x-e,y,z),sd(x,y+e,z)-sd(x,y-e,z),sd(x,y,z+e)-sd(x,y,z-e)).normalize();N.setXYZ(i,v.x,v.y,v.z)}
- g.deleteAttribute('uv');return g}
-class Sky{
- constructor(scene){this.u=skyUniforms();const U=this.u;this.group=new THREE.Group();this.group.name='sky';scene.add(this.group);
-  const dome=new THREE.Mesh(new THREE.SphereGeometry(500,32,20),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,toneMapped:false,uniforms:{...U,uEnv:{value:0}},
-   vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:SKY_GLSL+`uniform float uEnv;varying vec3 vD;void main(){vec3 d=normalize(vD);vec3 c=skyColor(d);float s=dot(d,uSunDir);
-    if(uEnv<.5)c+=uSunCol*7.*smoothstep(.99925,.99955,s);
-    else{c+=uSunCol*2.6*smoothstep(.8,.97,s);                                         // softboxes that only reflections see: they give plastic its shine
-     c+=(uTop*.4+.6)*1.1*smoothstep(.86,.95,dot(d,normalize(vec3(-uSunDir.x,.75,-uSunDir.z))));
-     c=mix(c,uGround*(.35+uSunCol*.32),smoothstep(.02,-.2,d.y));}
-    gl_FragColor=vec4(c,1.);}`}));
-  dome.renderOrder=-100;dome.frustumCulled=false;this.dome=dome;this.group.add(dome);
-  const cm=new THREE.ShaderMaterial({fog:false,toneMapped:false,uniforms:U,
-   vertexShader:'varying vec3 vN,vW;void main(){mat4 m=modelMatrix*instanceMatrix;vec4 w=m*vec4(position,1.);vN=mat3(m)*(normal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz)));vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}',
-   fragmentShader:SKY_GLSL+`varying vec3 vN,vW;void main(){vec3 n=normalize(vN),d=normalize(vW);float l=dot(n,uSunDir),s=max(dot(d,uSunDir),0.),rim=1.-max(dot(n,-d),0.);
-    vec3 sky=skyColor(d),shade=mix(uTop,uHor,.62)*.82+uSunCol*.05,lit=mix(vec3(1.),uSunCol,.35)*1.5*max(max(uHor.r,uHor.g),max(uHor.b,.25));
-    vec3 c=mix(shade,lit,smoothstep(-.45,.75,l+n.y*.25));c+=uSunCol*pow(s,8.)*pow(rim,2.)*.7;    // light bleeding through the edges near the sun
-    c=mix(c,sky,pow(rim,3.)*.55);c=mix(c,sky,1.-smoothstep(.02,.2,d.y)*.95);gl_FragColor=vec4(c,1.);}`});
-  this.clouds=new THREE.Group();this.group.add(this.clouds);this.cloudMat=cm;
-  const wipe=new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(9),3)),new THREE.MeshBasicMaterial({colorWrite:false}));   // forget the clouds' depth: to everything after, they are sky
-  wipe.renderOrder=-80;wipe.frustumCulled=false;wipe.onAfterRender=r=>r.clearDepth();this.group.add(wipe);
-  this.envScene=new THREE.Scene();const ed=dome.clone();ed.material=dome.material.clone();for(const k in U)ed.material.uniforms[k]=U[k];ed.material.uniforms.uEnv={value:1};this.envScene.add(ed)}
- set(s,sunDir){const U=this.u;U.uTop.value.set(s.top??0x4fa8ea);U.uHor.value.set(s.horizon??0xcfe6f5);U.uGround.value.set(s.ground??0x9c9468);U.uSunCol.value.set(s.sun?.color??0xffe6c4);U.uSunDir.value.copy(sunDir);
-  for(const m of [...this.clouds.children]){this.clouds.remove(m);m.dispose()}
-  this.geos||=[3,11,29,47].map(cloudGeo);const n=Math.round(clamp(s.clouds??.5,0,1)*30),r=rng(77),M=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0);if(!n)return;
-  const L=this.geos.map(()=>[]);for(let i=0;i<n;i++){const far=i%3>0,a=(i*.618034+r()*.12)*Math.PI*2,D=far?330+r()*110:230+r()*60,y=far?48+r()*75:85+r()*95,S=far?26+r()*22:20+r()*18;
-   L[i%4].push(M.compose(new THREE.Vector3(Math.cos(a)*D,y,Math.sin(a)*D),q.setFromAxisAngle(up,-a+Math.PI/2+(r()-.5)),new THREE.Vector3(S*(1.05+r()*.35),S*(.85+r()*.25),S)).clone())}
-  L.forEach((l,i)=>{if(!l.length)return;const I=new THREE.InstancedMesh(this.geos[i],this.cloudMat,l.length);l.forEach((m,k)=>I.setMatrixAt(k,m));I.renderOrder=-90;I.frustumCulled=false;this.clouds.add(I)})}
- update(cam,dt){this.group.position.setFromMatrixPosition(cam.matrixWorld);this.clouds.rotation.y+=dt*.0035}
-}
+/* ---------- 2. Sky: lives in fx/sky.js (colours of each arena, real clouds baked once, the dome) ---------- */
 
 /* ---------- 3. Picture finish ---------- */
 /** Haze: reads depth, mixes toward the sky colour in that direction, thinner high up. Runs first, before bloom. */
@@ -110,7 +67,7 @@ class HazeEffect extends Effect{constructor(sky){const v=()=>new THREE.Uniform(n
    vec3 ray=uF+(uv.x*2.-1.)*uR+(uv.y*2.-1.)*uU;float z=-getViewZ(depth);vec3 w=ray*z;float dist=length(w),y=uCam.y+w.y;vec3 d=w/max(dist,.001);
    float x=max(dist-uFogR.x,0.)/max(uFogR.y-uFogR.x,1.);float f=1.-exp(-x*x*2.1-x*.2);f*=mix(1.,.55,smoothstep(8.,90.,y));f=max(f,.085*(1.-exp(-max(dist-6.,0.)/45.)));
    vec3 c=mix(uFog,skyColor(normalize(vec3(d.x,clamp(d.y,0.,.12),d.z))),.6);o=vec4(mix(i.rgb,c,min(f,.97)),i.a);}`,
-  {blendFunction:BlendFunction.SRC,attributes:EffectAttribute.DEPTH,uniforms:new Map([...Object.entries(sky.u).map(([k,u])=>[k,u]),['uCam',v()],['uF',v()],['uR',v()],['uU',v()],['uFog',new THREE.Uniform(new THREE.Color())],['uFogR',new THREE.Uniform(new THREE.Vector2(40,200))]])})}
+  {blendFunction:BlendFunction.SRC,attributes:EffectAttribute.DEPTH,uniforms:new Map([...['uTop','uHor','uGround','uSunCol','uSunDir'].map(k=>[k,sky.u[k]]),['uCam',v()],['uF',v()],['uR',v()],['uU',v()],['uFog',new THREE.Uniform(new THREE.Color())],['uFogR',new THREE.Uniform(new THREE.Vector2(40,200))]])})}
  aim(c){const U=this.uniforms,e=c.matrixWorld.elements,t=Math.tan(c.fov*DEG/2)/c.zoom;U.get('uCam').value.setFromMatrixPosition(c.matrixWorld);U.get('uF').value.set(-e[8],-e[9],-e[10]);U.get('uR').value.set(e[0],e[1],e[2]).multiplyScalar(t*c.aspect);U.get('uU').value.set(e[4],e[5],e[6]).multiplyScalar(t)}}
 /** Film curve and grade. Colours stay saturated (toys), whites roll off softly, shadows lift toward cool blue, lights lean warm. Output is gamma 2 for AA. */
 class FilmEffect extends Effect{constructor(){super('Film',`uniform float uExp,uGrey,uPop;
@@ -142,6 +99,9 @@ const TIERS={low:{dpr:1,sun:2048,live:1024,every:2,soft:0,ao:null,smaa:null,shar
 const LIVE=26;                       // metres either side covered by the moving-things shadow map
 const _v2=new THREE.Vector2(),X=new THREE.Vector3(),Y=new THREE.Vector3(),Z=new THREE.Vector3(),c0=new THREE.Vector3();
 
+/** A hidden toy skips its place-in-the-world sums; the first one after it shows again is always done. */
+function lazyMatrix(force){if(!this.visible){this._stale=true;return}THREE.Object3D.prototype.updateMatrixWorld.call(this,force||this._stale);this._stale=false}
+
 export class Engine{
  constructor(canvas){
   const r=this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,alpha:false});this.canvas=canvas;
@@ -166,31 +126,35 @@ export class Engine{
   this.aaPasses={};this.lensPass=new EffectPass(this.camera,this.lens);C.addPass(this.lensPass);
   r.autoClear=true;                    // the composer turns this off; the menu stage needs it
   G.renderer=r;G.scene=S;G.camera=this.camera;G.engine=this;
-  this.scale=1;this.autoScale=!navigator.webdriver;this.fps=60;this._drop=0;this._n=0;this._t=performance.now();this._slow=0;this._good=0;this._hold=2;this._wait=15;this._statics=[];
+  this.scale=1;this.autoScale=!navigator.webdriver;this.fps=60;this._drop=0;this._n=0;this._t=performance.now();this._p={late:0,load:0,calm:0,hold:2,age:0,up:false,cap:2,capT:0,rest:60,wait:15,from:null};this.gpu=new GpuClock(r.getContext());this._statics=[];
   this.hurt=0;this.dash=0;this.pop=0;this.grey=0;
   this.setSky({});this.setQuality(G.settings?.quality||'high');
   bus.on('hit',e=>{if(e.v&&e.v===G.me)this.hurt=Math.min(1,this.hurt+.25+(e.dmg||0)/70);});
   bus.on('dash',e=>{if(e.a&&e.a===G.me)this.dash=1});bus.on('pad',e=>{if(e.a&&e.a===G.me)this.dash=Math.max(this.dash,.6)});bus.on('slam',e=>{if(e.a&&e.a===G.me)this.dash=Math.max(this.dash,.7)});
   bus.on('ko',e=>{if(e.a&&e.a===G.me&&e.v!==G.me)this.pop=1});bus.on('spawn',e=>{if(e.a&&e.a===G.me)this.hurt=0});
-  canvas.addEventListener('webglcontextlost',e=>e.preventDefault());canvas.addEventListener('webglcontextrestored',()=>{if(this.level)this.setLevel(this.level);else this.setSky({})});
+  canvas.addEventListener('webglcontextlost',e=>e.preventDefault());canvas.addEventListener('webglcontextrestored',()=>{dropSkies();this.gpu=new GpuClock(r.getContext());this._size='';if(this.level)this.setLevel(this.level);else this.setSky({})});
  }
  /** Sky, sun, haze and reflections from a map's sky block. */
- setSky(s={}){this.skyDef=s;const az=(s.sun?.az??40)*DEG,el=Math.max(4,s.sun?.el??40)*DEG;this.sunDir.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).normalize();
-  this.sky.set(s,this.sunDir);this.sun.color.set(s.sun?.color??0xffe6c4);this.sun.intensity=(s.sun?.intensity??3)*1.3;this.sunLive.color.set(0);this.skyLight.color.set(0);
+ setSky(s={},id){s=lookOf(id,s);this.skyDef=s;const az=(s.sun?.az??40)*DEG,el=Math.max(4,s.sun?.el??40)*DEG;this.sunDir.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).normalize();
+  this.sun.color.set(s.sun?.color??0xffe6c4);this.sun.intensity=(s.sun?.intensity??3)*1.3;this.sunLive.color.set(0);this.skyLight.color.set(0);
   const amb=typeof s.ambient==='number'&&s.ambient<=8?s.ambient:1;this.hemi.color.set(s.top??0x88bbee).lerp(new THREE.Color(0xffffff),.35);this.hemi.groundColor.set(s.ground??0x9c9468);this.hemi.intensity=.3*amb;
   this.film.uniforms.get('uExp').value=1.16*(s.exposure??1)*(1+.38*clamp((28-el/DEG)/18,0,1));   // low sun: open the lens so toys stay readable in the shade
   const f=this.haze.uniforms;f.get('uFog').value.set(s.fog?.color??s.horizon??0xcfe6f5);f.get('uFogR').value.set(s.fog?.near??45,s.fog?.far??220);
-  const old=this.env;this.env=this.pmrem.fromScene(this.sky.envScene,.025,1,900);this.scene.environment=this.env.texture;this.scene.environmentIntensity=.5*(amb*.5+.5);old?.dispose()}
+  this.envK=.5*(amb*.5+.5);this.skyBusy=(s.clouds??.5)>0;this.sky.set(s,this.sunDir,()=>{this.skyBusy=false;this._env()});this._env()}
+ /** What shiny things reflect: the sky as it is now. Drawn again when the clouds are ready. */
+ _env(){const old=this.env;this.env=this.pmrem.fromScene(this.sky.envScene,.025,1,900);this.scene.environment=this.env.texture;this.scene.environmentIntensity=this.envK;old?.dispose()}
  /** Called once per map, after Level.finish(): takes the map's sky and bakes the shadows of everything that never moves. */
  setLevel(L){if(!L)return;const old=this.level;if(old&&old!==L&&old.root?.parent===this.scene)this.scene.remove(old.root);this.level=L;if(L.root&&!L.root.parent)this.scene.add(L.root);
-  this.setSky(L.sky||{});
+  this.setSky(L.sky||{},L.map?.id);
   // the part people play in: spawns and pick-ups plus a margin, not the hills behind it
   const b=this.area=new THREE.Box3();for(const p of[...L.spawns||[],...L.pads||[],...L.shrines||[],...L.healths||[]])b.expandByPoint(X.set(p.x,p.y,p.z));if(b.isEmpty())b.set(X.set(-22,0,-22),Y.set(22,6,22));
   b.min.x-=8;b.min.z-=8;b.max.x+=8;b.max.z+=8;b.min.y-=1.5;b.max.y=Math.max(b.max.y+7,12);
   this._statics.length=0;const base=L.root?.children[0];base?.traverse(m=>{if(m.isMesh&&m.castShadow)this._statics.push(m)});for(const m of L.dynamic?.children||[])if(m.isInstancedMesh&&m.castShadow)this._statics.push(m);
-  this._bakeSun();this._bakeHeight();this.blur.setLevel(L,G.nav,this.area)}
+  this._bakeSun();this._bakeHeight();this.blur.setLevel(L,G.nav,this.area);
+  this._fx=null;L.root.traverse(o=>{if(o.isLight)o.layers.enable(1)})}                                    // the map's own lamps in both passes from the first picture on, or every effect would need a second set of shaders
  /** The menu's toy studio draws itself (ui/stage.js) into its own picture, then grades it. Slip in between the two: give that picture a depth map and blur its background. */
- _studio(){const r=this.renderer,draw=r.render;r.render=(s,c)=>{const t=G.phase==='menu'&&c.isPerspectiveCamera&&G.settings?.dof!==false?r.getRenderTarget():null,on=t&&t.samples>0&&t.texture.generateMipmaps;
+ _studio(){const r=this.renderer,draw=r.render;r.render=(s,c)=>{const t=G.phase==='menu'&&c.isPerspectiveCamera&&G.settings?.dof!==false?r.getRenderTarget():null,on=t&&t.samples>0&&t.texture.generateMipmaps&&t.width===r.domElement.width&&t.height===r.domElement.height;   // only the stage itself, not the card and gun photos
+  
    if(on&&!t.depthTexture){t.dispose();t.depthTexture=new THREE.DepthTexture(t.width,t.height,THREE.UnsignedIntType);r.setRenderTarget(t)}
    draw.call(r,s,c);if(on){try{this.blur.stage(r,t,c,this.tier)}catch(e){if(!this._bad){this._bad=1;console.error('menu blur',e)}}r.setRenderTarget(t)}}}
  _aim(l,center,half,depth){const s=l.shadow,c=s.camera;l.target.position.copy(center);l.position.copy(center).addScaledVector(this.sunDir,depth*.6);l.updateMatrixWorld();l.target.updateMatrixWorld();c.left=c.bottom=-half;c.right=c.top=half;c.near=.5;c.far=depth;c.updateProjectionMatrix();
@@ -202,7 +166,8 @@ export class Engine{
   this._aim(sun,c,Math.max(hx,hy)+.5,220);
   const hid=[],hide=o=>{if(o.visible){o.visible=false;hid.push(o)}};for(const o of this.scene.children)if(o!==L.root&&!o.isLight)hide(o);for(const o of L.dynamic?.children||[])if(!this._statics.includes(o)&&!o.isLight)hide(o);
   for(const m of this._statics)m.castShadow=true;sun.shadow.needsUpdate=true;
-  const r=this.renderer,rt=this._tiny||=new THREE.WebGLRenderTarget(4,4),ac=r.autoClear;this._topCam.updateMatrixWorld();r.setRenderTarget(rt);r.render(this.scene,this._topCam);r.setRenderTarget(null);r.autoClear=ac;
+  const r=this.renderer,rt=this._tiny||=new THREE.WebGLRenderTarget(4,4),ac=r.autoClear;this._topCam.updateMatrixWorld();r.setRenderTarget(rt);this.scene.overrideMaterial=this._flat||=new THREE.MeshBasicMaterial({fog:false,toneMapped:false});r.render(this.scene,this._topCam);this.scene.overrideMaterial=null;r.setRenderTarget(null);r.autoClear=ac;   // only the shadow map matters: one plain material instead of a set of throwaway shaders
+ 
   for(const o of hid)o.visible=true;for(const m of this._statics)m.castShadow=false}
  _heightRig(){const o={type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false};
   this._hA=new THREE.WebGLRenderTarget(256,256,o);this._hB=new THREE.WebGLRenderTarget(256,256,{...o,depthBuffer:false});this._topCam=new THREE.OrthographicCamera(-1,1,1,-1,.1,200);this._topCam.rotation.set(-Math.PI/2,0,0);
@@ -228,33 +193,49 @@ export class Engine{
   this.lens.uniforms.get('uSharp').value=q.sharp;this.bloom.resolution.scale=t==='low'?.35:.5;
   const s=this.sunLive.shadow;if(s.mapSize.x!==q.live){s.mapSize.set(q.live,q.live);s.map?.dispose();s.map=null}this._bakeSun();this.renderer.autoClear=true}
  resize(){const c=this.canvas,w=Math.max(2,c.clientWidth||innerWidth),h=Math.max(2,c.clientHeight||innerHeight),user=clamp(+(G.settings?.resScale??G.settings?.resolution??G.settings?.renderScale??1)||1,.4,1.5),pr=Math.min(devicePixelRatio||1,this.q.dpr)*this.scale*user;
-  const r=this.renderer;r.setPixelRatio(pr);r.setSize(w,h,false);this.composer.setSize(w,h,false);r.getDrawingBufferSize(_v2);this.mid.setSize(_v2.x,_v2.y);r.autoClear=true;this.camera.aspect=w/h;this.camera.updateProjectionMatrix()}
+  const r=this.renderer,size=w+'x'+h+'@'+pr.toFixed(4)+this.tier;if(size===this._size)return;this._size=size;if(r.getSize(_v2).x!==w||_v2.y!==h){r.setPixelRatio(1);r.setSize(w,h,false)}r.setPixelRatio(pr);this.composer.setSize(w,h,false);r.getDrawingBufferSize(_v2);this.mid.setSize(_v2.x,_v2.y);r.autoClear=true;this.camera.aspect=w/h;this.camera.updateProjectionMatrix()}
  /** Compile the materials of things that are hidden or not in the scene yet (weapons, effects), so their first appearance does not stutter.
   *  Same target and tone mapping as the real picture, or three.js would build a different shader and compile again later. */
  prewarm(list){const r=this.renderer,tm=r.toneMapping,rt=r.getRenderTarget();r.toneMapping=THREE.NoToneMapping;r.setRenderTarget(this.composer.inputBuffer);
   for(const o of list||[])try{r.compile(o,this.camera,this.scene)}catch(e){console.warn('prewarm',e.message)}r.setRenderTarget(rt);r.toneMapping=tm}
- /** Holds the frame rate. A little slow: fewer pixels. Very slow (under 38): a whole tier at once. If three steps down change nothing (slow display, busy processor)
-  *  the nice picture comes back and stays. Climbs only in pixels, never in tiers, so the look cannot flicker. */
- _pace(){const t=performance.now(),ms=t-this._t;this._t=t;if(document.hidden||ms>1500){this._slow=this._good=this._lag=0;return}
+ /** Every kind of thing that can throw a shadow, as one empty triangle each (still, bending or repeated; with or without a texture; one- or two-sided): the shadow shaders of whatever turns up later are then ready. */
+ _casters(){if(this._cast)return this._cast;const g=new THREE.BufferGeometry(),f=(n,k,A=Float32Array)=>g.setAttribute(n,new THREE.BufferAttribute(new A(3*k),k));f('position',3);f('normal',3);f('uv',2);f('skinIndex',4,Uint16Array);f('skinWeight',4);const map=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);map.needsUpdate=true;
+  const G0=this._cast=new THREE.Group(),bone=new THREE.Bone(),sk=new THREE.Skeleton([bone]);G0.add(bone);for(const t of[null,map])for(const side of[THREE.FrontSide,THREE.BackSide,THREE.DoubleSide]){const m=new THREE.MeshBasicMaterial({map:t,side,fog:false,colorWrite:false});
+   const skin=new THREE.SkinnedMesh(g,m),many=new THREE.InstancedMesh(g,m,1),tint=new THREE.InstancedMesh(g,m,1);skin.bind(sk,new THREE.Matrix4());tint.setColorAt(0,new THREE.Color());for(const o of[new THREE.Mesh(g,m),skin,many,tint]){o.castShadow=true;G0.add(o)}}return G0}
+ /** Behind the loading picture: draw everything once into a tiny picture, also what is hidden or behind the camera, so every shape, texture and shadow shader is on the card before it first appears. */
+ upload(more=[]){const extra=[...more,this._casters()],r=this.renderer,S=this.scene,cam=this.camera,rt=this._thumb||=new THREE.WebGLRenderTarget(64,64,{type:THREE.HalfFloatType}),hid=[],cull=[],dark=[],tm=r.toneMapping,ac=r.autoClear,mask=cam.layers.mask;for(const o of extra)S.add(o);
+  S.traverse(o=>{if(!o.isLight)return;let on=true;for(let k=o;k;k=k.parent)on&&=k.visible;if(!on)dark.push([o,o.visible])});                  // hidden lamps stay off: another number of lamps would mean other shaders
+  S.traverse(o=>{if(!o.visible&&!o.isLight){o.visible=true;hid.push(o)}if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;cull.push(o)}});for(const d of dark)d[0].visible=false;
+  try{cam.layers.mask=3;r.toneMapping=THREE.NoToneMapping;r.autoClear=true;this.sunLive.shadow.needsUpdate=true;r.setRenderTarget(rt);r.render(S,cam)}catch(e){console.warn('upload',e.message)}
+  finally{for(const o of hid)o.visible=false;for(const o of cull)o.frustumCulled=true;for(const d of dark)d[0].visible=d[1];cam.layers.mask=mask;r.toneMapping=tm;r.autoClear=ac;r.setRenderTarget(null);for(const o of extra)S.remove(o)}}
+ /** Holds the frame rate by changing the sharpness a little at a time, within half a second. Where the browser tells how long the graphics card works, it acts before a picture is late and leaves
+  *  the sharpness alone when the processor is to blame; elsewhere it counts late pictures. It goes up again only if the bigger picture is sure to fit, and remembers sizes that did not: no see-saw. */
+ _pace(){const t=performance.now(),ms=t-this._t,P=this._p,got=this.gpu.poll(probe.gpu);this._t=t;if(document.hidden||ms>1500){P.late=P.calm=P.load=this._lag=0;P.hold=1;return}
   if(ms>250){if((this._lag=(this._lag||0)+1)<4)return}else this._lag=0;                                  // one long frame is a hiccup, four in a row is a slow machine
-  this.fps=damp(this.fps,1000/Math.max(ms,1),1.5,ms/1000);if(!this.autoScale||G.phase!=='play')return;
-  const s=Math.min(ms/1000,.5);this._hold-=s;if(this._hold>0)return;
-  if(this.fps<54){this._slow+=s;this._good=0}else{this._slow=Math.max(0,this._slow-s*2);this._good+=s}
-  if(this._try){const o=this._try;if(this.fps>Math.min(o.fps*1.04,54))this._try=null;else if(++o.n<3&&this._lower()){this._hold=2;return}
-   else{this._try=null;this.scale=o.scale;this._drop=o.drop;this._apply();this.resize();this._rest=Math.min((this._rest||15)*4,900);this._hold=this._rest;this._slow=0;return}}
-  if(this._slow>(this.fps<38?.4:1)){this._slow=0;const o={fps:this.fps,scale:this.scale,drop:this._drop,n:0};if(this._good0)this._wait=Math.min(this._wait*4,900);this._good0=false;if(this._lower()){this._try=o;this._hold=2.2}else this._hold=10}
-  else if(this._good>this._wait&&this.scale<1){this._good=0;this._good0=true;this._hold=2;this.scale=Math.min(1,this.scale*1.12);this.resize()}}
- _lower(){const bad=this.fps<38;if(this._drop<ORDER.indexOf(this.wanted)&&(bad||this.scale<=.62)){this._drop++;if(!bad)this.scale=.86;this._apply();this.resize();return true}
-  if(this.scale>.62){this.scale=Math.max(.6,this.scale*(bad?.75:.86));this.resize();return true}return false}
+  this.fps=damp(this.fps,1000/Math.max(ms,1),1.5,ms/1000);if(!this.autoScale||G.phase!=='play'||G.paused)return;
+  const want=G.clock?.budget||1000/60,s=Math.min(ms/1000,.5);if(got){const l=this.gpu.ms/want;P.load=P.load?damp(P.load,l,l>P.load?9:4,s):l}
+  P.late=damp(P.late,ms>want*1.4?1:0,4,Math.min(s,want*.0015));P.hold-=s;P.age+=s;if(P.hold>0)return;
+  const know=this.gpu.x&&P.load>0,busy=know?P.load>.9||(P.late>.25&&P.load>.72):P.late>.25;              // three late pictures in a third of a second
+  if(busy){P.calm=0;if(P.up&&P.age<6){P.cap=this.scale;P.capT=t+P.rest*1000;P.rest=Math.min(P.rest*2,900)}P.up=false;
+   const o=P.from;if(!know&&o&&++o.n>4&&P.late>o.late*.75){this.scale=o.scale;this._drop=o.drop;P.from=null;this._apply();this.resize();P.hold=P.wait=Math.min(P.wait*3,900);return}   // smaller pictures did not help: the processor or the screen is slow. Back to the nice picture
+   if(!know&&!o)P.from={scale:this.scale,drop:this._drop,late:P.late,n:0};
+   P.hold=this._lower(know?P.load:this.fps<22?1.8:1.02)?.35:8;if(know)P.load=0;P.late*=.5;P.age=0;return}
+  P.calm+=s;if(P.calm>3)P.from=null;if(this.scale>=1||P.calm<(know?1.5:5))return;
+  const up=Math.min(1,this.scale+.04);if((t<P.capT&&up>=P.cap-.001)||(know&&P.load*(up/this.scale)**2>.76))return;
+  this.scale=up;this.resize();P.calm=know?1:3;P.hold=.35;P.up=true;P.age=0;if(know)P.load=0}
+ /** load: share of the time budget in use (1 = just fits). Small steps; only a machine that is far too slow loses a whole tier. */
+ _lower(load){if(this._drop<ORDER.indexOf(this.wanted)&&(load>1.7||this.scale<=.64)){this._drop++;if(load<=1.7)this.scale=.86;this._apply();this.resize();return true}
+  if(this.scale>.6){this.scale=Math.max(.6,Math.round(this.scale*clamp(Math.sqrt(.8/load),load>1.3?.85:.92,.97)*100)/100);this.resize();return true}return false}
  /** Glows, smoke, tracers and shields leave no depth, so over a blurred sky they would melt with it: they get their own layer and are drawn after the blur. */
  _sortFx(){const L=this._fx||=[];L.length=0;for(const c of this.scene.children)if(c!==this.camera&&c!==this.sky.group)c.traverse(o=>{if(o.isLight){o.layers.enable(1);return}const m=o.material;if(o.isMesh&&m&&m.transparent&&!m.depthWrite&&!m.polygonOffset&&(m.isShaderMaterial||m.isMeshBasicMaterial)){o.layers.set(1);L.push(o)}})}
- render(dt=1/60){const r=this.renderer,cam=this.camera,S=this.scene,me=G.me;this._pace();this._n++;
+ render(dt=1/60){const r=this.renderer,cam=this.camera,S=this.scene,me=G.me;this._pace();this._n++;this.gpu.begin(this._n);
   // feedback the picture itself gives
   const k=Math.min(dt,.05);this.hurt=Math.max(0,this.hurt-k*2.2);this.dash=Math.max(0,this.dash-k*4);this.pop=Math.max(0,this.pop-k*3.5);
   const hp=me&&me.alive&&G.phase==='play'?me.hp/(me.maxHp||100):1,low=G.mode==='practice'?0:clamp((.35-hp)/.35,0,1);this.low=damp(this.low||0,low,5,k);this.grey=damp(this.grey,me&&!me.alive&&G.phase==='play'?.45:low*.22,4,k);
   const l=this.lens.uniforms,f=this.film.uniforms;l.get('uBlur').value=this.dash*this.dash*(G.settings?.shake??1);l.get('uHurt').value=this.hurt*.55;l.get('uLow').value=this.low*(.32+.1*Math.sin(performance.now()*.006));f.get('uGrey').value=this.grey;f.get('uPop').value=this.pop*this.pop*.5;
   if(!cam.parent)S.add(cam);cam.updateMatrixWorld();this.sky.update(cam,k);this.haze.aim(cam);
-  for(const c of cam.children)c.traverse(o=>{if(o.castShadow&&o.isMesh)o.castShadow=false});       // your own gun is too close to the eye for the shadow map
+  const gun=G.vm?.gun;if(gun!==this._gun||this._n%90===0){this._gun=gun;for(const c of cam.children)c.traverse(o=>{if(o.castShadow&&o.isMesh)o.castShadow=false});       // your own gun is too close to the eye for the shadow map
+   if(G.vm?.guns)for(const e of G.vm.guns.values())if(e.g&&!e.g._lazy){e.g._lazy=true;e.g.updateMatrixWorld=lazyMatrix}}                                              // the 27 guns you are not holding need no sums either
   if(this._n%this.q.every===0){       // moving-things shadow: a box ahead of the camera, snapped to whole texels so edges never crawl
    const e=cam.matrixWorld.elements;c0.set(-e[8],0,-e[10]).normalize().multiplyScalar(LIVE*.55);c0.x+=e[12];c0.y=e[13]-1;c0.z+=e[14];X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);const tx=LIVE*2/this.q.live;
    const a=Math.round(c0.dot(X)/tx)*tx,b=Math.round(c0.dot(Y)/tx)*tx,d=c0.dot(this.sunDir);c0.copy(X).multiplyScalar(a).addScaledVector(Y,b).addScaledVector(this.sunDir,d);this._aim(this.sunLive,c0,LIVE,110);this.sunLive.shadow.needsUpdate=true}
@@ -264,5 +245,5 @@ export class Engine{
    if(dof){this.hazePass.render(r,src,M,k);this.blur.render(r,M,this.composer.depthTexture,B,this.tier);src=B;
     if(late&&this._fx.some(o=>o.visible)){this.blur.over(r,B,A);cam.layers.mask=2;S.matrixWorldAutoUpdate=false;r.autoClear=false;r.setRenderTarget(A);r.render(S,cam);r.autoClear=ac;src=A}
     this.gradePass.render(r,src,M,k)}
-   else this.mainPass.render(r,src,M,k);src=M;if(this.aa){this.aa.render(r,M,B,k);src=B}this.lensPass.render(r,src,null,k)}finally{S.matrixWorldAutoUpdate=true;cam.layers.mask=3;r.toneMapping=tm;r.autoClear=ac;r.info.autoReset=true;r.setRenderTarget(null)}}
+   else this.mainPass.render(r,src,M,k);src=M;if(this.aa){this.aa.render(r,M,B,k);src=B}this.lensPass.render(r,src,null,k)}finally{S.matrixWorldAutoUpdate=true;cam.layers.mask=3;r.toneMapping=tm;r.autoClear=ac;r.info.autoReset=true;r.setRenderTarget(null);this.gpu.end()}}
 }

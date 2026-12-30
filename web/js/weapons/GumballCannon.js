@@ -9,12 +9,12 @@ function pour(){if(pile)return pile;let s=7;const rnd=()=>(s=s*16807%2147483647)
  return pile=P}
 const smooth=(x,a,b)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
 export default {id:'GumballCannon',name:'Gumball Cannon',desc:'A blast of bouncy gumballs\ndevastating up close',tier:1,cls:'heavy',
- auto:false,rpm:80,damage:12,head:1.4,pellets:7,mag:6,reload:1.8,equip:.45,spread:4.5,knock:2.2,range:35,falloff:[7,35,.4],
- proj:{kind:'ball',color:0xff5fa8,speed:43,gravity:7,radius:.075,life:2,bounces:1,spin:11,trail:{color:0xfff1d6,width:.05,life:.13},
+ auto:false,aim:'zoom',recoil:[3.2,.8],rpm:90,damage:14,head:1.4,pellets:7,mag:6,reload:1.8,equip:.45,spread:3.8,knock:2.2,range:35,falloff:[7,35,.4],
+ proj:{kind:'ball',color:0xff5fa8,speed:43,gravity:7,radius:.09,life:2,bounces:1,spin:11,trail:{color:0xfff1d6,width:.05,life:.13},
   // one model serves all seven shots, so it is a swirl of every flavour: each ball starts at a random turn and shows another colour
   build(k){swirl||=k.canvasTex(320,64,(g,w,h)=>{COL.forEach((c,i)=>{g.fillStyle='#'+c.toString(16).padStart(6,'0');for(const o of[-w,0,w]){const x=i*w/6+o;g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+40,h*.35,x-10,h*.65,x+34,h);g.lineTo(x+34+w/6+1,h);g.bezierCurveTo(x-10+w/6+1,h*.65,x+40+w/6+1,h*.35,x+w/6+1,0);g.fill()}})},{repeat:[1,1]});
    const m=new k.THREE.MeshPhysicalMaterial({map:swirl,roughness:.3,clearcoat:.8,clearcoatRoughness:.2});return k.group(k.mesh(k.ball(.075,18),m,0,0,0,0,0,Math.PI/2))}},
- hip:[.225,-.232,-.49],hipRot:[.03,.11,0],adsDist:.5,kick:2.1,
+ hip:[.225,-.232,-.49],hipRot:[.03,.11,0],adsDist:.5,zoom:.84,kick:2.1,
  build(k){const {C,THREE,cyl,cylZ,ball,lathe,extrude,tube,mesh,group,plastic,metal,mat,glass,bake}=k,g=new THREE.Group(),PI=Math.PI,rbox=(w,h,d,r,q=2)=>k.rbox(w,h,d,r,q),torus=(R,r)=>new THREE.TorusGeometry(R,r,8,30);
   const red=plastic(0xd9221c),cream=plastic(0xffe9c4),chrome=mat(0xe4ebf2,{rough:.16,metal:.95}),ink=mat(0x25282f,{rough:.6}),gold=metal(C.gold),st=new THREE.Group(),add=(...m)=>st.add(...m);
   // --- cast body: a fluted pedestal under the globe, flowing into the breech

@@ -1,5 +1,6 @@
 // The answer to a hit on a toy: stuffing, felt, buttons and stars fly out, a comic spark, stacking damage numbers, fire, ice and poison on bodies, and the knockout pop.
 // For others: pop(actor,pos) = the soft stuffing cloud when a knocked-out body finally bursts; toss(kind,pos,vel,{color,size,life}) = throw one real toy bit.
+import {hexOf} from '../characters/look.js';
 import {THREE,rbox,torus,lathe,extrude,mat} from '../kit.js';import {mergeGeometries} from '../../vendor/addons/BufferGeometryUtils.js';
 import {bus,clamp,rand,pick,TAU,easeOut,easeOutBack} from '../util.js';import {G} from '../game/state.js';
 const {sin,cos,min,max,sqrt,PI,exp,abs,hypot}=Math,V3=THREE.Vector3;
@@ -145,7 +146,7 @@ function fling(pool,n,colors,s0,s1,speed,up,l0,l1,jit=.08){for(let i=0;i<n;i++){
 const light=(c,k)=>col.setHex(c).lerp(new THREE.Color(0xffffff),k).getHex(),shades=new Map();
 /** A colour with a lighter and a deeper sister, cached. */
 const shade=c=>{let s=shades.get(c);if(!s)shades.set(c,s=[c,c,light(c,.4),col.setHex(c).multiplyScalar(.62).getHex()]);return s};
-const skins=new Map(),skin=v=>{const k=v.char+v.team;let s=skins.get(k);if(!s){const f=FUR[v.char]||FUR.Bear;skins.set(k,s={fur:[f[0],f[0],f[1]],felt:[f[0],v.team,v.team,f[1]],btn:[v.team,v.team,0xffb52e,0xfff1d6]})}return s};
+const skins=new Map(),skin=v=>{const k=v.char+v.team+(v.look?v.look.skin+v.look.hairColor:'');let s=skins.get(k);if(!s){const f=v.look?[hexOf(v.look,'skin'),hexOf(v.look,'hairColor')]:FUR[v.char]||FUR.Bear;skins.set(k,s={fur:[f[0],f[0],f[1]],felt:[f[0],v.team,v.team,f[1]],btn:[v.team,v.team,0xffb52e,0xfff1d6]})}return s};
 function onHit(e){const v=e.v;if(!v?.pos)return;const kind=e.kind||'',dot=kind==='burn'||kind==='poison'||kind==='frost',mine=e.a&&e.a===G.me&&v!==G.me;if(mine&&e.dmg>0)number(e);
  if(e.killed)return;// the knockout does the rest
  const r=R(v),c=skin(v),me=v===G.me&&!G.rig?.third,s=v.scale||1,pw=clamp((e.dmg||8)/45,.2,1.7);from.copy(e.pos||v.pos);if(!e.pos)from.y+=.9*s;

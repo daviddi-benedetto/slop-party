@@ -1,1 +1,7 @@
 .swarm/
+desktop/dist/
+desktop/node_modules/
+*.exe
+*.dll
+SlopParty-*.zip
+electron-v*.zip

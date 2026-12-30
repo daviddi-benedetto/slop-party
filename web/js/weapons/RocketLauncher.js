@@ -16,8 +16,8 @@ function rocket(k,s=1,fins=true){const {C,mesh,plastic,metal,rbox,torus}=k,g=new
  if(fins)for(let i=0;i<4;i++){const f=new k.THREE.Group();f.add(mesh(k.extrude([[-.08,.04],[-.13,.04],[-.185,.088],[-.185,.104],[-.155,.104],[-.115,.075]],.008,.004,2).rotateY(Math.PI/2),i%2?cream:red));f.rotation.z=(i+.5)*Math.PI/2;g.add(f)}
  g.scale.setScalar(s);return k.bake(k.group(g))}
 export default {id:'RocketLauncher',name:'Rocket Launcher',desc:'Three straight-flying rockets\nbiggest blast in the game',tier:3,cls:'heavy',
- auto:false,rpm:60,damage:135,head:1,mag:3,reload:2.6,equip:.6,spread:.5,pellets:1,knock:3,range:110,move:.88,
- proj:{kind:'rocket',color:0xff7a2a,speed:38,gravity:.4,radius:.1,life:3.5,explode:4,spin:7,trail:{color:0xfff1d6,width:.16,life:.7},build:k=>rocket(k,1.3)},
+ auto:false,aim:'zoom',recoil:[4.5,.6],rpm:60,damage:108,head:1,mag:3,reload:3,equip:.6,spread:.5,pellets:1,knock:3,range:110,move:.88,
+ proj:{kind:'rocket',color:0xff7a2a,speed:38,gravity:.4,radius:.1,life:3.5,explode:3.4,spin:7,trail:{color:0xfff1d6,width:.16,life:.7},build:k=>rocket(k,1.3)},
  hip:[.262,-.31,-.42],hipRot:[0,-.02,0],adsDist:.46,zoom:.8,kick:2.7,
  build(k){const {C,THREE,mesh,rbox,cyl,cylZ,ball,torus,plastic,matte,metal,extrude,tube,star}=k,g=new THREE.Group(),b=new THREE.Group(),P=Math.PI,
    olive=plastic(OLIVE),cream=plastic(C.cream),coal=plastic(C.charcoal),brass=metal(C.gold),hide=matte(LEATHER);

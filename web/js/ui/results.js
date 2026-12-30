@@ -71,7 +71,7 @@ const CSS=`
 
 // ---------------------------------------------------------------- pieces
 const tint=(e,c)=>{for(const[k,v]of[['--t',hex(c)],['--tl',mix(c,255,.36)],['--tm',mix(c,0,.16)],['--td',mix(c,0,.46)]])e.style.setProperty(k,v);return e};
-const badge=r=>h('span.rs-face',{html:hud.face?.(r.char)||''});
+const badge=r=>h('span.rs-face',{html:hud.face?.(r.char,undefined,r.look||r.a?.look)||''});
 const mood=(e,m)=>{e.classList.remove('mood-happy','mood-hurt');if(m)e.classList.add(m)};
 function gunPic(id){const b=h('span.rs-gun');if(id&&WEAPONS[id]&&pics.weaponImage){b.title=WEAPONS[id].name;b.append(pics.weaponImage(id,128))}else b.append(icon('gun'));return b}
 const MEDAL=[['#ffc53a','#a86a08'],['#d3dbe4','#7d8895'],['#e29a5c','#8c4d1c']];

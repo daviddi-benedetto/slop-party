@@ -1,6 +1,7 @@
 // HUD: health, ammo, dials, crosshair, scope, hit arcs, score race, owned cards, prompts. Writes to the page only when a value changed.
 // Also exports face(char): round animal face as SVG text (moods: '', 'hurt', 'happy' as a class on any parent: mood-hurt, mood-happy).
 import {bus,clamp,damp,wrapPi,Spring,DEG,TAU} from '../util.js';import {G} from '../game/state.js';import {TIERS,WEAPONS} from '../weapons/index.js';
+import {badge} from './customize.js';   // a person's badge is a photo of the real face
 let kit={},stats={},combat={};
 const INK='#2e333d',DARK='rgba(24,26,33,.66)',CREAM='#fff1d6',AMBER='#ffb52e',RED='#ff5a45',hex=c=>'#'+(c>>>0).toString(16).padStart(6,'0');
 const RAR={common:'#4fb35c',rare:'#3a98e8',epic:'#a85cda'};
@@ -21,7 +22,7 @@ const FACES={
  Croc:()=>two(s=>el(X(s,11.5),20,7.6,7.6,'#4c9a4e'))+head('#4c9a4e',21,17,34)+el(32,45,18.5,10.5,'#66b35f')+eyesAt(11.5,21,3.9)+two(s=>el(X(s,6),39.4,2,1.6,'#2c5e31'))+`<path d="M16.5 47Q32 54 47.5 47" fill="none" stroke="#2c5e31" stroke-width="2.4" stroke-linecap="round"/>`+[20.5,27.4,34.4,41].map((x,i)=>`<path d="M${x} ${48.4+(i%3?1.6:0)}h4l-2 4.4z" fill="#fffbe8" stroke="#fffbe8" stroke-width="1.4" stroke-linejoin="round"/>`).join('')};
 const FC={};
 /** Round animal face badge, SVG text. face('Bear') or face('Bear',0x2f8bff) for a team-coloured backing. */
-export function face(char,team){const k=char+(team??'');return FC[k]||=`<svg class="face" viewBox="0 0 64 64" aria-hidden="true">${team!==undefined?`<circle cx="32" cy="32" r="31" fill="${hex(team)}"/><circle cx="32" cy="32" r="31" fill="url(#hudBall)"/>`:''}<g ${team!==undefined?'transform="translate(5.4 4.6) scale(.83)"':''}>${(FACES[char]||FACES.Bear)()}<ellipse cx="26" cy="25" rx="11" ry="5" fill="#fff" opacity=".17" transform="rotate(-18 26 25)"/></g></svg>`}
+export function face(char,team,look){if(char==='Person')return badge(look,team);const k=char+(team??'');return FC[k]||=`<svg class="face" viewBox="0 0 64 64" aria-hidden="true">${team!==undefined?`<circle cx="32" cy="32" r="31" fill="${hex(team)}"/><circle cx="32" cy="32" r="31" fill="url(#hudBall)"/>`:''}<g ${team!==undefined?'transform="translate(5.4 4.6) scale(.83)"':''}>${(FACES[char]||FACES.Bear)()}<ellipse cx="26" cy="25" rx="11" ry="5" fill="#fff" opacity=".17" transform="rotate(-18 26 25)"/></g></svg>`}
 
 /* ---------- styles ---------- */
 const FACECSS=`.face{display:block;width:100%;height:100%}.face .eh,.face .ey{display:none}.mood-hurt .eo,.mood-happy .eo{display:none}.mood-hurt .eh,.mood-happy .ey{display:inline}.pn .eh,.pn .ey{stroke:#fff}`,BALL='<radialGradient id="hudBall" cx=".36" cy=".24" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient>',
@@ -121,6 +122,7 @@ function listen(){
   if(e.a===me&&e.v!==me){M.hit=1;M.dmg=Math.min(80,(M.dmg||0)+(e.dmg||0));if(e.head)M.hs=1}
   if(e.v===me){const d=e.dmg||0;if(d<=0)return;M.flash=Math.min(1,M.flash+.25+d/70);M.mood=.4;if(!M.hurtF){M.hurtF=1;shakeEl(E.bl,3+d*.12);pop(E.hpN,1.2,200)}
    const p=e.a&&e.a!==me?e.a.pos:null;if(p){const w=Math.atan2(me.pos.x-p.x,me.pos.z-p.z);let q=M.arcs.find(q=>q.id===e.a.id);if(!q){if(M.arcs.length>5)M.arcs.shift();M.arcs.push(q={id:e.a.id,n:0,w:0,t:0})}q.w=w;q.t=1;q.n=Math.min(60,q.n+d)}}});
+ bus.on('spawn',e=>{if(e.first&&e.a.char==='Person')face('Person',e.a.team,e.a.look)});   // people sit for their badge photo behind the loading picture
  bus.on('ko',e=>{if(e.a===G.me&&e.v!==G.me){M.ko=1;M.happy=1.3;pop(E.badge,1.16,320);if(E.kosN)pop(E.kosN,1.5,260)}});
  bus.on('block',e=>{if(e.by===G.me&&e.a!==G.me)M.block=1;if(e.a===G.me)pop(E.dShield,1.2,220)});
  bus.on('dry',e=>{if(e.a===G.me){M.dry=1;shakeEl(E.am,6)}});
@@ -140,7 +142,7 @@ export function update(dt){if(!ready)return;const a=G.me,on=!!a&&(G.phase==='pla
  health(a,dt);if(alive){ammo(a,dt);dials(a)}cards(a);prompts(a,alive);cross(a,dt,alive)}
 
 function health(a,dt){const max=a.maxHp||100,p=clamp(a.hp/max,0,1),low=clamp((.36-p)/.3,0,1)*(a.alive?1:0);
- put('face',a.char+a.team,()=>E.bface.innerHTML=face(a.char,a.team));text(E.hpN,Math.max(0,Math.ceil(a.hp)));
+ put('face',a.char+a.team+(a.look?.name||''),()=>E.bface.innerHTML=face(a.char,a.team,a.look));text(E.hpN,Math.max(0,Math.ceil(a.hp)));
  put('hp',Math.round(p*400),v=>{const t=`translateX(${(v/4-100).toFixed(2)}%)`;E.fill.style.transform=t;E.ghost.style.transform=t});put('hc',p>.6?'#5cc95a':p>.33?AMBER:RED,c=>E.fill.style.setProperty('--hc',c));
  put('hpw',Math.round(clamp(27*Math.sqrt(max/100),21,38)),w=>E.hp.style.width=G.input?.device==='touch'?'':`calc(var(--u)*${w})`);
  cls(E.bl,'safe',a.protect>0);const s=a.status||{};cls(E.cBurn,'on',s.burn>0);cls(E.cFrost,'on',s.frostT>0);cls(E.cPoison,'on',s.poisonT>0||s.poison>0&&s.poisonT===undefined);cls(E.hp,'crit',p<=.33);
@@ -177,7 +179,7 @@ function race(me){const t=Math.max(1,G.match?.target||10),L=G.actors;let sig=t+'
   for(const[id,k]of tokens)if(!L.some(a=>a.id===id)){k.e.remove();tokens.delete(id)}
   const top=Math.max(...L.map(a=>a.kos||0)),lead=G.match?.leader||(top>0?L.find(a=>a.kos===top):null),by={};for(const a of L)(by[a.kos||0]||=[]).push(a);
   for(const s in by){const g=by[s].sort((a,b)=>(b===me)-(a===me)||(b===lead)-(a===lead)||a.id-b.id),step=Math.min(2.4,6/g.length),x=Math.min(5+LEN*s/t,57);
-   g.forEach((a,i)=>{let k=tokens.get(a.id);if(!k){const e=document.createElement('div');e.className='tok';e.innerHTML=`<div>${face(a.char,a.team)}</div><span class="cr">${crown}</span><b class="sc big ol"></b>`;E.toks.append(e);tokens.set(a.id,k={e,s:0})}
+   g.forEach((a,i)=>{let k=tokens.get(a.id);if(!k){const e=document.createElement('div');e.className='tok';e.innerHTML=`<div>${face(a.char,a.team,a.look)}</div><span class="cr">${crown}</span><b class="sc big ol"></b>`;E.toks.append(e);tokens.set(a.id,k={e,s:0})}
     const e=k.e,off=i?(i%2?-1:1)*Math.ceil(i/2)*step*(g[0]===me?1.25:1)+(g[0]===me?(i%2?-1.7:1.7):0):0;e.classList.toggle('me',a===me);e.classList.toggle('lead',a===lead&&top>0);e.classList.toggle('out',!a.alive);e.style.zIndex=a===me?20:12-i;e.style.transform=`translateX(calc(var(--u)*${(x+off).toFixed(2)}))`;
     if(a===me)e.lastChild.textContent=a.kos||0;if((a.kos||0)>k.s)pop(e.firstChild,1.45,380,-22);k.s=a.kos||0})}})}
 
@@ -186,37 +188,32 @@ let W=0,U=10,S=1,sig='';
 const line=(w,c,f)=>{cx.lineWidth=w*S;cx.strokeStyle=c;cx.beginPath();f();cx.stroke()},duo=(w,c,f)=>{line(w+.36,DARK,f);line(w,c,f)};     // dark edge first, colour on top
 const arc=(r,a,b)=>{cx.moveTo(Math.cos(a)*r*S,Math.sin(a)*r*S);cx.arc(0,0,r*S,a,b)},seg=(x,y,X,Y)=>{cx.moveTo(x*S,y*S);cx.lineTo(X*S,Y*S)};
 const dot=(r,c)=>{cx.fillStyle=DARK;cx.beginPath();cx.arc(0,0,(r+.18)*S,0,TAU);cx.fill();cx.fillStyle=c;cx.beginPath();cx.arc(0,0,r*S,0,TAU);cx.fill()};
-/** r = real spread radius in u. Each class has its own outline; the gap or ring always shows where shots can land. */
-const SHAPES={
- pistol(r,c){duo(.2,c,()=>arc(Math.max(r,1.15),0,TAU));dot(.24,c)},
- smg(r,c){const R=Math.max(r,1.3);duo(.26,c,()=>{for(let i=0;i<4;i++)arc(R,i*TAU/4+.32,(i+1)*TAU/4-.32)});dot(.22,c)},
- rifle(r,c){const R=Math.max(r,.85);duo(.28,c,()=>{seg(-R,0,-R-1.1,0);seg(R,0,R+1.1,0);seg(0,-R,0,-R-1.1);seg(0,R,0,R+1.1)});dot(.2,c)},
- sniper(r,c){const R=Math.max(r,1.6);duo(.2,c,()=>{seg(-R,0,-R-1.9,0);seg(R,0,R+1.9,0);seg(0,R,0,R+1.9)});dot(.22,c)},
- shotgun(r,c){const R=Math.max(r,1.9);duo(.34,c,()=>{arc(R,-.72,.72);arc(R,Math.PI-.72,Math.PI+.72)});dot(.24,c)},
- heavy(r,c){const R=Math.max(r,1.9);duo(.34,c,()=>{for(let i=0;i<3;i++)arc(R,Math.PI/2+i*TAU/3+.34,Math.PI/2+(i+1)*TAU/3-.34);seg(0,R-.3,0,R+1.1)});dot(.26,c)},
- staff(r,c){const R=Math.max(r*1.15,1.5),g=.34;duo(.26,c,()=>{for(const[x,y]of[[1,1],[1,-1],[-1,1],[-1,-1]])seg(x*R*g,y*R*(1-g),x*R*(1-g),y*R*g)});dot(.24,c)},
- melee(r,c){duo(.34,c,()=>arc(1.9,.5,Math.PI-.5));dot(.24,c)},
- thrown(r,c){const R=Math.max(r,1.05);duo(.28,c,()=>{seg(-R,0,-R-.9,0);seg(R,0,R+.9,0);seg(0,R,0,R+1.5)});dot(.22,c)}};
+/** The one crosshair: a white ring as wide as the cone the next shot can land in, with a dark rim, and a small dot. */
+const ring=(r,w=.24,c='#fff')=>duo(w,c,()=>arc(r,0,TAU));
 const px=(deg,cam)=>Math.tan(deg*DEG)/Math.tan((cam?.fov||68)*DEG/2)*innerHeight/2/U;             // angle -> u on screen
-const spreadDeg=a=>combat.spreadOf?.(a)||(a.weapon.def?.spread??1)*(1+(a.weapon.bloom||0));   // the same number the bullets use
+const spreadDeg=a=>combat.ringOf?.(a)||(a.weapon.def?.spread??1)*(1+(a.weapon.bloom||0));   // the same number the bullets use
 let shown=2;
 function cross(a,dt,alive){const w=a.weapon||{},d=w.def,ads=a.ads||0,k=M.kick;k.update(dt);
- M.hit=Math.max(0,M.hit-dt*4.6);M.ko=Math.max(0,M.ko-dt*2.1);M.block=Math.max(0,M.block-dt*4);if(!M.hit){M.dmg=M.hs=0}for(let i=M.arcs.length;i--;){const q=M.arcs[i];if((q.t-=dt/1.25)<=0)M.arcs.splice(i,1)}
- const sc=alive&&d?.cls==='sniper'&&d.zoom<.6?clamp((ads-.55)/.35,0,1):0;scope(a,sc,dt);cls(root,'scoped',sc>.5);
+ M.hit=Math.max(0,M.hit-dt*4.2);M.ko=Math.max(0,M.ko-dt*2.3);M.block=Math.max(0,M.block-dt*4);if(!M.hit){M.dmg=M.hs=0}for(let i=M.arcs.length;i--;){const q=M.arcs[i];if((q.t-=dt/1.25)<=0)M.arcs.splice(i,1)}
+ const sc=alive&&d?.aim==='scope'?clamp((ads-.55)/.35,0,1):0;scope(a,sc,dt);cls(root,'scoped',sc>.5);
  put('vw',innerWidth*1e5+innerHeight+(devicePixelRatio||1)/10,()=>{U=clamp(Math.min(innerHeight*.01389,innerWidth*.009),7,24);const dpr=Math.min(devicePixelRatio||1,2);W=Math.round(40*U*dpr);S=U*dpr;cvs.width=cvs.height=W;sig=''});
  if(!alive||!d){if(sig!=='off'){sig='off';cx.clearRect(0,0,W,W)}return}
- if((M.aimT-=dt)<=0){M.aimT=.1;M.aim=onEnemy(a)?1:0}
- shown=damp(shown,clamp(px(spreadDeg(a),G.camera),0,11),26,dt);const r=shown+Math.max(0,k.x)*.55,re=w.reload>=0?w.reload:-1,vis=(1-sc)*(re>=0?.55:1);
- const s=[d.cls,r.toFixed(2),ads.toFixed(2),re.toFixed(2),M.aim,vis.toFixed(2),M.hit.toFixed(2),M.ko.toFixed(2),M.block.toFixed(2),M.arcs.length?a.yaw.toFixed(3)+M.arcs.map(q=>q.t.toFixed(2)):''].join();if(s===sig)return;sig=s;
- cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,W,W);cx.translate(W/2,W/2);cx.lineCap='round';const c=M.aim?'#ff7a66':'#fff';
- cx.globalAlpha=vis*(1-ads*.9);if(cx.globalAlpha>.02)(SHAPES[d.cls]||SHAPES.pistol)(r,c);if(ads>.3&&vis>.02){cx.globalAlpha=vis*ads;dot(.2,c)}
- if(re>=0&&sc<.5){cx.globalAlpha=1;line(.7,DARK,()=>arc(2.9,0,TAU));line(.38,AMBER,()=>arc(2.9,-Math.PI/2,-Math.PI/2+TAU*clamp(re,.001,1)))}
- cx.globalAlpha=1;marks();for(const q of M.arcs)hitArc(q,a.yaw)}
-/** Hit: four short bars. Headshot: amber, longer, with a crown of dots. Knockout: red bars slam in and a ring bursts out. */
-function marks(){const bars=(p,len,w,c,rot=0)=>duo(w,c,()=>{for(let i=0;i<4;i++){const t=Math.PI/4+i*TAU/4+rot,x=Math.cos(t),y=Math.sin(t);seg(x*p,y*p,x*(p+len),y*(p+len))}});
- if(M.ko>0){const t=1-M.ko,e=1-(1-Math.min(1,t*4))**3;cx.globalAlpha=Math.min(1,M.ko*3);bars(3.6-2.3*e,2.5,.62,RED);cx.globalAlpha=Math.max(0,1-t*2.4);line(.5*(1-t)+.1,'#fff',()=>arc(2+5.2*(1-(1-t)**3),0,TAU));for(let i=0;i<4;i++){const q=i*TAU/4,R=3+4.6*(1-(1-t)**3);cx.fillStyle=AMBER;cx.beginPath();cx.arc(Math.cos(q)*R*S,Math.sin(q)*R*S,.42*S*(1-t*.6),0,TAU);cx.fill()}cx.globalAlpha=1}
- else if(M.hit>0){const t=1-M.hit,g=M.dmg/80;cx.globalAlpha=Math.min(1,M.hit*2.2);bars(1.35+.9*Math.max(0,1-t*5)+g*.5,(M.hs?1.7:1.15)+g*.9,M.hs?.46:.36,M.hs?AMBER:'#fff');if(M.hs){cx.fillStyle=AMBER;cx.strokeStyle=DARK;cx.lineWidth=.2*S;for(const x of[-1,0,1]){cx.beginPath();cx.arc(x*1.05*S,(-3.5+Math.abs(x)*.38)*S,.36*S,0,TAU);cx.stroke();cx.fill()}}cx.globalAlpha=1}
- if(M.block>0){cx.globalAlpha=Math.min(1,M.block*2);duo(.5,'#7fd6ff',()=>arc(3+(1-M.block)*.8,-Math.PI/2-.8,-Math.PI/2+.8));cx.globalAlpha=1}}
+ if(sc&&(M.aimT-=dt)<=0){M.aimT=.1;onEnemy(a)}                                            // the scope shows the distance
+ const cam=G.camera,blade=d.cls==='melee'||d.proj?.kind==='melee',want=blade?1.5:clamp(px(spreadDeg(a),cam),.62,17);shown=damp(shown,want,want>shown?45:16,dt);   // jumps open with the shot, settles softly
+ // The ring sits on the line the bullets really take, also while the picture shakes around it.
+ let ox=0,oy=0;const e=cam?.rotation;if(e?.order==='YXZ'&&!G.rig?.third){const X=-px(wrapPi(a.yaw-e.y)/DEG,cam),Y=px((a.pitch-e.x)/DEG,cam),c=Math.cos(e.z),n=Math.sin(e.z);ox=clamp(X*c+Y*n,-6,6);oy=-clamp(Y*c-X*n,-6,6)}
+ const r=shown,re=w.reload>=0?w.reload:-1,sighted=d.aim==='sight',vis=(1-sc)*(1-(sighted?.6*ads:0)),red=a.stats?.redDot&&ads>.5&&sc<.5;
+ const s=[r.toFixed(2),vis.toFixed(2),re.toFixed(2),ox.toFixed(2),oy.toFixed(2),red?1:0,M.hit.toFixed(2),M.ko.toFixed(2),M.block.toFixed(2),M.arcs.length?a.yaw.toFixed(3)+M.arcs.map(q=>q.t.toFixed(2)):''].join();if(s===sig)return;sig=s;
+ cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,W,W);cx.translate(W/2+ox*S,W/2+oy*S);cx.lineCap='round';
+ if(vis>.02){const R=re>=0?Math.max(r,1.3):r;cx.globalAlpha=vis*(re>=0?.4:1);ring(R);if(re<0&&!red&&!(sighted&&ads>.5)&&r>.95)dot(.15,'#fff');
+  if(re>=0){cx.globalAlpha=vis;line(.34,AMBER,()=>arc(R,-Math.PI/2,-Math.PI/2+TAU*clamp(re,.001,1)))}}              // reloading: the ring itself fills up
+ if(red){cx.globalAlpha=.35;cx.fillStyle='#ff2a1c';cx.beginPath();cx.arc(0,0,.62*S,0,TAU);cx.fill();cx.globalAlpha=1;cx.beginPath();cx.arc(0,0,.3*S,0,TAU);cx.fill();cx.fillStyle='#ffd0c4';cx.beginPath();cx.arc(0,0,.12*S,0,TAU);cx.fill()}
+ cx.globalAlpha=1;marks(sc>.5?1.2:r);cx.translate(-ox*S,-oy*S);for(const q of M.arcs)hitArc(q,a.yaw)}
+/** Every answer is a ring that runs outward from the crosshair and leaves the middle free. Hit white, headshot gold and wider, knockout red, heavy and with an echo; a blocked shot is a blue ring falling inward. */
+function marks(b){const go=t=>1-(1-t)**3,wave=(from,to,t,w,c,al)=>{if(t<=0||t>=1)return;cx.globalAlpha=al*Math.min(1,(1-t)*1.8);ring(from+(to-from)*go(t),w*(1-.65*t),c)};
+ if(M.ko>0){const t=1-M.ko;wave(b+.5,b+5.4,t*1.25,.95,RED,1);wave(b+.3,b+3.4,(t-.14)*1.5,.4,'#fff',.9)}
+ else if(M.hit>0){const t=1-M.hit,g=M.dmg/80;if(M.hs){wave(b+.5,b+3.2+g,t,.6,'#ffc53d',1);wave(b+.3,b+1.9,t*1.2-.2,.3,'#ffc53d',.9)}else wave(b+.4,b+1.7+g*1.3,t,.34+g*.3,'#fff',1)}
+ if(M.block>0)wave(b+3.2,b+.5,1-M.block,.5,'#7fd6ff',1);cx.globalAlpha=1}
 /** A fat rounded arc on the side the hit came from; it stays put in the world while you turn. */
 function hitArc(q,yaw){const m=-Math.PI/2-wrapPi(q.w-yaw),n=q.n/60,h=.17+n*.3,R=12.5+Math.max(0,q.t-.84)*14,w=1+n*.9;cx.globalAlpha=Math.min(1,q.t*2.4);line(w+.5,DARK,()=>arc(R,m-h,m+h));line(w,RED,()=>arc(R,m-h,m+h));line(w*.28,'#ffb3a3',()=>arc(R+w*.2,m-h,m+h));cx.globalAlpha=1}
 let vec;
@@ -237,8 +234,8 @@ function scope(a,s,dt){const dy=wrapPi(a.yaw-M.lastYaw),dp=a.pitch-M.lastPitch;M
 export async function preview(state){const {makeActor}=await import('../game/state.js'),chars=Object.keys(FACES),cols=[0x2f8bff,0xef4b3f,0x35b85a,0xffc12e,0x9a5be0,0xff8a2b,0x20b8b0,0xf26aa8],cam={fov:68};
  const f=(id,o)=>({id,name:id,tier:0,cls:'pistol',mag:12,spread:.6,zoom:1,kick:1,...WEAPONS[id],...o});
  if(state==='faces'){root.style.cssText='opacity:1;visibility:visible;';root.innerHTML=DEFS+['','mood-hurt','mood-happy'].map(m=>`<div class="${m}" style="display:flex;gap:12px;padding:12px">${chars.map((c,i)=>`<div style="width:${innerWidth/8-16}px">${face(c,cols[i])}</div>`).join('')}</div>`).join('');ready=0;return}
- if(state==='cross'){root.style.cssText='opacity:1;visibility:visible;background:linear-gradient(90deg,#eef6fb,#7fb04c 50%,#23262e)';root.innerHTML='';ready=0;S=20;const c=document.createElement('canvas');c.width=innerWidth;c.height=innerHeight;root.append(c);cx=c.getContext('2d');cx.lineCap='round';Object.values(SHAPES).forEach((s,i)=>[1,3].forEach((r,j)=>{for(let q=0;q<1;q++){cx.setTransform(1,0,0,1,(i+.5)*innerWidth/9,(j*.3+.2)*innerHeight);s(r,'#fff')}}));
-  [[{hit:.85,dmg:20}],[{hit:.85,hs:1,dmg:60}],[{ko:.93}],[{ko:.7}],[{block:.8}]].forEach(([m],i)=>{Object.assign(M,{hit:0,hs:0,ko:0,block:0,dmg:0},m);cx.setTransform(1,0,0,1,(i+.5)*innerWidth/6,innerHeight*.82);marks()});return}
+ if(state==='cross'){root.style.cssText='opacity:1;visibility:visible;background:linear-gradient(90deg,#eef6fb,#7fb04c 50%,#23262e)';root.innerHTML='';ready=0;S=20;const c=document.createElement('canvas');c.width=innerWidth;c.height=innerHeight;root.append(c);cx=c.getContext('2d');cx.lineCap='round';[.62,1,1.6,2.6,4.2].forEach((r,i)=>{cx.setTransform(1,0,0,1,(i+.5)*innerWidth/5,innerHeight*.28);ring(r);if(r>.95)dot(.15,'#fff')});
+  [{hit:.6,dmg:20},{hit:.6,hs:1,dmg:60},{ko:.75},{ko:.5},{block:.6}].forEach((m,i)=>{Object.assign(M,{hit:0,hs:0,ko:0,block:0,dmg:0},m);cx.setTransform(1,0,0,1,(i+.5)*innerWidth/5,innerHeight*.72);ring(1.2);marks(1.2)});return}
  G.phase='play';G.mode=state==='practice'?'practice':'rounds';G.camera=cam;G.match={target:10};G.time=1;
  G.actors=chars.map((c,i)=>makeActor({char:c,team:cols[i],alive:i!==4,kos:[6,8,3,3,3,0,1,6][i],isMe:!i}));const me=G.me=G.actors[0];me.stats={dashCd:3,blockCd:4,blockTime:1.5};
  me.cards=['BiggerMag','HollowPoints','HollowPoints','QuickHands','Vampire','Ricochet','Homing'];me.hp=78;me.weapon.def=f('PewPistol');me.weapon.ammo=9;me.shield.cd=1.4;

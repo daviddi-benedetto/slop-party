@@ -1,12 +1,86 @@
 [
- {"version":"1.0","date":"2026-12-30","title":"The toy box is open!","pic":"p335","text":"Slop Party runs in your browser now. Click Play and you are a stuffed animal with a very large toy gun. Here is everything in the box:",
-  "items":[
-   ["gun","28 toy weapons, from the Pew Pistol to a cannon with a talking skull. Each has its own moving parts, its own reload and its own sound."],
-   ["cards","75 power-up cards. Every time you are knocked out you pick one, and nearly all of them stack. Losing makes you dangerous."],
-   ["paw","8 plush animals: Bruno, Mochi, Clover, Ziggy, Dumpling, Gus, Admiral and Chomps. The stuffing flies."],
-   ["map","5 arenas: Castle, Neon Yard, Frost Line, Suburb and Toybox Stadium. All made for sliding, wall running and jumping off roofs."],
-   ["crown","2 ways to play. Rounds: first to 10 knockouts, or 15, 20 or 30. Practice: any weapon, any card, nothing hurts."],
-   ["bot","1 to 7 rivals, from Easy to Brutal. They are all bots: there is no online play in this version."],
-   ["pad","Mouse and keyboard, gamepad or touch."]],
-  "end":"Still ahead of us: lots of play time. So far the bots have finished far more matches than people have, so if something feels off, tell us. Hang on to your stuffing!"}
+ {
+  "version": "1.2",
+  "date": "2026-12-30",
+  "title": "People! They wobble!",
+  "pic": "p612",
+  "text": "The owner played, wrote a list, and nine of us got to work. All of it is in:",
+  "items": [
+   [
+    "bot",
+    "Customizable people. 16 drawers of hair, hats, moods, moustaches and shoes, 12 ready-made characters and a dice. Half of your rivals are people now."
+   ],
+   [
+    "paw",
+    "Wobble physics. Shots fold everybody over, hats hop off, and a knockout is a floppy tumble down the stairs."
+   ],
+   [
+    "map",
+    "The big soft clouds are back over every arena, and everything outside the arena is gently out of focus."
+   ],
+   [
+    "music",
+    "The old music is back: four songs by Kevin MacLeod. The credits are in the settings."
+   ],
+   [
+    "target",
+    "The crosshair is one circle. Its size is exactly how far your shots can stray."
+   ],
+   [
+    "gun",
+    "Shooting kicks your view, not just the gun. Staffs, launchers and melee weapons zoom in a little instead of aiming down sights."
+   ],
+   [
+    "pad",
+    "One press, one shot. Only automatic weapons keep firing while you hold the trigger."
+   ],
+   [
+    "crown",
+    "All 28 weapons rebalanced. In bot duels they now win between 40 and 62 out of 100. It used to be 2 to 84."
+   ],
+   [
+    "bolt",
+    "Smoother: less loading in the middle of a fight, and an even 60 frames a second is the target on a real graphics card."
+   ]
+  ],
+  "end": "The balance comes from bot fights, so your hands are the real test. Tell us what feels off!"
+ },
+ {
+  "version": "1.0",
+  "date": "2026-12-30",
+  "title": "The toy box is open!",
+  "pic": "p335",
+  "text": "Slop Party runs in your browser now. Click Play and you are a stuffed animal with a very large toy gun. Here is everything in the box:",
+  "items": [
+   [
+    "gun",
+    "28 toy weapons, from the Pew Pistol to a cannon with a talking skull. Each has its own moving parts, its own reload and its own sound."
+   ],
+   [
+    "cards",
+    "75 power-up cards. Every time you are knocked out you pick one, and nearly all of them stack. Losing makes you dangerous."
+   ],
+   [
+    "paw",
+    "8 plush animals: Bruno, Mochi, Clover, Ziggy, Dumpling, Gus, Admiral and Chomps. The stuffing flies."
+   ],
+   [
+    "map",
+    "5 arenas: Castle, Neon Yard, Frost Line, Suburb and Toybox Stadium. All made for sliding, wall running and jumping off roofs."
+   ],
+   [
+    "crown",
+    "2 ways to play. Rounds: first to 10 knockouts, or 15, 20 or 30. Practice: any weapon, any card, nothing hurts."
+   ],
+   [
+    "bot",
+    "1 to 7 rivals, from Easy to Brutal. They are all bots: there is no online play in this version."
+   ],
+   [
+    "pad",
+    "Mouse and keyboard, gamepad or touch."
+   ]
+  ],
+  "end": "Still ahead of us: lots of play time. So far the bots have finished far more matches than people have, so if something feels off, tell us. Hang on to your stuffing!"
+ }
 ]
