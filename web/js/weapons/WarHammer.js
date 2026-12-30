@@ -29,7 +29,7 @@ const bonk=v=>v.thump(1,92,.3).noise({type:'lowpass',f:2600,f2:240,t:.11,g:.6}).
  .tone({f:1043,f2:1030,t:.75,g:.1}).tone({f:1716,t:.5,g:.06}).tone({f:2790,t:.26,g:.045}).noise({f:3800,f2:900,q:2,t:.05,g:.3,delay:.05}).noise({type:'lowpass',f:420,f2:90,t:.42,g:.3,delay:.04,a:.02});
 bus.on('explode',e=>{if(e.def?.id!=='WarHammer')return;const n=performance.now();if(n-rang<70)return;rang=n;playFn(bonk,{pos:e.a?.isMe?null:e.pos,vol:.85})});
 
-export default {id:'WarHammer',name:'War Hammer',desc:'Massive overhead BONK\naim to parry',tier:3,cls:'melee',
+export default {id:'WarHammer',name:'War Hammer',desc:'Massive overhead BONK\naim to block, time it to bat shots back',tier:3,cls:'melee',
  auto:false,aim:'zoom',recoil:[0,0],rpm:88,damage:150,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:3,range:2.5,move:1.1,
  proj:{kind:'melee',color:0xffb52e,explode:2.4},melee:{reach:2.5,arc:80,time:0.68,style:'slam'},
  hip:[.4,-.315,-.45],hipRot:[.82,.2,-.86],adsDist:.4,zoom:.86,kick:2.6,

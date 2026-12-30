@@ -63,7 +63,7 @@ const candle=(x,i)=>`<div class="cd4" data-e="cd${i}" style="left:${x}%"><svg vi
  ARROW=(c,s=INK)=>`<svg viewBox="0 0 24 24"><path d="M12 3L21.500 19.500 12 15.300 2.500 19.500z" fill="${c}" stroke="${s}" stroke-width="2.600" stroke-linejoin="round"/></svg>`;
 
 /* ---------- one person ---------- */
-const all=new Map(),WHY={tickets:'',power:'Needs power first',full:'No room for it',have:'You have it already'},v=new Vector3(),at={x:0,y:0,a:0,seen:false,d:0};
+const all=new Map(),WHY={tickets:'',power:'Find the big switch first',full:'Not right now',have:'That is all you get'},v=new Vector3(),at={x:0,y:0,a:0,seen:false,d:0};
 const make=(html,cls,put)=>{const e=document.createElement('div');e.className=cls;e.innerHTML=html;put.append(e);return e},refs=e=>{const E={el:e};for(const q of e.querySelectorAll('[data-e]')){E[q.dataset.e]=q;q.dataset.k=q.dataset.e}return E};
 let uid=0;
 function build(seat){
@@ -156,9 +156,9 @@ function build(seat){
 
 /* ---------- start, events, every picture ---------- */
 let ready=0,WEAPONS={},clear=0,extra=false,twist=null,last=null;
-const each=f=>{for(const s of G.seats){const h=all.get(s);if(h)f(h.on,s.actor)}},SUB={boss:'Boss round: something big is coming',pinata:'Pi\u00f1ata round: they are fast'},
+const each=f=>{for(const s of G.seats){const h=all.get(s);if(h)f(h.on,s.actor)}},SUB={boss:'Boss round: the Birthday Boy is hungry',pinata:'Pi\u00f1ata round: they hunt in packs'},
  /** Special rounds (z:twist, rounds.js). */
- TWIST={gang:'The birthday boy brings his gang',dark:'Lights out: head shots pay double',run:'Fast ones only, all at once'};
+ TWIST={gang:'The Birthday Boy brings his gang',dark:'Lights out: headshots pay double',run:'Sugar rush: only the fast ones'};
 export async function init(){WEAPONS=(await import('../weapons/index.js').catch(()=>({}))).WEAPONS||{};
  const to=(n,f)=>bus.on(n,e=>{const s=seatOf(e?.a),h=s&&all.get(s);if(h)f(h.on,e)});
  to('z:tickets',(o,e)=>o.tickets(e));to('z:nope',(o,e)=>o.nope(e));bus.on('z:gift',e=>{const s=seatOf(e?.to),h=s&&all.get(s);h?.on.gift(e)});

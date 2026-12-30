@@ -1,0 +1,14 @@
+moves14#1 DONE sprint 0.23 -> 3.6 m (stumble, kind 'run', no damage), slide 0.17 -> 5.1 m, dash 0.08 -> 3.2 m, fall onto a head: he rolls 1.8 m (asked: 2 m), you bounce to 3.2 m; event bump each time; a raised shield throws the runner back, target keeps 100 health. Damage (15 / 20 / zombies 40) is hits17's in combat.js. Zombies fly 2.0 to 2.2 m from dash and slide, a plain sprint does not move them.
+moves14#2 DONE sprint: every ledge .40 to 1.40 m hopped (blocked before at .40, .50, 1.32, 1.40); without Shift .40 to 1.29 m (all blocked before), only pushing forward and not aiming above .62 m, so cover stays cover. 1 m crate up to 50 degrees off (was 35). Real maps, runs that end at a ledge of .37 to .58 m: Suburb 36 -> 2, FrostLine 18 -> 8, Castle 32 -> 23 (the ones I looked at are corners or have no headroom).
+moves14#3 DONE doorway 1.6 m: 60 cm off 8 -> 12 m/s, 70 cm 5 -> 11, 80 to 120 cm STOP -> 10. Post 50 cm: 0 to 25 cm off STOP -> 10, 30 cm 2 -> 11. Moving aside at the very edge only while sprinting.
+moves14#4 DONE from my side: if you push and cannot stand up, you duck by yourself. jail2.mjs "crouch 0": 0.1 -> 48.9 m. The awning itself belongs to neon17.
+moves14#5 HALF legs are ready and tested in a test pool (13.5 -> 9.4 m/s over 4 m, jump .93 m, no slide start, wade and splash sent, ankle water full speed). No map had written G.level.waters when I finished.
+moves14#7 DONE for movement: a dash pressed up to .3 s early comes by itself, earlier sends nodash once per .25 s (twice in a second: 1 dash, 1 nodash). The dial is hud17's.
+cardsA#5 DONE for movement: wall jump with the card 1.87 -> 2.53 m high, 2.52 -> 3.67 m away from the wall (sideways x1.35, up x root of 1.35).
+firstfive#5 DONE with flow17: real countdown on Suburb, me and three rivals hop 1.26 m (was 0.00), nobody more than 5 cm sideways.
+neon16#4 HALF pads with tight=true: 8 of 8 rides over 3 m. NeonYard.js still needs tight=true on the tug pad (neon17).
+NEW: [B] js/game/combat.js: rivals on easy and normal hurt people with a bump too (10 health on normal). Rare: one bump against the person in five bot matches of 2.5 to 3 minutes, but new harm against the rule that they do not get harder.
+NEW: [B] js/maps/Castle.js: hole in the moat near -1.8 to 1.8, -2.2, 19.9 and -5.7, -2.2, 24.4: 6 of 120 wild runs fell out before my change, 8 of 120 after it.
+NEW: [C] js/game/physics.js line 108: "S.low=high<full" stands behind a // comment and never runs, so a ducked body in the air is not remembered as low.
+NEW: [C] js/game/zombies/tickets.js: look whether a bump (40 health, again after .6 s) pays tickets like a shot, then sliding through a crowd earns money.
+UNSEEN: everything by eye and hand: no picture, no browser run of the new movement.js, no pad, no split screen. Feel of the hop without Shift in a real fight. Bumps between two people. The self-ducking anywhere but the Neon counter.

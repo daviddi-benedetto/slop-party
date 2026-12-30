@@ -1,5 +1,5 @@
-// What shots do to the world: carved decals (one draw call, lit, with parallax depth), chips and dust in the colour of the surface, and small toy fires.
-// Others may call: decal({pos,normal,kind,size,…}), fire({pos,normal,size,life}), surfaceAt(pos,normal) -> {fam,colors,…}.
+// What shots do to the world: carved decals (one draw call, lit, with parallax depth), chips and dust in the colour of the surface, small toy fires, and water that answers (rings, crowns, drops).
+// Others may call: decal({pos,normal,kind,size,…}), fire({pos,normal,size,life}), surfaceAt(pos,normal) -> {fam,colors,…}, waterAt(pos), ripple(pos,radius,o), splash({pos,speed,a}).
 import * as THREE from 'three';import {mergeGeometries} from './../../vendor/addons/BufferGeometryUtils.js';import {MeshBVH} from 'three-mesh-bvh';
 import {bus,clamp,rand,pick,TAU,smooth} from '../util.js';import {G} from '../game/state.js';import {eyeDist} from './particles.js';import {wore} from '../level.js';
 const MAX=250,CELL=256,FIRES=40,LIFE=16;
@@ -92,7 +92,7 @@ const solid=(p,A,l)=>{O.copy(p).addScaledVector(A,l).addScaledVector(Z,.08);retu
 
 // ───────────── what did we hit? one private copy of the visible level, with its materials remembered ─────────────
 let R=null,rLevel=null;const ray=new THREE.Ray(),info=new Map(),hit={point:V(),normal:V(),mat:null};
-const FAM={grass:'grass',dirt:'dirt',sand:'sand',snow:'snow',ice:'ice',cobble:'stone',stone:'stone',brick:'stone',plaster:'stone',marble:'stone',tiles:'stone',concrete:'stone',asphalt:'stone',rooftile:'stone',planks:'wood',woodboard:'wood',metalpanel:'metal',grate:'metal',hazard:'metal',rubber:'soft',carpet:'soft',fabric:'soft'};
+const FAM={grass:'grass',dirt:'dirt',sand:'sand',snow:'snow',ice:'ice',cobble:'stone',stone:'stone',brick:'stone',plaster:'stone',marble:'stone',tiles:'stone',concrete:'stone',asphalt:'stone',rooftile:'stone',planks:'wood',woodboard:'wood',metalpanel:'metal',grate:'metal',hazard:'metal',rubber:'soft',carpet:'soft',fabric:'soft',water:'water'};
 function readLevel(){const L=G.level,root=L?.root?.children?.[0];if(!root||L===rLevel)return;rLevel=L;R=null;info.clear();root.updateMatrixWorld(true);const ms=[];let n=0;
  root.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&m.visible&&!Array.isArray(m.material)){ms.push(m);n+=m.geometry.index?.count||m.geometry.attributes.position.count}});if(!n)return;
  const p=new Float32Array(n*3),from=[],v=V();let k=0;for(const m of ms){from.push(k/9);const q=m.geometry.attributes.position,ix=m.geometry.index,c=ix?ix.count:q.count;for(let i=0;i<c;i++){v.fromBufferAttribute(q,ix?ix.getX(i):i).applyMatrix4(m.matrixWorld);p[k++]=v.x;p[k++]=v.y;p[k++]=v.z}}
@@ -134,6 +134,44 @@ const chips=B('chunk',{size:.05,size2:.03,speed:4.2,spread:.55,life:.8,gravity:1
  spark=B('spark',{size:.035,size2:.01,speed:9,spread:.5,life:.32,gravity:13,drag:1.2,stretch:9,glow:4,bounce:true,colors:[0xfff2b8,0xffc24a,0xff8a2b]}),shard=B('shard',{size:.075,size2:.05,speed:4.4,spread:.6,life:.75,gravity:15,drag:.5,jitter:.03,bounce:true}),
  drop=B('drop',{size:.06,size2:.03,speed:3.6,spread:.7,life:.6,gravity:14,drag:.5,jitter:.03,stretch:1.6}),flash=B('glow',{size:.2,size2:.03,speed:0,spread:0,life:.09,glow:3}),ring=B('ring',{size:.08,size2:.5,speed:0,spread:0,life:.24});
 const send=(o,pos,n,colors,k=1)=>{if(n<=0)return;const s=o.size,s2=o.size2,v=o.speed;o.pos=pos;o.n=Math.ceil(n);if(colors)o.colors=colors;o.size=s*k;o.size2=s2*k;o.speed=v*(.7+.3*k);burst(o);o.size=s;o.size2=s2;o.speed=v};
+// ───────────── water: rings that lie on the surface, a moulded crown of water for whatever falls in, drops and foam ─────────────
+/** The water this point is in (or at most `up` metres above): one of G.level.waters=[{x,z,w,d,y,deep}] (x z = middle, y = surface), or null. */
+export function waterAt(p,up=0){const L=G.level?.waters;if(L)for(const w of L)if(p.y<=w.y+up&&p.y>w.y-4&&Math.abs(p.x-w.x)<w.w/2&&Math.abs(p.z-w.z)<w.d/2)return w;return null}
+const RIPS=64,CROWNS=10,FOAM=[0xffffff,0xeaf8ff,0xbfe6f5];let RM=null,CM=null,rc=0,cc=0,ripEnd=0,crownEnd=0,warmW=0;
+function makeWater(scene){const at=(g,n,k,s)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(k*s),s);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a},zero=new THREE.Matrix4().makeScale(0,0,0);
+ const g=new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),w=at(g,'iW',RIPS,4),b=at(g,'iB',RIPS,4),m=new THREE.MeshLambertMaterial({color:0xf4fbff,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});       // iW birth, life, strength, seed   iB the edges of the pool: no ring on dry land
+ m.onBeforeCompile=s=>{s.uniforms.uTime=U.uTime;s.vertexShader='attribute vec4 iW,iB;uniform float uTime;varying vec4 vW4,vB4;varying vec2 vP,vX;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW4=vec4((uTime-iW.x)/iW.y,iW.yzw);vB4=iB;vP=position.xz;vX=(instanceMatrix*vec4(position,1.)).xz;if(vW4.x<0.||vW4.x>1.)transformed*=0.;');
+  s.fragmentShader='varying vec4 vW4,vB4;varying vec2 vP,vX;\n'+s.fragmentShader.replace('#include <map_fragment>',`if(vX.x<vB4.x||vX.y<vB4.y||vX.x>vB4.z||vX.y>vB4.w)discard;
+ float k=clamp(vW4.x,0.,1.),an=atan(vP.y,vP.x),r=length(vP)*(1.+.035*sin(an*5.+vW4.w)+.02*sin(an*11.-vW4.w*2.)),f=.12+.84*(1.-(1.-k)*(1.-k)),wd=mix(.13,.035,k);
+ float q=smoothstep(wd,wd*.35,abs(r-f))+.6*smoothstep(wd*.8,wd*.25,abs(r-f*.62))*step(.12,k)+.3*smoothstep(wd*.6,wd*.2,abs(r-f*.33))*step(.25,k);
+ float foam=smoothstep(.55,.2,r/(f+.05))*smoothstep(.35,0.,k)*(.6+.4*sin(vP.x*31.+vW4.w)*sin(vP.y*27.));
+ diffuseColor.a=min(1.,q*.85+foam*.8)*(1.-k)*vW4.z*smoothstep(1.,.93,r);if(diffuseColor.a<.01)discard;`)};
+ RM=new THREE.InstancedMesh(g,m,RIPS);RM.userData={w,b};
+ // the crown: a thick ring wall with nine fat fingers that shoots up, opens and falls back
+ const n=54,R=7,P=[],I=[];for(let i=0;i<=n;i++)for(let j=0;j<=R;j++)P.push(i/n*TAU,j/R,0);for(let i=0;i<n;i++)for(let j=0;j<R;j++){const a=i*(R+1)+j,c=a+R+1;I.push(a,a+1,c,c,a+1,c+1)}
+ const cg=new THREE.BufferGeometry();cg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));cg.setAttribute('normal',new THREE.Float32BufferAttribute(P.map((_,i)=>i%3===1?1:0),3));cg.setIndex(I);const c=at(cg,'iC',CROWNS,4),cm=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,emissive:0x9fd8ee,emissiveIntensity:.22});   // iC birth, life, seed, -
+ cm.onBeforeCompile=s=>{s.uniforms.uTime=U.uTime;s.vertexShader='attribute vec4 iC;uniform float uTime;varying vec2 vC2;\n'+s.vertexShader
+   .replace('#include <beginnormal_vertex>','float ck=clamp((uTime-iC.x)/iC.y,0.,1.),ca=position.x,cv=position.y;vec3 objectNormal=normalize(vec3(cos(ca),.55,sin(ca)));')
+   .replace('#include <begin_vertex>',`float up=ck<.32?1.-pow(1.-ck/.32,2.):1.-pow((ck-.32)/.68,2.),fi=.5+.5*sin(ca*9.+iC.z),fk=.55+.3*sin(ca*4.+iC.z*3.)*.5;
+ float ch=(.42+(1.-.42)*pow(fi,1.6)*fk*1.5)*up,rr=.55+.45*ck+cv*cv*(.35+.35*ck)+.05*fi*cv;float live=step(.0001,ck)*step(ck,.9999);
+ vec3 transformed=vec3(cos(ca)*rr,ch*cv*(1.25-.25*cv),sin(ca)*rr)*live;transformed.xz+=vec2(cos(ca),sin(ca))*(.08*sin(cv*3.14159));vC2=vec2(cv,ck);`);
+  s.fragmentShader='varying vec2 vC2;\n'+s.fragmentShader.replace('#include <map_fragment>','diffuseColor.rgb=mix(vec3(.42,.78,.9),vec3(1.),smoothstep(.15,.95,vC2.x));diffuseColor.a=mix(.62,.96,vC2.x)*(1.-smoothstep(.72,1.,vC2.y));')};
+ CM=new THREE.InstancedMesh(cg,cm,CROWNS);CM.userData={c};
+ for(const[o,N,name,ord]of[[RM,RIPS,'ripples',3],[CM,CROWNS,'crowns',4]]){o.name=name;o.frustumCulled=false;o.renderOrder=ord;o.visible=false;o.receiveShadow=false;o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);for(let i=0;i<N;i++)o.setMatrixAt(i,zero);scene?.add(o)}
+ for(let i=0;i<RIPS;i++)w.setX(i,-99);for(let i=0;i<RIPS;i++)w.setY(i,1);for(let i=0;i<CROWNS;i++){c.setX(i,-99);c.setY(i,1)}}
+/** One set of rings on the water, `r` metres wide at the end. o: life, k strength 0..1, delay s. */
+export function ripple(p,r=.6,o={}){if(!RM)return;const q=waterAt(p,.8),y=q?q.y:p.y,i=rc;rc=(rc+1)%RIPS;const life=o.life||.75,{w,b}=RM.userData,t=now+(o.delay||0);M4.makeScale(r,1,r);M4.setPosition(p.x,y+.05+(i%6)*.0015,p.z);RM.setMatrixAt(i,M4);w.setXYZW(i,t,life,o.k??.8,rand(9));
+ if(q)b.setXYZW(i,q.x-q.w/2,q.z-q.d/2,q.x+q.w/2,q.z+q.d/2);else b.setXYZW(i,p.x-r,p.z-r,p.x+r,p.z+r);ripEnd=Math.max(ripEnd,t+life);RM.instanceMatrix.needsUpdate=w.needsUpdate=b.needsUpdate=true}
+function crown(p,size,life){if(!CM)return;const i=cc;cc=(cc+1)%CROWNS;M4.makeRotationY(rand(TAU));M4.scale(W.set(size,size*1.15,size));M4.setPosition(p.x,p.y-.03,p.z);CM.setMatrixAt(i,M4);CM.userData.c.setXYZW(i,now,life,rand(9),0);crownEnd=Math.max(crownEnd,now+life);CM.instanceMatrix.needsUpdate=CM.userData.c.needsUpdate=true}
+const drip=B('drop',{size:.085,size2:.05,speed:4.6,spread:.42,life:.75,gravity:13,drag:.4,jitter:.12,stretch:1.5}),mist=B('puff',{size:.13,size2:.42,speed:1.7,spread:.7,life:.45,gravity:.6,drag:3.4,jitter:.12});
+const WP=V(),lastIn=new WeakMap();
+/** Something goes into the water. speed m/s: 3 = a foot, 14 = a toy from a roof. */
+export function splash(e){if(!D||!e?.pos)return;const p=e.pos,q=waterAt(p,.8),k=clamp(((e.speed||5)-2)/12,.05,1),far=G.camera?eyeDist(p):9;if(far>60||e.a&&now-(lastIn.get(e.a)??-9)<.22)return;if(e.a)lastIn.set(e.a,now);WP.set(p.x,q?q.y:p.y,p.z);const body=e.a?1:.55,s=(e.a?.scale||1)*body,b=far>30?.5:1;
+ ripple(WP,(.55+1.5*k)*(.5+.5*s),{life:.7+.5*k,k:.9});if(k>.25)ripple(WP,(.4+1.1*k)*(.5+.5*s),{life:.8+.5*k,k:.7,delay:.16});if(k>.22)crown(WP,(.2+.42*k)*(.4+.6*s),.42+.3*k);
+ DIR.copy(UP);if(e.a?.vel){DIR.x+=clamp(e.a.vel.x*.03,-.4,.4);DIR.z+=clamp(e.a.vel.z*.03,-.4,.4);DIR.normalize()}
+ const v=drip.speed;drip.speed=v*(.55+.7*k);send(drip,WP,(5+11*k)*b,FOAM,.75+.5*k);drip.speed=v;send(mist,WP,(2+5*k)*b,FOAM,.7+.7*k)}
+/** A shot into water: no mark, no chips; a ring of .9 m, eight drops, two puffs. */
+function wetHit(p,n,size){ripple(p,.45*size+.1,{life:.6});DIR.copy(UP);const v=drip.speed;drip.speed=3.6;send(drip,p,8*n,FOAM,.7*size);drip.speed=v;send(mist,p,2*n,FOAM,.6*size)}
 const SHREDS=[0x5f9c35,0x8cc94c,0x6b4a2c],EARTH=[0x5a3d24,0x7a5534,0x93693f],ICE=[0xffffff,0xd6f1ff,0x9adcff],WHITE=[0xffffff,0xeaf4ff],SMOKE=[0x6b625c,0x8d837b],BUTTER=[0xffd84a,0xfff0b0],GREEN=0x7ddb3c;
 const pal=new Map(),tones=c=>{let p=pal.get(c);if(!p)pal.set(c,p=shades(new THREE.Color(c),.8,1,1.35));return p};
 /** The plain answer of a surface to a solid hit. n = how many bits (0..1.5), p = size of the hit. */
@@ -147,6 +185,7 @@ const ANSWER={
  sand(s,pos,N,p,n){decal({pos,normal:N,kind:'divot',size:.36*p,color:s.colors[1],light:.95});send(dust,pos,4*n,s.dust,p*1.2);send(chips,pos,4*n,s.colors,p*.6)},
  snow(s,pos,N,p,n){decal({pos,normal:N,kind:'snow',size:.4*p,color:s.colors[1],light:1.05});send(dust,pos,4*n,WHITE,p*1.35);send(chips,pos,5*n,WHITE,p)},
  soft(s,pos,N,p,n){decal({pos,normal:N,kind:'slit',size:.24*p,aspect:1,color:s.colors[1],light:.8});send(chips,pos,3*n,s.colors,p*.8);send(dust,pos,2*n,s.dust,p)},
+ water(s,pos,N,p,n){wetHit(pos,n,clamp(p,.6,1.5))},
  plastic(s,pos,N,p,n){decal({pos,normal:N,kind:'chip',size:.24*p,color:s.fresh,light:1.3,rough:.5});send(chips,pos,6*n,s.colors,p);send(ring,pos,1,s.dust,p*.7)}};
 spark.base=spark.colors;const HOT=[0xffe9a8];
 /** What a weapon leaves behind, whatever it hits: solid | burn | frost | goo | butter | arc | melt | cut | crater */
@@ -154,15 +193,18 @@ const NAMED={PopcornSMG:'butter',GumballCannon:'gum',BananaBlaster:'goo',Sticky:
 const GUM=[0xef4b3f,0x4db8ff,0xffd84a,0x9bd63c,0xff7fb6,0xff9130];
 const wk=new Map();
 function answerOf(d){let k=wk.get(d);if(k)return k;const p=d?.proj||{};k=NAMED[d?.id]||(p.frost?'frost':p.burn||p.kind==='flame'?'burn':p.kind==='chain'||p.chain?'arc':p.sticky?'goo':p.kind==='bolt'?'melt':p.kind==='disc'?'saw':d?.melee||p.kind==='melee'?(d?.melee?.style==='slam'?'crater':'cut'):'solid');if(d)wk.set(d,k);return k}
-const I=V(),pos=V(),N=V(),AL=V();let load=0;
+const I=V(),pos=V(),N=V(),AL=V();let load=0;const FLEW=/ball|bolt|rocket|disc/;
 function onImpact(e){if(!D||!e?.pos)return;const d=e.def||e.a?.weapon?.def,st=e.a?.stats;N.copy(e.normal||UP);if(N.lengthSq()<.01)N.copy(UP);N.normalize();pos.copy(e.pos);
- const s=surfaceAt(e.pos,N,pos,N),own=!!d&&(d.cls==='melee'||!!d.melee),knife=e.melee&&!own,kind=knife?'cut':answerOf(d),mine=e.a?.isMe,dist=G.camera?eyeDist(pos):10,pel=!e.melee&&(d?.pellets||1)>2;
+ const pool=waterAt(pos,-.03),s=surfaceAt(e.pos,N,pos,N),own=!!d&&(d.cls==='melee'||!!d.melee),knife=e.melee&&!own,kind=knife?'cut':answerOf(d),mine=e.a?.isMe,dist=G.camera?eyeDist(pos):10,pel=!e.melee&&(d?.pellets||1)>2;
  // incoming direction, so bits spray back the right way
  if(e.dir)I.copy(e.dir);else if(e.a?.pos)I.set(pos.x-e.a.pos.x,pos.y-e.a.pos.y-(e.a.eye||1.4),pos.z-e.a.pos.z);else I.copy(N).negate();I.normalize();DIR.copy(I).addScaledVector(N,-2*I.dot(N)).multiplyScalar(.55).add(N).normalize();
  let p=knife?1:clamp(Math.sqrt((d?.damage||22)/24),.72,2)*(pel?.8:1)*(d?.rpm>700?.85:1)*Math.sqrt(st?.size||1);p=clamp(p,.5,2.6);
  load=Math.min(load+1,30);dust.opacity=mine?.6:1;dust.size2=mine?.27:.34;flash.size=mine?.15:.2;   // your own dust sits right on your aim: thinner, so you still see what you shot at
  let n=(mine?1:.7)*(pel?.55:1)*(dist>40?.35:dist>22?.65:1)*(load>12?.5:1)*(G.Z?.on?.7:1);              // fewer bits when far away or very busy
  const c=d?.proj?.color??0xffb52e,T=tones(c),A=ANSWER[s.fam]||ANSWER.stone,big=!e.melee&&((d?.proj?.explode||0)>.9||st?.explode>.9);
+ if(pool||s.fam==='water'){                                                                                            // the surface answers, not the tiles below it: where the shot went in. What flew there has splashed already (combat.js)
+  if(pool){if(FLEW.test(d?.proj?.kind)&&!e.melee)return;const t=I.y<-.05?Math.min((pool.y-pos.y)/-I.y,6):0;pos.addScaledVector(I,-t);pos.y=pool.y;pos.x=clamp(pos.x,pool.x-pool.w/2+.05,pool.x+pool.w/2-.05);pos.z=clamp(pos.z,pool.z-pool.d/2+.05,pool.z+pool.d/2-.05)}
+  wetHit(pos,n,clamp(p,.6,1.5));if(kind==='burn')send(dust,pos,3*n,WHITE,1.5);else if(kind==='arc'||kind==='melt')send(spark,pos,4*n,T,p*.8);return}
  if(big&&kind!=='goo'){send(chips,pos,4*n,s.colors,p);return}                                                       // the explosion makes its own mark
  switch(kind){
  case'solid':A(s,pos,N,p,n);break;
@@ -182,14 +224,16 @@ function onImpact(e){if(!D||!e?.pos)return;const d=e.def||e.a?.weapon?.def,st=e.
  if(st&&kind!=='goo'&&st.poison>0){decal({pos,normal:N,kind:'goo',size:.24*p,color:GREEN,merge:.12});send(drop,pos,3*n,tones(GREEN),p*.8)}
  if(st&&kind!=='burn'&&st.burn>0&&s.fam!=='snow'&&s.fam!=='ice')fire({pos,normal:N,size:.32,life:1.6})}
 function onBounce(e){if(!D||!e?.pos)return;N.copy(e.normal||UP).normalize();pos.copy(e.pos);const s=surfaceAt(e.pos,N,pos,N),d=e.def,k=answerOf(d);DIR.copy(N);load=Math.min(load+1,30);
+ if(waterAt(pos,-.03))return;if(s.fam==='water'){wetHit(pos,.7,.9);return}
  const g=k==='gum'?pick(GUM):d?.proj?.color??0xffb52e;send(ring,pos,1,k==='saw'?HOT:tones(g),.9);if(k==='saw'){AL.crossVectors(N,UP);if(AL.lengthSq()<.05)AL.set(1,0,0);decal({pos,normal:N,kind:'slit',size:.36,aspect:1.7,along:AL,color:s.fresh,light:1.2,glow:0xff7a1a,glowPower:4});send(spark,pos,8,spark.base,1)}
  else if(k==='goo'||k==='gum'||k==='butter')decal({pos,normal:N,kind:k==='butter'?'butter':'goo',size:.17,color:k==='butter'?0xffffff:g,drip:0,merge:.08});else ANSWER[s.fam]?.(s,pos,N,.6,.5);
  send(dust,pos,2,s.dust,.7)}
-function onExplode(e){const p=e.def?.proj;if(!D||!e?.pos||!e.def||e.wave||(e.r||0)<1.2||p?.frost||p?.pull||p?.sticky||e.kind==='frost')return;
+function onExplode(e){const p=e.def?.proj;if(D&&e?.pos&&!e.wave&&(e.r||0)>=1){const q=waterAt(e.pos,e.r*.35);if(q){O.set(e.pos.x,q.y,e.pos.z);splash({pos:O.clone(),speed:14});ripple(O,Math.min(e.r*1.15,4.5),{life:1.1,k:1});DIR.copy(UP);const v=drip.speed;drip.speed=9;send(drip,O,16,FOAM,1.5);drip.speed=v;return}}
+ if(!D||!e?.pos||!e.def||e.wave||(e.r||0)<1.2||p?.frost||p?.pull||p?.sticky||e.kind==='frost')return;
  // a hammer cracks the ground under it; a hot blast leaves a few flames on the ground around it
  if(e.def.cls==='melee'||p?.kind==='melee'){const h=probe(O.copy(e.pos).setY(e.pos.y+.6),Q.set(0,-1,0),2.4);if(h)onSlam({pos:h.point,size:1.5});return}
  const n=Math.min(G.Z?.on?2:5,1+(e.r|0)),a0=rand(TAU);for(let i=0;i<n;i++){const a=a0+i/n*TAU+rand(-.4,.4),r=e.r*rand(.2,.5);O.set(e.pos.x+Math.cos(a)*r,e.pos.y+.7,e.pos.z+Math.sin(a)*r);const h=probe(O,Q.set(0,-1,0),2.6);if(h)fire({pos:h.point,normal:h.normal,size:rand(.35,.7),life:rand(1.4,2.2)})}}
-function onSlam(e){const q=e?.pos||e?.a?.pos;if(!D||!q)return;const s=surfaceAt(q,UP,pos.copy(q),N.copy(UP));DIR.copy(UP);decal({pos,normal:N,kind:s.fam==='snow'?'snow':'crater',merge:.7,size:e.size||2,color:s.fresh,light:1.1})}                                              // rocks and dust of the slam: fx/trails.js
-export function clear(){if(!D)return;const a=D.userData.a,f=F.userData.a;for(let i=0;i<MAX;i++){a.setXYZW(i,0,-99,0,1);dk[i]=-1;end[i]=0}for(let i=0;i<FIRES;i++){f.setXYZW(i,-99,1,0,0);fe[i]=0}a.needsUpdate=f.needsUpdate=true}
-export function init(scene){makeDecals(scene);makeFires(scene);bus.on('impact',onImpact);bus.on('bounce',onBounce);bus.on('explode',onExplode);bus.on('slam',onSlam);bus.on('levelready',()=>{clear();readLevel()})}
-export function update(dt){now+=dt;U.uTime.value=now;load=Math.max(0,load-dt*60);eT-=dt;if(eT<=0){eT=.09;let k=0;for(let i=0;i<FIRES&&k<4;i++)if(fe[i]>now+.4&&Math.random()<.35){k++;ember.pos.set(fp[i*3],fp[i*3+1]+.2*fs[i],fp[i*3+2]);ember.jitter=.12*fs[i];burst(ember)}}}
+function onSlam(e){const q=e?.pos||e?.a?.pos;if(!D||!q)return;if(waterAt(q)){splash({pos:q,speed:14,a:e.a});ripple(q,4,{life:1.1,k:1});return}const s=surfaceAt(q,UP,pos.copy(q),N.copy(UP));DIR.copy(UP);decal({pos,normal:N,kind:s.fam==='snow'?'snow':'crater',merge:.7,size:e.size||2,color:s.fresh,light:1.1})}                                              // rocks and dust of the slam: fx/trails.js
+export function clear(){if(!D)return;const a=D.userData.a,f=F.userData.a;for(let i=0;i<MAX;i++){a.setXYZW(i,0,-99,0,1);dk[i]=-1;end[i]=0}for(let i=0;i<FIRES;i++){f.setXYZW(i,-99,1,0,0);fe[i]=0}a.needsUpdate=f.needsUpdate=true;ripEnd=crownEnd=0;const w=RM.userData.w,c=CM.userData.c;for(let i=0;i<RIPS;i++)w.setX(i,-99);for(let i=0;i<CROWNS;i++)c.setX(i,-99);w.needsUpdate=c.needsUpdate=true}
+export function init(scene){makeDecals(scene);makeFires(scene);makeWater(scene);bus.on('impact',onImpact);bus.on('bounce',onBounce);bus.on('explode',onExplode);bus.on('slam',onSlam);bus.on('splash',splash);bus.on('levelready',()=>{clear();readLevel();warmW=G.level?.waters?.length?3:0})}
+export function update(dt){now+=dt;U.uTime.value=now;if(RM){const w=warmW>0;if(w)warmW--;RM.visible=w||now<ripEnd;CM.visible=w||now<crownEnd}load=Math.max(0,load-dt*60);eT-=dt;if(eT<=0){eT=.09;let k=0;for(let i=0;i<FIRES&&k<4;i++)if(fe[i]>now+.4&&Math.random()<.35){k++;ember.pos.set(fp[i*3],fp[i*3+1]+.2*fs[i],fp[i*3+2]);ember.jitter=.12*fs[i];burst(ember)}}}

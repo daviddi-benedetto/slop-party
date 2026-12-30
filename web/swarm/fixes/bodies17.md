@@ -1,0 +1,13 @@
+toys14#1 DONE a.headAt written by puppet.js, used by physics.js. t7b on the live files: 100% head shots, 0% misses standing, walking, strafing, hit, under SMG fire, crouched, sliding, all 10 races (before: 1 to 85% on moving or hit toys). Bot matches: head share 12% before, 7 to 15% after, KOs about the same (few samples).
+toys14#2 HALF numbers done, look not seen. Slip while planted: people walk 44 -> 10%, sprint 48 -> 9%, strafe 50 -> 17%, crouch 60 -> 35%; bear walk 60 -> 11%, sprint 62 -> 10%, crouch 68 -> 43%. The body is now lowest in the middle of the stand. Both feet are off the floor for 26 to 31 of 59 frames (was 14 to 21): somebody must look at it.
+toys14#3 DONE left arm 0 -> 64 degrees (person), 91 (bear). A fist per hop, a full spin every fourth hop. Losers clap (gun put away) or hang their arms.
+toys14#4 HALF flat ground, final version: lies still 0.64 to 0.86 s (was 0.08 to 0.22; goal 0.7, the cat misses it). In bot matches the median is only 0.4 s, and 5 of 33 (Suburb) and 8 of 34 (Castle) dolls never come to rest before the pop. Life of a doll 3 s instead of 2.5, one last leg kick, then it sleeps and costs no casts.
+toys14#5 DONE again .5 plus the side changes per hit: lean over 0.7 to 1.0 s is 8 to 14 degrees (was 5 to 8). It swings through zero at 0.6 s, so "never under 9" is not met on purpose: it shakes instead of leaning.
+toys14#6 DONE head yaw error 0.03 rad for two toys 4 m apart. Eyes lead, head follows; whoever hit me first, the winner at the end. Rockets are not looked at.
+toys14#7 HALF tail folds along the body, face down it lies on a cheek: croc 0.39 -> 0.16 m, duck 0.24 -> 0.17, cat 0.16 -> 0.11 to 0.14, bear 0.07 -> 0.10 (a little worse), people same.
+bigguns#2 DONE (my side) dolls within 7 m are dragged into the hole: 4.2 m -> 2.1 m, then the blast throws it 7.1 m away. The living victims are combat.js.
+speed14#5 HALF physics.js only: 28% fewer memory sweeps in the mover (123 -> 88), 8360 results identical to before. The whole game did not get under the goal in my run (Suburb 7.8, Castle 15.8 MB/s on a busy machine): movement.js, brain.js, shrine.js.
+EXTRA bump, stuck, frozen, react are heard; thrown toys flail until they land; ko dmg over 30 throws further.
+Speed: pose 3.1 -> 3.5 us per toy and picture (0.4 us dearer, so the "not more than today" rule is missed by a hair), whole doll life 6.4 -> 5.3 ms although it is longer.
+NEW: [C] js/game/puppet.js: a toy that wades does not lift its knees (wade is not used by the toy)
+UNSEEN: no picture at all, both requests to the picture server ran into my time limit (240 s and 130 s). Nobody has seen the new step, the cheer, the clapping, the cheek pose, the eye shift (12 mm) or the wider hip twist when strafing (1.4 instead of 1.2 rad, skirts!).

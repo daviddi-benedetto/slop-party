@@ -272,7 +272,7 @@ function land(p,point,normal){
   return p.vel.lengthSq()>1}
  p.pos.copy(point).addScaledVector(normal,Math.min(p.radius,.12));p.normal.copy(normal);p.off.set(0,0,0);
  bus.emit('impact',{pos:point.clone(),normal:normal.clone(),def:p.def,a:p.owner,dir:dir.clone(),size:p.size});
- if(p.sticky>0){p.stuck=true;p.fuse=p.explode>0?p.sticky:Math.max(p.sticky,2.5);p.vel.set(0,0,0);return false}
+ if(p.sticky>0){p.stuck=true;p.fuse=p.explode>0?p.sticky:Math.max(p.sticky,2.5);p.vel.set(0,0,0);if(p.own&&p.explode>0)bus.emit('fuse',{a:p.owner,def:p.def,fuse:p.fuse,pos:p.pos.clone()});return false}
  burst(p,normal,null,true);return false}
 /** First body on the line that is not in `skip` (the list starts with the shooter). */
 const hitOut={actor:null,dist:0,point:V(),head:false};
@@ -502,6 +502,7 @@ const BUMP={slide:[15,7,3.6],dash:[15,7,3.6],stomp:[20,5,2.4]};
 bus.on('bump',e=>{const {a,v}=e||{},b=BUMP[e?.kind];if(!b||!a?.alive||!v?.alive||a===v||mates(a,v))return;
  const f=V().set(a.vel.x,0,a.vel.z),to=V().copy(v.pos).sub(a.pos).setY(0);if(f.lengthSq()>1)f.normalize();else f.set(0,0,0);if(to.lengthSq()>1e-4)f.addScaledVector(to.normalize(),.6);if(f.lengthSq()<1e-4)f.set(-Math.sin(a.yaw),0,-Math.cos(a.yaw));f.normalize();
  const pos=e.pos?.clone?.()||mid(v,V());
+ if(v.isMe&&a.bot&&!a.isMe&&!v.shield.on&&!/hard|brutal/.test(a.bot.level||G.match?.difficulty||'')){if(v.protect>0||ghost(v)||v.status.bubble>0)return;shove(v,f,b[1],b[2]);v.flinch=1;v.lastHitBy=a;v.lastHitT=G.time;return}      // easy and normal: a rival who runs into a person pushes, but takes no health
  damage(v,(v.horde?40*tough(v,240):b[0]),{a,def:null,pos,dir:f,kind:'bump',knock:0,throwBy:b[1],up:b[2]})});
 bus.on('slam',e=>{const a=e?.a,s=a?.stats;if(a?.alive&&s?.slam)explode(e.pos||a.pos,3.8,s.slam*damageMult(a,null),{a,def:null,color:0xffc36b,normal:UP,wave:true,tough:240})});
 /** Fresh hands on every spawn (match has set health and cards). */

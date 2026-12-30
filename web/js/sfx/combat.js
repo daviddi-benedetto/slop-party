@@ -6,7 +6,7 @@
 // Zombies (and other crowds) have their own channel with their own voice limit: see horde() at the end.
 import {bus,clamp,lerp,rand} from '../util.js';
 import {Voice,actx,defSound,duck,hear,people,earAt,seatPan,share,worldShare} from '../audio.js';
-import {G} from '../game/state.js';import {seatOf} from '../game/seats.js';
+import {G,mates} from '../game/state.js';import {projectiles} from '../game/combat.js';import {seatOf} from '../game/seats.js';
 const now=()=>actx()?.currentTime??0;
 // ---------------------------------------------------------------- mixer
 let mx=null;
@@ -35,9 +35,9 @@ let live=0,mob=0;
 /** One sound of ours. It can do everything a Voice can, plus: p = pitch factor for all layers, layers = how many it may use (far away needs fewer). */
 class CVoice extends Voice{
  static make(b,o){const c=mx.c,v=Object.create(CVoice.prototype);v.t=c.currentTime+(o.delay||0);v.p=(o.p||1)*(G.phase==='over'?lerp(.62,1,clamp(G.slow,0,1)):1);v.left=o.layers||99;v.far=0;v.g=c.createGain();let g=o.vol??1,n=v.g,echo=null;
-  if(o.pos){const e=ear(o.pos,o.seat?G.seats.indexOf(o.seat):-1),far=clamp(e.d/55,0,1);v.far=far;g*=(o.seat?share():worldShare())/(1+e.d*(o.fall||.11))*(1-far*.55);const lp=c.createBiquadFilter(),pan=c.createStereoPanner();lp.type='lowpass';lp.frequency.value=(17000*(1-far)**2+650)*(1-e.back*.6);
+  if(o.pos){const e=ear(o.pos,o.seat?G.seats.indexOf(o.seat):-1),far=clamp(e.d/55,0,1);v.far=far;g*=(o.seat?share():worldShare())/(1+e.d*(o.fall||.11))*(1-far*.55);const lp=c.createBiquadFilter(),pan=c.createStereoPanner();lp.type='lowpass';lp.frequency.value=(17000*(1-far)**2+650)*(1-(b==='horde'&&o.seat?0:e.back)*.6);
    pan.pan.value=e.pan;n.connect(lp);n=lp;
-   if(e.back>.35){const k=(e.back-.35)/.65,h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=1500;h.gain.value=-13*k;n.connect(h);n=h;                       // behind your head: your ears lose the top, and the room answers from the other side 12 ms later
+   if(e.back>.35&&!(b==='horde'&&o.seat)){const k=(e.back-.35)/.65,h=c.createBiquadFilter();h.type='highshelf';h.frequency.value=1500;h.gain.value=-13*k;n.connect(h);n=h;                       // behind your head: your ears lose the top, and the room answers from the other side 12 ms later. Only the growl at your neck keeps its edge: it is a warning
     if(b!=='horde'){const d=c.createDelay(.03),q=c.createGain();echo=c.createStereoPanner();d.delayTime.value=.012;q.gain.value=.35*k;echo.pan.value=-clamp(e.pan*2,-.7,.7);n.connect(d);d.connect(q);q.connect(echo);echo.connect(mx[b])}}
    n.connect(pan);n=pan}
   else if(o.seat&&people()>1){const pan=c.createStereoPanner();pan.pan.value=seatPan(o.seat);g*=share();n.connect(pan);n=pan}
@@ -108,6 +108,12 @@ const S={
  slap(v){v.noise({type:'lowpass',f:2600,f2:300,t:.11,g:.9}).thump(.6,175,.1).tone({f:210,f2:640,t:.075,g:.42,delay:.035}).tone({f:300,f2:860,t:.06,g:.26,delay:.095})},
  /** The fuse of a goo bomb, t seconds long: beeps that hurry and climb, the last one just before the bang. */
  fuse(v,{t=.9}={}){const n=clamp(Math.round(t*6.7),4,14),g=[];let sum=0;for(let i=1;i<n;i++)sum+=g[i]=.8**i;for(let i=0,d=.05;i<n;i++){d+=i?g[i]*Math.max(.1,t-.13)/sum:0;const f=700*(1500/700)**(i/(n-1));v.tone({type:'square',f,t:.045,g:.3+.02*i,delay:d,lp:4200}).tone({f:f*2,t:.04,g:.2,delay:d})}},
+ /** Something that blows up is on its way to you and arrives in t seconds: it swells until it is there. All of it below 2 kHz, so it also reaches you from behind. el: rocket | ball | fire | void */
+ comes(v,{t=.6,el='rocket'}={}){const a=t*.86;
+  if(el==='rocket')v.noise({type:'lowpass',f:480,f2:1700,t,g:1,a}).noise({f:900,f2:1500,q:2.4,t,g:.5,a}).tone({type:'sawtooth',f:128,f2:196,t,g:.26,a,lp:1100,fm:{f:33,d:14}});
+  else if(el==='fire')v.noise({type:'lowpass',f:420,f2:1500,t,g:.95,a}).noise({f:1400,q:3,t:t*.98,g:.4,a}).tone({type:'triangle',f:225,f2:150,t,g:.42,a,fm:{f:21,d:34}});
+  else if(el==='void')v.tone({f:82,f2:165,t,g:.4,a,fm:{f:13,d:22}}).tone({type:'triangle',f:260,f2:540,t,g:.52,a,fm:{f:19,d:40}}).noise({f:500,f2:1100,q:2,t,g:.35,a});
+  else v.tone({f:1250,f2:560,t,g:.42,a:t*.7,fm:{f:9,d:16}}).noise({f:480,f2:1150,q:1.3,t,g:.8,a}).tone({type:'triangle',f:120,f2:84,t,g:.3,a})},
  /** Frost Guard: ice runs outward over the floor. */
  guardIce(v){for(let i=0;i<8;i++)v.noise({type:'highpass',f:rand(3000,5200),t:.014,g:.34-.02*i,delay:.02+i*.031});v.noise({type:'highpass',f:4200,t:.25,g:.12,a:.04}).tone({f:2350,f2:3100,t:.24,g:.12,delay:.03}).sample('glass',{g:.4,rate:1.5,delay:.05})},
  /** Vacuum Guard: a breath in, down to the bottom. */
@@ -285,6 +291,8 @@ bus.on('stuck',e=>{if(!e.v)return;const vs=who(e.v),s=e.a!==e.v?who(e.a):null,po
 const unstick=v=>{const g=goo.get(v);if(g){hush(g.v);goo.delete(v)}};
 bus.on('unstuck',e=>{const g=goo.get(e.v);unstick(e.v);if(!g||!e.pos)return;const own=!!who(e.v);                                   // shaken off by a dash: it plops down behind you and beeps on from there
  go('world',S.slap,{pos:e.pos,vol:own?1.1:.7,p:1.3,fall:.05,must:own,life:.5});go('world',S.fuse,{pos:e.pos,arg:{t:Math.max(.3,g.end-now())},vol:own?1.3:.8,fall:.05,must:own,life:1.4})});
+bus.on('fuse',e=>{const p=e.pos;if(!p)return;const x=ear(p),own=!!who(e.a);if(x.d>18)return;const near=x.d<7,t=e.fuse||.65,k={pos:p};      // on the wall or the floor beside you
+ go('world',S.slap,{pos:p,vol:.6,fall:.07,must:near,life:.5});goo.set(k,{a:e.a,end:now()+t,v:go('world',S.fuse,{pos:p,arg:{t},vol:near||own?1.05:.75,fall:.06,must:near||own,life:t+.3})});setTimeout(()=>goo.delete(k),t*1e3+900)});
 bus.on('ko',e=>{if(who(e.v))unstick(e.v)});bus.on('explode',e=>{if(e.def?.proj?.sticky)for(const[v,g]of goo)if(g.a===e.a&&(!e.pos||Math.hypot(v.pos.x-e.pos.x,v.pos.z-e.pos.z)<3))unstick(v)});
 let iceT=-9,iceN=0;
 bus.on('frozen',e=>{const v=e.v;if(!v?.pos||who(v))return;const w=was.get(v),t=now();if(w&&v.status?.frost>.05)w.f=true;if(t-iceT>.3){iceT=t;iceN=0}if(iceN>=5)return;iceN++;           // the wave runs outward: near toys tick first. A guard card freezes many, one tick each; a staff that turns one toy to ice gets the whole crackle
@@ -298,10 +306,18 @@ let beat=0;const was=new WeakMap();
 function whir(s,sp){const u=of(s),c=mx.c;let m=u.motor;if(!m){if(sp<.02)return;const g=c.createGain(),lp=c.createBiquadFilter(),o=c.createOscillator(),o2=c.createOscillator(),p=c.createStereoPanner();o.type='sawtooth';o2.type='triangle';lp.type='lowpass';lp.Q.value=2;g.gain.value=0;o.connect(lp);o2.connect(lp);lp.connect(g);g.connect(p);p.connect(mx.own);o.start();o2.start();m=u.motor={g,lp,o,o2,p,idle:0}}
  const n=c.currentTime;m.p.pan.value=seatPan(s);m.g.gain.setTargetAtTime(sp*.15*share(),n,.05);m.o.frequency.setTargetAtTime(48+sp*125,n,.07);m.o2.frequency.setTargetAtTime(150+sp*395,n,.07);m.lp.frequency.setTargetAtTime(300+sp*1100,n,.07);
  m.idle=sp<.02?m.idle+1:0;if(m.idle>8){m.o.stop();m.o2.stop();m.p.disconnect();u.motor=null}}
+/** Rockets, cannonballs, fireballs, goo and black holes that will come down beside somebody here: one swelling sound each, exactly as long as the flight. It stops when the thing is gone or was sent back. */
+const coming=new Map(),EAR={x:0,y:0,z:0};
+function incoming(on){for(const[p,c]of coming)if(!on||!p.alive||p.id!==c.id||p.owner!==c.a||p.stuck||p.hole>0){hush(c.v);coming.delete(p)}if(!on)return;
+ for(const p of projectiles){if(!p.alive||!p.own||p.sub||p.stuck||p.hole>0||coming.has(p)||coming.size>5)continue;const u=p.vel,U=u.x*u.x+u.y*u.y+u.z*u.z,o=p.pos;if(U<25)continue;
+  for(let i=0;i<people();i++){const c=earAt(i),me=c.seat?.actor||(people()<2?G.me:null);if(!me?.alive||me===p.owner||mates(p.owner,me))continue;
+   const X=c.x-o.x,Y=c.y-o.y,Z=c.z-o.z,t=(X*u.x+Y*u.y+Z*u.z)/U;if(t<.14||t>1.5||(X-u.x*t)**2+(Y-u.y*t+.5*p.gravity*t*t)**2+(Z-u.z*t)**2>((p.explode||3)+1)**2)continue;
+   EAR.x=c.x;EAR.y=c.y;EAR.z=c.z;if(G.world?.los&&!G.world.los(o,EAR))continue;                                  // behind a wall it is no danger yet
+   const P=p.def?.proj||{},real=t/clamp(G.slow||1,.2,1);coming.set(p,{id:p.id,a:p.owner,v:go('world',S.comes,{pos:{x:o.x,y:o.y,z:o.z},seat:c.seat&&people()>1?c.seat:null,arg:{t:real,el:P.pull?'void':P.burn?'fire':p.kind==='rocket'?'rocket':'ball'},vol:1.25,fall:.018,must:1,life:real+.25})});break}}}
 /** Runs 12 times a second by itself; also exported so a test can step it. */
 export function pulse(){if(!mix())return;const on=G.phase==='play'&&!G.paused,alone=G.seats.length<2;let weak=null,hp=.3;
  for(const s of G.seats){const a=s.actor;whir(s,on&&a?.alive&&a.weapon?.def?.spinup?a.weapon.spin||0:0);const u=of(s),up=on&&!!a?.alive&&a.ads>.15&&a.weapon?.def?.cls!=='melee';if(up&&!u.ads)go('own',S.aim,{seat:s,vol:.72,life:.3});u.ads=up;const h=on&&a?.alive?a.hp/(a.maxHp||100):1;if(h<hp){hp=h;weak=s}}
- if(!on)return;const t=now();
+ incoming(on);if(!on)return;const t=now();
  for(const a of G.actors){const s=a.status;if(!s)continue;let w=was.get(a);if(!w)was.set(a,w={b:false,f:false});const b=a.alive&&s.burn>0,f=a.alive&&s.frost>.05;if(b===w.b&&f===w.f)continue;
   const p=who(a),o={seat:p,pos:p?null:chest(a),vol:p?.75:.65,life:1.1,must:!!p,gap:['st'+a.id,.05]},c=p?'me':'world';
   if(b&&!w.b)go(c,S.ignite,o);if(f&&!w.f)go(c,S.freeze,o);else if(w.f&&!f&&a.alive)go(c,S.shatter,{...o,arg:{k:.45}});w.b=b;w.f=f}

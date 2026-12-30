@@ -130,7 +130,7 @@ const short=id=>WEAPONS[id]?.name||id;
 const ammoCost=(p,a)=>p.ammo*(a.slop?.[p.id]?3:1);
 function useOf(p){return addUse({pos:p.pos.clone().addScaledVector(p.fwd,.15),r:1.9,kind:'gun',id:p.id,pack:p,
  label(a){if(!standing(a)||!a.reserve)return null;
-  if(has(a,p.id))return wants(a,p.id)?{text:'Ammo for '+p.def.name,cost:ammoCost(p,a),icon:'ammo'}:{text:p.def.name+' is full',cost:0,icon:'ammo',ok:false,why:'full'};
+  if(has(a,p.id))return wants(a,p.id)?{text:'Bullets for '+p.def.name,cost:ammoCost(p,a),icon:'ammo'}:{text:p.def.name+' is full',cost:0,icon:'ammo',ok:false,why:'full'};
   return{text:a.slots.length>=(a.carry||RULES.GUNS)?`Swap ${short(a.weapon.def?.id)} for ${p.def.name}`:p.def.name,cost:p.cost,icon:'gun'}},
  act(a){if(!standing(a)||!a.reserve)return false;
   if(has(a,p.id)){const cost=ammoCost(p,a);if(!wants(a,p.id)){bus.emit('z:nope',{a,why:'full'});return false}fillAmmo(a,1,p.id);p.ov-=3;bus.emit('z:buy',{a,what:'ammo',id:p.id,cost});return true}

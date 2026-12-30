@@ -163,7 +163,7 @@ void main(){if(away(a4.z)){gl_Position=vec4(2.,2.,2.,1.);return;}vec2 c=position
   vLen=(l+w)/w;q+=f*((c.x-1.)*.5*l+c.x*w*.5)+e*c.y*w*.5;vP=vec2(c.x*vLen,c.y);}
  else if(k==4.&&dot(a1.xyz,a1.xyz)>.1){vec3 n=a1.xyz,t=normalize(abs(n.y)<.9?cross(n,vec3(0.,1.,0.)):cross(n,vec3(1.,0.,0.))),b=cross(n,t);q=(viewMatrix*vec4(a0.xyz+n*.03+(t*c.x+b*c.y)*s*.5,1.)).xyz;}
  else{float r=a1.w;vRot=vec2(cos(r),sin(r));q.xy+=mat2(vRot.x,vRot.y,-vRot.y,vRot.x)*c*s*.5;}
- if(k<=1.)vNear=smoothstep(.12,.12+min(.9,s),-mv.z);
+ if(k<=1.||k==3.)vNear=smoothstep(.12,.12+min(.9,s),-mv.z)*mix(1.,.25,smoothstep(.35,1.1,s/max(.1,-mv.z)));   // a cloud that would fill the picture goes thin before your nose: at most a quarter is left
  float cell=floor(a3.y*7.99)+(k==1.?8.:0.);vUv=(vec2(mod(cell,4.),floor(cell*.25))+c*.5+.5)*.25;
  vec3 wp=(vec4(q-viewMatrix[3].xyz,0.)*viewMatrix).xyz;vX=vec3(a4.x,(wp.y-a4.y)/max(.05,s*.3),0.);vFog=-q.z;
  gl_Position=projectionMatrix*vec4(q,1.);

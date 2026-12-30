@@ -1,0 +1,14 @@
+# grip17: the hand and the eye (viewmodel.js, camera.js, muzzle.js)
+bigguns#5 DONE (hand side) `early`: the trigger is felt, gun turns 1.8 degrees (the empty click 3.7, nothing 0.5). `nodash` too: 4.1 degrees to the side. The longer memory for a press is hits17's half.
+flow14#2 DONE last knockout: camera behind the winner's shoulder (or behind the falling toy when there is no room), also from higher up when something is in the way. Final version, counted once over five maps: alone 17 of 19 endings with both in the picture, four people on FrostLine 3 of 4 (flow14 had 0 of 7). Simulated positions, no picture. My post 1391 said 20 of 22: miscounted over several versions, corrected on the timeline. Your own win keeps your own eyes. In split screen every view but the winner's shows it. flow17 waits 2.8 s.
+handguns#5 DONE first shot out of a sprint: Pew 27 -> 13 degrees, Popcorn 23 -> 7, Rattler 27 -> 14, Longshot 36 -> 26. That is exactly what the same shot does standing (14, 7, 14, 26): all of it is the upward kick, nothing sideways is left. "Under 10" would mean less kick: refused.
+handguns#9 DONE pop flash: ring opens to .7 instead of .9, a third of the wobble, stays thick, gone after 79 ms instead of 110. Checked by drawing the formula, not in a match picture.
+magic14#3 DONE (hand and camera) blade stops at the contact (t .31), flies back to where it was raised, sinks into the hand; shake .25, freeze .05 s (alone only). Same for spear, hammer, knife and staffs. Push and broken shield are blades17's half.
+magic14#4 DONE `impact` with melee: same bounce at three quarters, shake .14, freeze .03 s. In the air nothing stops it, its own weight pulls the arm along.
+magic14#7 DONE (hand side) V with a staff: 0 of 30 pictures with the pocket knife (before 30 of 30). Two strikes of its own, glowing end first, blow at .3 like the rules. The spell of each staff is blades17's half (frost .75 on the rival measured).
+split14#7 DONE from three views on 8 degrees tighter: 54.5 -> 48.2 standing, a rival at 20 m 43 -> about 50 px (calculated). Two views as before.
+Also: `stuck` (splat, then hand and picture tremble faster until the bang), `frozen` (hand goes stiff), `bump` (jolt or shove), `wade` (small dip).
+
+NEW: [B] js/game/puppet.js: others still see a pocket knife when somebody hits with a magic staff (puppet.js:265 and 355: no def means style 'knife'); the staff should swing there too.
+NEW: [C] js/game/camera.js: a victim more than about 45 degrees above the winner (roof) can fall out of the last picture (1 of the 19).
+UNSEEN: every one of these in a real picture: three requests to the picture server, all without a usable answer (one of them my own broken script). Look first at the last knockout, the two staff strikes and the katana against a wall. Gun feel by a real hand; split screen with real people; what the HUD shows during the last knockout picture.

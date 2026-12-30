@@ -105,7 +105,8 @@ export class World{
   let ex=0,ez=0;if(!(a.dash?.t>0))for(let bi=0,L=G.actors;bi<L.length;bi++){const b=L[bi];if(b===a||!b.alive||abs(b.pos.y-y)>(b.pos.y>y?full:b.height)*.8)continue;const dx=x-b.pos.x,dz=z-b.pos.z,R=(r+b.radius)*.85,d2=dx*dx+dz*dz;if(d2>=R*R)continue;const d=sqrt(d2),w=min(5,(R-d)*8);if(d>.001){ex+=dx/d*w;ez+=dz/d*w}else{ex+=Math.cos(a.id*2.4)*w;ez+=Math.sin(a.id*2.4)*w}}
   const reach=hypot(v.x+ex,ground?0:v.y,v.z+ez)*dt,m=reach+r+.45;this.gather(x-m,y-reach-.5,z-m,x+m,y+reach+full+.6,z+m);
   // crouched and sliding bodies are lower; they only get back up where there is room
-  const low=min(a.height,full*.7),duck=a.crouch||a.slide?.on;let high=a.height;a.lowCeiling=false;if(duck||S.low||ground){if(!this.fits(x,z,y+STEP+r,y+full-r,r*.9))a.lowCeiling=true;if(duck||a.lowCeiling)high=low}      // landed on a stall counter under its roof: duck, or you are wedged there for goodS.low=high<full;
+  const low=min(a.height,full*.7),duck=a.crouch||a.slide?.on;let high=a.height;a.lowCeiling=false;if(duck||S.low||ground){if(!this.fits(x,z,y+STEP+r,y+full-r,r*.9))a.lowCeiling=true;if(duck||a.lowCeiling)high=low}      // landed on a stall counter under its roof: duck, or you are wedged there for good
+  S.low=!!duck||a.lowCeiling;
   const step=clamp(high-2*r+.02,.05,STEP),lo=step+r,hi=max(lo,high-r),X=x,Y=y,Z=z,ivx=v.x,ivy=v.y,ivz=v.z;
   let wallScore=2,held=false;const n=clamp(ceil(reach/min(r*.5,.2)),1,64),h=dt/n;
   for(let i=0;i<n;i++){const x0=x,y0=y,z0=z;let planes=0,pushed=false;

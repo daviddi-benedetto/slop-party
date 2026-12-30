@@ -5,7 +5,7 @@ import {lite,soft,bands,taper,joints,eye,stitches,stuffing,at,woolRing} from './
 const WOOL=0xe6d6b4,COAT=0xa52f38,GOLD=0xf0b03c,HORN=0xd6a157,FACE=0x9a6f55,NAVY=0x27304a,GREEN=0x9ac46e,DARK=0x2a1a20;
 /** The numbers of his charge: seconds of warning, m/s, how far past you he runs, seconds on the floor, from/to metres, seconds between two charges. */
 export const CHARGE={warn:.95,speed:14.5,past:7,floor:2.8,near:8,far:16,wait:5,open:2};
-export default {id:'bouncer',name:'Door man',hp:6,damage:1.7,tickets:5,speed:[3.2,5.2],height:2.4,radius:.62,reach:2.1,swing:1.15,first:6,looks:1,tough:true,push:.35,
+export default {id:'bouncer',name:'Doorman',hp:6,damage:1.7,tickets:5,speed:[3.2,5.2],height:2.4,radius:.62,reach:2.1,swing:1.15,first:6,looks:1,tough:true,push:.35,
  weight:n=>n>=6&&Z.horde.reduce((s,z)=>s+(z.alive&&z.kind==='bouncer'?1:0),0)<(n<11?1:n<17?2:3)?Math.min(.22,.09+.01*(n-6)):0,
  build(kit){const k=lite(kit),{root,parts,J}=joints(k),m=k.mesh,wool=k.matte(WOOL),coat=k.matte(COAT),gold=k.plastic(GOLD),green=k.matte(GREEN),dark=k.matte(DARK);
   const fluff=new k.THREE.SphereGeometry(1,7,5),curl=(r,x,y,z)=>m(fluff,wool,x,y,z,x*3,y*5,0,r);

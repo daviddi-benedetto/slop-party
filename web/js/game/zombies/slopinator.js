@@ -180,7 +180,7 @@ const local=(v,o)=>o.copy(v).applyMatrix4(M.root.matrixWorld),W=new V3(),W2=new 
 const canUse=a=>a&&standing(a)&&!a.out&&a.weapon?.def;
 function label(a){if(!canUse(a))return null;const d=a.weapon.def,no=(text,why)=>({text,cost:0,ok:false,why,icon:'slop'});
  if(!Z.power)return no('The Slopinator needs power','power');
- if(M.st==='ready'&&M.owner===a){const full=(a.slots||[]).filter(i=>i!==M.loan).length>=(a.carry||2);return{text:'Take the '+sloppyDef(M.id,M.level,M.fx).name+(full?' and drop the '+d.name:''),cost:0,icon:'slop'}}
+ if(M.st==='ready'&&M.owner===a){const full=(a.slots||[]).filter(i=>i!==M.loan).length>=(a.carry||2);return{text:'Take the '+sloppyDef(M.id,M.level,M.fx).name+(full?' and leave the '+d.name:''),cost:0,icon:'slop'}}
  if(M.st!=='idle')return no(M.owner===a?'It is chewing on your gun':`Busy with the gun of ${M.owner?.name||'a friend'}`,'full');
  const l=a.slop?.[d.id]||0;if(l>=NUM.MAX)return no(`The ${d.name} is as sloppy as it gets`,'have');
  return{text:l?`More slop for the ${d.name}`:`Slop the ${d.name}`,cost:l?RULES.SLOP2:RULES.SLOP,icon:'slop'}}

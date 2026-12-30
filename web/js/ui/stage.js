@@ -6,9 +6,9 @@ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),{sin,cos,PI,abs,max,min,hypot,sq
 const lin=h=>new THREE.Color(h),M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler(),P=V(),D=V(),col=new THREE.Color();
 
 /* ---------- where people stand ---------- */
-// [x, z, extra height of the pedestal] for 1..6 people, player 1 first: a band photo, everybody's face free
-const SPOTS=[[[0,0,0]],[[-.6,.1,0],[.6,-.05,0]],[[0,.42,0],[-.98,-.2,.2],[.98,-.2,.2]],[[-.53,.48,0],[.53,.48,0],[-1.16,-.42,.36],[1.16,-.42,.36]],[[0,.66,0],[-1.12,.32,0],[1.12,.32,0],[-.6,-.66,.46],[.6,-.66,.46]],[[-.53,.66,0],[.53,.66,0],[-1.52,.2,.06],[1.52,.2,.06],[-1.02,-.74,.5],[1.02,-.74,.5]]];
-const GROW=[.84,1.03,1.16,1.27,1.3,1.62],WIDE=[2.4,2.9,3.35,3.7,3.75,4.6],BACK=[1,1.04,1.13,1.22,1.27,1.4];   // size of the island, metres of width that must fit, how far the camera glides back
+// [x, z, extra height of the pedestal] for 1..6 people, player 1 first: up to five stand in one bow and nobody hides anybody, six are a band photo with two on high pedestals
+const SPOTS=[[[0,0,0]],[[-.6,.1,0],[.6,-.05,0]],[[0,.42,0],[-.98,-.2,.2],[.98,-.2,.2]],[[-.52,.5,0],[.52,.5,0],[-1.5,.08,.08],[1.5,.08,.08]],[[0,.62,0],[-1.01,.4,.04],[1.01,.4,.04],[-1.96,-.1,.1],[1.96,-.1,.1]],[[-.53,.66,0],[.53,.66,0],[-1.54,.2,.06],[1.54,.2,.06],[-1.04,-.78,.7],[1.04,-.78,.7]]];
+const GROW=[.84,1.03,1.16,1.5,1.72,1.62],WIDE=[2.4,2.9,3.35,4.1,5.05,4.7],BACK=[1,1.04,1.13,1.22,1.3,1.44];   // size of the island, metres of width that must fit, how far the camera glides back
 
 let S=null,on=false,rt=null,scale=1,T=0,old=null,made=null,focusX=.62,focusY=.5,view=3,whole=0;
 const folk=[],mouse={x:0,y:0,at:0},drag={who:null,x:0,moved:0},foc=new Map(),cam={x:0,y:.62,z:0,v:3,fx:.62,f:.5,up:.4,ready:false},isle={k:new Spring(90,11,.9),dip:new Spring(60,5),tilt:new Spring(50,4.5),n:1};
@@ -162,7 +162,7 @@ export function setToy(char,team,look=null,how='',seat=0){const i=seat?.i??(+sea
 export function focus(p='all',s=0){const f=who(typeof s==='boolean'?0:s);if(p==='all'){if(typeof s==='boolean'||s==null)foc.clear();else foc.delete(f?.i);for(const o of folk)o.stay=false}else if(f){foc.set(f.i,p);f.stay=false}}
 export function rename(){}                                                             // the brass plate is gone; names are on the menu's own tags
 /** How a toy answers a change of clothes: every kind of thing feels different to put on. */
-export function react(k,s=0){const f=s?.want?s:who(s),t=f?.toy;if(!t)return;shove(f,rand(-1,1),-.4,.8);const Y=t.top,q=f.squash,puffs=(y,n=8)=>puff(1,n,at(f,y),{speed:2.3,up:.6,g:6,size:.045,life:.8,colors:[f.want.team,0xffffff,0xffe08a]}),hop=v=>{f.vy=v;f.y=max(f.y,.001);f.fall=true};f.blink=1.4;
+export function react(k,s=0){const f=s?.want?s:who(s),t=f?.toy;if(!t)return;if(k==='peek'){act(f,'hat',.5);return}shove(f,rand(-1,1),-.4,.8);const Y=t.top,q=f.squash,puffs=(y,n=8)=>puff(1,n,at(f,y),{speed:2.3,up:.6,g:6,size:.045,life:.8,colors:[f.want.team,0xffffff,0xffe08a]}),hop=v=>{f.vy=v;f.y=max(f.y,.001);f.fall=true};f.blink=1.4;
  if(k==='hat'){act(f,'hat',.7);q.kick(-5.5);puffs(Y-.05)}else if(k==='hair'){act(f,'shake',.75);t.wob?.nudge(1,0,.6);puffs(Y-.1,6)}else if(k==='face'){act(f,'mug',.8);q.kick(-2.5)}else if(k==='glasses'){act(f,'hat',.55);q.kick(-2)}
  else if(k==='top'){act(f,'twist',.8);t.wob?.nudge(-1,0,.7);q.kick(-4);f.spin+=5}else if(k==='legs'){act(f,'wiggle',.85);t.wob?.nudge(1,.3,.5);q.kick(-3)}else if(k==='feet'){act(f,'hop',.6);hop(2)}else if(k==='build'){act(f,'twist',.7);t.wob?.poke(.6,.6,1);q.kick(-8);puffs(Y*.6)}
  else if(k==='back'){act(f,'twist',.8);f.spin-=20;q.kick(-3)}else if(k==='undo'){f.spin-=14;q.kick(-3)}else if(k==='colour'){act(f,'nod',.5);q.kick(-3);f.rise.kick(-1.6);puff(1,8,at(f,.05),{speed:2,up:.8,g:6,size:.045,life:.7,colors:[f.want.team]})}
@@ -174,12 +174,13 @@ export function cheer(){for(const f of here()){act(f,'cheer',.9);f.vy=3.3+rand(.
 function shove(f,wx,wz,k=1,brush=false){const w=f?.toy?.wob;if(!w)return;const a=f.hold.rotation.y,c=cos(a),s=sin(a),x=wx*c-wz*s,z=wx*s+wz*c;brush?w.nudge(x,z,k):w.poke(x,z,k)}
 /** A click: the toy gets booped and answers, the others look. */
 function poke(x,y){const r=new THREE.Raycaster();r.setFromCamera({x,y},S.cam);let f=null,h=null;for(const o of here()){const q=o.toy&&r.intersectObject(o.toy.root,true)[0];if(q&&(!h||q.distance<h.distance)){h=q;f=o}}
- if(!f){f=near(x,.1);if(f){f.spin+=10;bus.emit('ui',{name:'tick'})}return}const t=f.toy;bus.emit('ui',{name:'boop'});shove(f,clamp((f.x-h.point.x)*3.2,-1,1),-.8,1.6);const n=f.clicks++%4;playFn(v=>v.tone({type:'triangle',f:[620,740,880,1040][n],f2:[980,1180,1400,1600][n],t:.11,g:.22}),{bus:'ui'});puff(0,4,h.point,{speed:.9,size:.05,life:.4});notice(f,1.1);
+ if(!f){f=near(x,.1);if(f){f.spin+=10;bus.emit('ui',{name:'tick'})}return}const t=f.toy;bus.emit('ui',{name:'boop'});shove(f,clamp((f.x-h.point.x)*3.2,-1,1),-.8,1.6);const n=f.clicks++%4;if(n||!voice?.(t.kind))playFn(v=>v.tone({type:'triangle',f:[620,740,880,1040][n],f2:[980,1180,1400,1600][n],t:.11,g:.22}),{bus:'ui'});puff(0,4,h.point,{speed:.9,size:.05,life:.4});notice(f,1.1);
  if(n===0){act(f,'giggle',.95);f.shut=.8;f.squash.kick(-6)}else if(n===1){act(f,'hop',.9);f.vy=3.5;f.y=.001;f.fall=true}else if(n===2){act(f,'spin',.8);f.spin+=22;f.squash.kick(3);puff(1,8,at(f,1.2),{speed:2.4,g:6,size:.05,life:.9,colors:[0xffffff,f.want.team]})}else{act(f,'cheer',.9);f.squash.kick(4)}}
 /** Who stands closest to this place of the picture (x from -1 to 1), at most `far` of the picture's width away. */
 function near(x,far){let b=null,d=far*2;for(const f of here()){const q=abs(P.set(f.x,.7,f.z).project(S.cam).x-x);if(q<d){d=q;b=f}}return b}
 /** The part of the page that belongs to the toys: drag turns one, a click pokes it. */
-export function bindStage(el){const nd=e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=1-e.clientY/innerHeight*2;mouse.at=T};addEventListener('pointermove',e=>{if(!on)return;const bx=mouse.x;nd(e);const f=drag.who;if(f){const d=e.clientX-drag.x;drag.x=e.clientX;drag.moved+=abs(d);f.yaw+=d*.011;f.spin=d*.4}else if(abs(mouse.y)<.7&&S){const o=near(mouse.x,.045);if(o)shove(o,clamp((mouse.x-bx)*9,-1,1),0,.3,true)}});
+let voice=null;/** voice(race) plays what that creature says and answers true; the first boop asks for it. */
+export function bindStage(el,say){voice=say;const nd=e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=1-e.clientY/innerHeight*2;mouse.at=T};addEventListener('pointermove',e=>{if(!on)return;const bx=mouse.x;nd(e);const f=drag.who;if(f){const d=e.clientX-drag.x;drag.x=e.clientX;drag.moved+=abs(d);f.yaw+=d*.011;f.spin=d*.4}else if(abs(mouse.y)<.7&&S){const o=near(mouse.x,.045);if(o)shove(o,clamp((mouse.x-bx)*9,-1,1),0,.3,true)}});
  el.addEventListener('pointerdown',e=>{if(!on||!S)return;nd(e);drag.who=near(mouse.x,.16);if(!drag.who)return;drag.who.stay=foc.has(drag.who.i);drag.x=e.clientX;drag.moved=0});addEventListener('pointerup',()=>{if(!drag.who)return;drag.who=null;if(on&&drag.moved<7)poke(mouse.x,mouse.y)});addEventListener('pointercancel',()=>drag.who=null)}
 export function turnToy(v,s=0){const f=who(s);if(f){f.spin+=v;f.stay=foc.has(f.i)}}
 /** Where the people stand on the page: x,y as 0..1 of the window (y = the middle of player 1's body), v = metres of height shown for one person. More people: the camera glides back by itself. */
@@ -218,7 +219,7 @@ function flagWave(){const p=S.flag.geometry.attributes.position,n=S.flag.geometr
 
 /* ---------- the camera ---------- */
 /** Glide to the group, or to the part of one person that is being changed. Close-ups keep the whole hat, or both shoes, in the picture. */
-function glide(dt){const L=here(),n=clamp(L.length,1,6),A=innerWidth/innerHeight,tall=A<1,one=foc.size===1?who([...foc.keys()][0]):null,part=one?[...foc.values()][0]:'all';let x=0,z=0,y=.62,v=max(view*BACK[n-1],WIDE[n-1]/(A*(tall?.94:.7))),f=focusY,up=.4+.13*(n-1);
+function glide(dt){const L=here(),n=clamp(L.length,1,6),A=innerWidth/innerHeight,tall=A<1,one=foc.size===1?who([...foc.keys()][0]):null,part=one?[...foc.values()][0]:'all';let x=0,z=0,y=.62,v=max(view*BACK[n-1],WIDE[n-1]/(A*min(tall?.94:.7,2*(1-focusX)))),f=focusY,up=.4+.13*(n-1);
  for(const o of L)if(o.toy)v=max(v,(o.th+o.toy.top+.14-.62)/max(.2,focusY));if(n>1)y=.62+.05*n;
  if(one?.toy){const t=one.toy,Y=t.top,nk=t.neck,k=tall?1.35:1;x=one.tx;z=one.tz;up=.4;if(part==='face'){const h=max(.75,Y-nk+.12);y=nk-.06+h/2;v=h*1.75*k;f=tall?focusY:.45}else if(part==='chest'){y=nk*.72;v=1.75*k;f=tall?focusY:.47}else if(part==='legs'){y=.42;v=1.6*k;f=tall?focusY:.5}else if(part==='feet'){y=.16;v=1.1*k;f=tall?focusY:.46}else{y=Y*.5;v=(Y+.5)*1.18*k;f=tall?focusY:.49}y+=one.th}
  const q=cam.ready&&dt?1-exp(-(one?6.5:3.6)*dt):1;for(const[a,b]of[['x',x],['y',y],['z',z],['v',v],['fx',focusX],['f',f],['up',up]])cam[a]+=(b-cam[a])*q;cam.ready=true;

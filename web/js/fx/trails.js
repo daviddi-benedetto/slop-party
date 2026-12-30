@@ -2,7 +2,7 @@
 // ribbons, jump pad burst, the toy jetpack with its flames, the ground slam rock wave, and wind streaks when you are fast.
 import * as THREE from 'three';
 import {bus,clamp,lerp,rand,TAU,smooth,easeOut} from '../util.js';import {G} from '../game/state.js';
-import * as kit from '../kit.js';import {sides,eyeDist,beforeView,eyeMask,share} from './particles.js';import {seatOf} from '../game/seats.js';import {mergeVertices} from '../../vendor/addons/BufferGeometryUtils.js';
+import * as kit from '../kit.js';import {sides,eyeDist,beforeView,eyeMask,share} from './particles.js';import {seatOf} from '../game/seats.js';import {surfaceAt,waterAt,ripple,splash} from './impacts.js';import {mergeVertices} from '../../vendor/addons/BufferGeometryUtils.js';
 const V=THREE.Vector3,UP=new V(0,1,0),v1=new V(),v2=new V(),v3=new V(),v4=new V(),pp=new V(),pd=new V(),M=new THREE.Matrix4(),q=new THREE.Quaternion(),q2=new THREE.Quaternion(),sc=new V(),t1=new V(),t2=new V(),t3=new V(),t4=new V(),t5=new V(),col=new THREE.Color(),ZERO=new THREE.Matrix4().makeScale(0,0,0);
 const NOISE=`float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}\n`;
@@ -11,25 +11,14 @@ let scene=null,time=0;
 const inst=(geo,mat,n,attrs={})=>{const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;m.count=0;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);for(const k in attrs){const a=new THREE.InstancedBufferAttribute(new Float32Array(n*attrs[k]),attrs[k]);a.setUsage(THREE.DynamicDrawUsage);geo.setAttribute(k,a);m[k]=a}m.setColorAt(0,col.set(0xffffff));scene.add(m);return m};
 const camDist=eyeDist;                                                    // metres to the nearest person at this screen
 
-// ---- what is underfoot: a coarse 3D lookup of the level's materials, so dust is the colour of the ground ---------------
-const looks=new Map(),vox=new Map(),HARD=/stone|brick|metal|grate|concrete|asphalt|tiles|marble|cobble|hazard|rooftile/;
-/** Colours made once per material: puffs, chips, the clay ring and the mark left behind. */
-function makeLook(c,surf){const cream=new THREE.Color(0xfff1dc),earth=/grass/.test(surf)?new THREE.Color(0xd8b98a):cream,w=new THREE.Color(0xffffff),snowy=/snow|ice/.test(surf),x=(k,t)=>c.clone().lerp(t,k),gr=earth!==cream,a=gr?x(.72,earth).lerp(cream,.25):x(snowy?.7:.42,snowy?w:cream),b=gr?x(.82,earth).lerp(cream,.55):x(snowy?.85:.68,snowy?w:cream);
- return{surf,hard:HARD.test(surf),snowy,grass:/grass/.test(surf),puff:[a.getHex(),b.getHex()],chip:[c.getHex(),x(.25,cream).getHex(),gr?0x8d6a45:c.clone().multiplyScalar(.7).getHex()],roll:(gr?b.clone():x(snowy?.75:.3,snowy?w:cream)),rock:gr?new THREE.Color(0xa9835a):x(.12,cream),mark:c.clone().multiplyScalar(.5).lerp(new THREE.Color(snowy?0x6f93b8:0x3a2c26),.35)}}
-const AIR=makeLook(new THREE.Color(0xf4ead8),'air');let baseLook=makeLook(new THREE.Color(0xd9c6a2),'dirt');
-let c8=null;
-function lookOf(m){let l=looks.get(m.uuid);if(l)return l;const c=m.color?.clone()||new THREE.Color(0xd9c6a2),im=m.map?.image;
- if(im?.width&&typeof document!=='undefined')try{c8||=Object.assign(document.createElement('canvas'),{width:8,height:8}).getContext('2d',{willReadFrequently:true});c8.clearRect(0,0,8,8);c8.imageSmoothingQuality='high';c8.drawImage(im,0,0,8,8);const d=c8.getImageData(0,0,8,8).data;let r=0,g=0,b=0;for(let i=0;i<256;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}c.multiply(col.setRGB(r/16320,g/16320,b/16320,THREE.SRGBColorSpace))}catch{}
- looks.set(m.uuid,l=makeLook(c,(m.name||'').replace('surf_','')||'plain'));return l}
-const key=(x,y,z,f)=>((Math.floor(x)+512)*1024+Math.floor(z)+512)*768+(Math.floor(y)+128)*3+f,face=ny=>ny>.45?0:ny<-.45?2:1;
-function scanLevel(level){vox.clear();if(!level?.root)return;let budget=250000;const a=new V(),b=new V(),c=new V(),n=new V();
- level.root.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||o.material.transparent)return;const p=o.geometry.attributes.position,ix=o.geometry.index,N=ix?ix.count:p.count;let L=null;
-  for(let i=0;i<N&&budget>0;i+=3){const g=k=>ix?ix.getX(i+k):i+k;a.fromBufferAttribute(p,g(0)).applyMatrix4(o.matrixWorld);b.fromBufferAttribute(p,g(1)).applyMatrix4(o.matrixWorld).sub(a);c.fromBufferAttribute(p,g(2)).applyMatrix4(o.matrixWorld).sub(a);n.crossVectors(b,c);const A=n.length();if(A<.5)continue;n.divideScalar(A);L||=lookOf(o.material);
-   const s=Math.max(1,Math.min(140,Math.ceil(Math.max(b.length(),c.length())/.7))),f=face(n.y);
-   for(let u=0;u<=s;u++)for(let w=0;w<=s-u;w++){budget--;const U=u/s,W=w/s;vox.set(key(a.x+b.x*U+c.x*W+n.x*.3,a.y+b.y*U+c.y*W+n.y*.3,a.z+b.z*U+c.z*W+n.z*.3,f),L)}}})}
-/** Colours and surface name of the level near a point: {surf,hard,puff:[hex,hex],chip:[hex…],mark:Color}. Free to use. */
-export function groundAt(p,ny=1,nx=0,nz=0){const x=p.x+nx*.3,y=p.y+ny*.3,z=p.z+nz*.3,f=face(ny);let l=vox.get(key(x,y,z,f));if(l)return l;
- for(let r=0;r<3;r++)for(let i=-1;i<2;i++)for(let k=-1;k<2;k++)if(l=vox.get(key(x+i,y+(r===1?-1:r===2?1:0),z+k,f)))return l;return baseLook}
+// ---- what is underfoot: the level itself is asked (impacts.js), so dust, chips and marks have the colour of this very spot --------
+const HARD=/stone|brick|metal|grate|concrete|asphalt|tiles|marble|cobble|hazard|rooftile/;let looks=new WeakMap();
+/** Colours made once per surface: puffs, chips, the clay ring and the mark left behind. */
+function makeLook(c,surf,fam=''){const cream=new THREE.Color(0xfff1dc),earth=/grass/.test(surf)?new THREE.Color(0xd8b98a):cream,w=new THREE.Color(0xffffff),snowy=/snow|ice/.test(surf),x=(k,t)=>c.clone().lerp(t,k),gr=earth!==cream,a=gr?x(.72,earth).lerp(cream,.25):x(snowy?.7:.42,snowy?w:cream),b=gr?x(.82,earth).lerp(cream,.55):x(snowy?.85:.68,snowy?w:cream);
+ return{surf,wet:false,hard:HARD.test(surf)||fam==='metal',snowy,grass:/grass/.test(surf),puff:[a.getHex(),b.getHex()],chip:[c.getHex(),x(.25,cream).getHex(),gr?0x8d6a45:c.clone().multiplyScalar(.7).getHex()],roll:(gr?b.clone():x(snowy?.75:.3,snowy?w:cream)),rock:gr?new THREE.Color(0xa9835a):x(.12,cream),mark:c.clone().multiplyScalar(.5).lerp(new THREE.Color(snowy?0x6f93b8:0x3a2c26),.35)}}
+const AIR=makeLook(new THREE.Color(0xf4ead8),'air'),WET={...makeLook(new THREE.Color(0xcfeefa),'water'),wet:true,puff:[0xffffff,0xdff3fb],chip:[0xffffff,0xcfeefa,0x9fdcf0]},nq=new V();
+/** Colours and surface name of the level near a point: {surf,hard,wet,puff:[hex,hex],chip:[hex…],mark:Color}. One short ray. In water (level.waters) the answer is water, whatever lies below. */
+export function groundAt(p,ny=1,nx=0,nz=0){if(ny>.4&&waterAt(p,-.03))return WET;const s=surfaceAt(p,nq.set(nx,ny,nz));if(s.fam==='water')return WET;let l=looks.get(s);if(!l)looks.set(s,l=makeLook(col.set(s.color).clone(),s.name||'plain',s.fam));return l}
 
 // ---- particles (shared pool; quietly skipped if it is missing) ----------------------------------------------------------
 const P=o=>G.fx.particles?.burst?.(o);
@@ -154,33 +143,40 @@ function stepJet(a,S,dt){const has=(a.stats?.jetpack||0)>0||a.cards?.includes?.(
 const states=new Map();const st=a=>{let s=states.get(a);if(!s)states.set(a,s={foot:1,skid:new V(),skidOn:false,acc:0,hot:0,ghosts:0,ghostT:0,dir:new V(0,0,-1),wallT:0,scuff:new V(),scuffOn:false});return s};
 const gn=a=>v2.copy(a.groundNormal?.y>.3?a.groundNormal:UP),far=(a,d=45)=>!a||camDist(a.pos)>d,flat=(a,o)=>{o.set(a.vel.x,0,a.vel.z);return o.lengthSq()>.01?o.normalize():o.set(-Math.sin(a.yaw),0,-Math.cos(a.yaw))};
 const on={
- land({a,speed=6}){if(far(a)||a.slam>0)return;const L=groundAt(a.pos),s=a.scale||1,k=clamp((Math.abs(speed)-4)/15,0,1),n=gn(a).clone();v1.copy(a.pos);
+ land({a,speed=6}){if(far(a)||a.slam>0)return;const L=groundAt(a.pos),s=a.scale||1,k=clamp((Math.abs(speed)-4)/15,0,1),n=gn(a).clone();if(L.wet)return;v1.copy(a.pos);
   if(k<.12){ringPuffs(v1,n,5,L,{r:.22*s,size:.1*s,speed:1.8,life:.4});return}
   ringPuffs(v1,n,Math.round(6+k*9),L,{r:.3*s,size:lerp(.13,.26,k)*s,speed:lerp(3,8,k),life:lerp(.5,.85,k),lift:.2});
   if(k>.2)dustRing(a.pos,n,.25*s,lerp(.75,1.9,k)*s,lerp(.1,.24,k)*s,lerp(.4,.7,k),L);
   if(k>.35)chips(a.pos,n,Math.round(4+k*12),L,{speed:2.5+k*4,size:.05+k*.04});
   if(k>.62){rockRing(a.pos,n,.62*s,8,.17*s,0,L);G.fx.impacts?.decal?.({pos:a.pos.clone(),normal:n,kind:'crater',size:1.1*s,color:L.chip[2]})}},
  step({a}){const S=st(a);S.foot=-S.foot;if(!a.onGround||far(a,30))return;const L=groundAt(a.pos),d=flat(a,v1).clone(),n=gn(a).clone(),s=a.scale||1,sp=Math.hypot(a.vel.x,a.vel.z);
-  pp.set(a.pos.x-d.z*.15*S.foot*s,a.pos.y,a.pos.z+d.x*.15*S.foot*s);const foot=pp.clone();if(!a.isMe||sp<16)mark(1,foot,n,d,.27*s,.31*s,L.snowy?9:4,L.mark,L.snowy||/sand|dirt/.test(L.surf)?1:.5);
+  pp.set(a.pos.x-d.z*.15*S.foot*s,a.pos.y,a.pos.z+d.x*.15*S.foot*s);const foot=pp.clone();
+  if(L.wet){const run=sp>8;ripple(foot,(run?.62:.42)*s,{life:.65,k:run?.85:.6});if(run){d.multiplyScalar(.6).addScaledVector(UP,1).normalize();const w=waterAt(foot);foot.y=w?w.y:foot.y;P({pos:foot,n:4,colors:L.chip,kind:'drop',size:.07*s,size2:.04,speed:3.4,dir:d,spread:.4,life:.5,gravity:13,jitter:.08,inherit:t5.copy(a.vel).multiplyScalar(.35)})}return}
+  if(S.wet>0){mark(1,foot,n,d,.29*s,.33*s,7,L.mark,Math.min(1,S.wet/2+.3))}
+  else if(!a.isMe||sp<16)mark(1,foot,n,d,.27*s,.31*s,L.snowy?9:4,L.mark,L.snowy||/sand|dirt/.test(L.surf)?1:.5);
   if(!(a.sprint||sp>10.8))return;d.multiplyScalar(-1).addScaledVector(n,.55).normalize();P({pos:foot,n:2,colors:L.puff,kind:'puff',size:.08*s,size2:.27*s,speed:1.8,dir:d,spread:.3,life:.42,gravity:-.3,drag:3.5,jitter:.05});if(L.grass||L.surf==='dirt'||L.surf==='sand'||L.snowy)chips(foot,d,2,L,{speed:3,size:.035,life:.45,jitter:.04})},
- jump({a,n=1}){if(far(a))return;const s=a.scale||1;if(n<=1){const L=groundAt(a.pos);ringPuffs(a.pos,gn(a).clone(),5,L,{r:.2*s,size:.11*s,speed:2.4,life:.42});return}
+ jump({a,n=1}){if(far(a))return;const s=a.scale||1;if(n<=1){const L=groundAt(a.pos);if(L.wet){splash({a,pos:a.pos,speed:5});return}ringPuffs(a.pos,gn(a).clone(),5,L,{r:.2*s,size:.11*s,speed:2.4,life:.42});return}
   v1.set(a.pos.x,a.pos.y-.02,a.pos.z);v2.set(clamp(a.vel.x*.018,-.35,.35),1,clamp(a.vel.z*.018,-.35,.35)).normalize();const nn=v2.clone();dustRing(v1,nn,.2*s,(.7+n*.1)*s,.14*s,.5,n>2?col.set(a.team).lerp(v0col,.45).clone():AIR,9);
   pd.copy(nn).negate();P({pos:v1,n:6,colors:AIR.puff,kind:'puff',size:.12*s,size2:.34*s,speed:4,dir:pd,spread:.35,life:.38,gravity:0,drag:4,jitter:.14});P({pos:v1,n:n>2?6:3,colors:[0xffffff,a.team],kind:'star',size:.07*s,size2:.02,speed:3.4,dir:pd,spread:.8,life:.45,gravity:4,drag:1.5})},
- slide({a,on:o}){const S=st(a);S.skidOn=false;S.acc=0;if(!o||far(a))return;const L=groundAt(a.pos),d=flat(a,v1).clone(),n=gn(a).clone();pp.copy(a.pos).addScaledVector(d,.45);const p=pp.clone();for(const s of[-1,1]){pd.set(-d.z*s,.45,d.x*s).addScaledVector(d,.3).normalize();P({pos:p,n:5,colors:L.puff,kind:'puff',size:.14,size2:.5,speed:4.6,dir:pd,spread:.22,life:.6,gravity:-.3,drag:3.6})}chips(p,d.addScaledVector(n,.7).normalize(),7,L,{speed:6})},
- dash({a}){const S=st(a),d=flat(a,v1);S.dir.copy(d);S.ghosts=4;S.ghostT=0;S.hot=Math.max(S.hot,.3);gust(a,1);if(far(a))return;const L=a.onGround?groundAt(a.pos):AIR,b=d.clone().negate();b.y=.25;b.normalize();
-  P({pos:a.pos,n:8,colors:L.puff,kind:'puff',size:.17,size2:.62,speed:6,dir:b,spread:.3,life:.5,gravity:-.4,drag:4,jitter:.2});v3.copy(a.pos);v3.y+=a.height*.45;for(const r of sides(a))if(!r.me||a.intent?.z<0)dustRing(v3,S.dir,.3,.95,.09,.34,AIR,11,r.eye);if(a.onGround)chips(a.pos,b,6,L,{speed:6})},
+ slide({a,on:o}){const S=st(a);S.skidOn=false;S.acc=0;if(!o||far(a))return;const L=groundAt(a.pos),d=flat(a,v1).clone(),n=gn(a).clone();if(L.wet){splash({a,pos:a.pos,speed:8});return}pp.copy(a.pos).addScaledVector(d,.45);const p=pp.clone();for(const s of[-1,1]){pd.set(-d.z*s,.45,d.x*s).addScaledVector(d,.3).normalize();P({pos:p,n:5,colors:L.puff,kind:'puff',size:.14,size2:.5,speed:4.6,dir:pd,spread:.22,life:.6,gravity:-.3,drag:3.6})}chips(p,d.addScaledVector(n,.7).normalize(),7,L,{speed:6})},
+ dash({a}){const S=st(a),d=flat(a,v1);S.dir.copy(d);S.ghosts=4;S.ghostT=0;S.hot=Math.max(S.hot,.3);gust(a,1);if(far(a))return;const L=a.onGround||waterAt(a.pos)?groundAt(a.pos):AIR,b=d.clone().negate();if(L.wet)splash({a,pos:a.pos,speed:9});b.y=.25;b.normalize();
+  P({pos:a.pos,n:8,colors:L.puff,kind:'puff',size:.17,size2:.62,speed:6,dir:b,spread:.3,life:.5,gravity:-.4,drag:4,jitter:.2});v3.copy(a.pos);v3.y+=a.height*.45;for(const r of sides(a))if(!r.me||a.intent?.z<0)dustRing(v3,S.dir,.3,.95,.09,.34,AIR,11,r.eye);if(a.onGround&&!L.wet)chips(a.pos,b,6,L,{speed:6})},
  wallrun({a,on:o}){const S=st(a);S.scuffOn=false;S.wallT=0;if(!o||far(a))return;wallFoot(a,S,true)},
  walljump({a}){if(far(a))return;const n=v1.copy(a.wall?.normal||UP);if(n.lengthSq()<.1)n.set(0,1,0);const N=n.clone();pp.copy(a.pos).addScaledVector(N,-a.radius);pp.y+=.25;const p=pp.clone(),L=groundAt(p,N.y,N.x,N.z);dustRing(p,N,.15,.75,.12,.42,L,9);ringPuffs(p,N,7,L,{r:.2,size:.13,speed:3.6,life:.5});chips(p,N,7,L,{speed:4.5})},
  pad({a,pad}){const S=a&&st(a);if(S){S.hot=.7;gust(a,.8)}v1.set(pad?.x??a?.pos.x??0,(pad?.y??a?.pos.y??0)+.3,pad?.z??a?.pos.z??0);if(camDist(v1)>60)return;const p=v1.clone(),w=pad?.push?v2.set(pad.push[0]*.06,1,pad.push[1]*.06).normalize().clone():UP;dustRing(p,w,.6,2,.2,.6,AIR);v3.copy(p).addScaledVector(w,.9);dustRing(v3,w,.35,1.1,.12,.45,padCol,11);ringPuffs(p,UP,10,AIR,{r:.8,size:.2,speed:5,life:.6});
   P({pos:p,n:12,colors:[0xffb52e,0xfff1d6,a?.team??0xffd84a],kind:'star',size:.13,size2:.03,speed:9,dir:w,spread:.28,life:.75,gravity:9,drag:1,jitter:.5});P({pos:p,n:14,colors:[0xffffff,0xffe7a8],kind:'spark',size:.07,size2:.01,speed:15,dir:w,spread:.06,life:.4,gravity:0,drag:1.5,stretch:9,glow:1.4,jitter:.7})},
  slamstart({a}){const S=st(a);S.hot=1.5;gust(a,1);if(far(a))return;v1.copy(a.pos);v1.y+=.6;dustRing(v1,UP,.2,1,.13,.4,AIR,9)},
  vault({a}){if(far(a))return;const d=flat(a,v1);pp.copy(a.pos).addScaledVector(d,a.radius);pp.y+=.5;const p=pp.clone(),L=groundAt(a.pos);pd.copy(d).negate();pd.y=.6;P({pos:p,n:5,colors:L.puff,kind:'puff',size:.12,size2:.4,speed:2.4,dir:pd,spread:.35,life:.5,drag:3.5,jitter:.15})},
- slam({a,pos}){if(a)st(a).hot=0;const p=(pos||a?.pos)?.clone();if(!p||camDist(p)>70)return;const L=groundAt(p),n=a?gn(a).clone():UP.clone(),s=clamp(a?.scale||1,.8,1.5),R=3.8;p.y+=.02;
+ slam({a,pos}){if(a)st(a).hot=0;const p=(pos||a?.pos)?.clone();if(!p||camDist(p)>70)return;const L=groundAt(p),n=a?gn(a).clone():UP.clone(),s=clamp(a?.scale||1,.8,1.5),R=3.8;if(L.wet)return;p.y+=.02;
   dustRing(p,n,.4,R*1.1,.37*s,.85,L,30);dustRing(p,n,.2,R*.5,.3*s,.7,L,16);[[.8,7,.36,0],[1.65,11,.42,.045],[2.55,14,.38,.095],[3.5,18,.28,.15]].forEach(([r,c,z,w])=>rockRing(p,n,r,c,z*s,w,L));
   ringPuffs(p,n,18,L,{r:.8,size:.38,speed:12,life:1,lift:.16,grow:2.6});P({pos:p,n:10,colors:L.puff,kind:'puff',size:.3,size2:1,speed:5,dir:n,spread:.35,life:1,gravity:1,drag:2.4,jitter:.4});chips(p,n,26,L,{speed:9,size:.1,life:1.1,spread:.7,jitter:.8});P({pos:p,n:12,colors:[0xffe9b0,0xffb52e,a?.team??0xffffff],kind:'star',size:.16,size2:.04,speed:9,dir:n,spread:.8,life:.7,gravity:10,drag:1});
   G.fx.impacts?.decal?.({pos:p.clone(),normal:n,kind:'crater',size:2.6,color:L.chip[2]})},
- levelready({level}){reset();scanLevel(level||G.level);dropGhosts();for(const a of G.actors)if(!a.horde)ghostFor(a)},
- spawn({a}){if(a&&!a.horde&&G.phase!=='loading'&&G.phase!=='menu')ghostFor(a)},
+ levelready(){reset();looks=new WeakMap();dropGhosts();for(const a of G.actors)if(!a.horde)ghostFor(a)},
+ /** A body hits a body: the ground under the one who is thrown answers (stuffing: hits.js). */
+ bump({v,kind,speed=10}){if(!v?.pos||kind==='run'||far(v,40)||!v.onGround)return;const L=groundAt(v.pos),k=clamp(speed/22,.35,1);if(L.wet){splash({a:v,pos:v.pos,speed:7});return}ringPuffs(v.pos,UP,7,L,{r:.3,size:.15+.08*k,speed:3+3*k,life:.6});if(kind==='stomp')dustRing(v.pos,UP,.3,1.3,.15,.5,L)},
+ /** Out of the water: the toy drips for two seconds and leaves wet paw prints for four. */
+ wade({a,on:o}){if(!a)return;const S=st(a);S.wet=o?0:4;S.in=o},
+ spawn({a}){if(a){const S=st(a);S.wet=0;S.in=false}if(a&&!a.horde&&G.phase!=='loading'&&G.phase!=='menu')ghostFor(a)},
  menu(){reset()}};
 const padCol=new THREE.Color(0xffd98c);
 function reset(){for(const S of states.values())S.pack?.removeFromParent();states.clear();for(const r of roll)r.t=9;for(const r of rock)r.t=9;for(const g of ghosts.values())if(g){for(const k of g.list)k.t=9;g.m.visible=false}for(const r of ribs){r.a=null;r.n=0}for(const w of gusts)w.on=w.hit=0;if(marks){marks.aD.array.fill(-99);marks.aD.clearUpdateRanges?.();marks.aD.needsUpdate=true;markLive=0;marks.visible=false}for(const m of[rolls,rocks,rib,wind])if(m)m.visible=false}
@@ -191,6 +187,7 @@ function wallFoot(a,S,first){const N=v1.copy(a.wall.normal);if(N.lengthSq()<.1)r
  if(S.scuffOn){const l=p.distanceTo(S.scuff);if(l>.15&&l<3){v3.copy(p).add(S.scuff).multiplyScalar(.5);mark(2,v3.clone(),n,D,.2*s,l*1.25,5,L.mark,.95)}}S.scuff.copy(p);S.scuffOn=true}
 /** Slide: two side plumes, sparks on hard floors, and a pair of skid tracks. */
 function slideTick(a,S,dt){const sp=Math.hypot(a.vel.x,a.vel.z);if(!a.onGround||sp<3){S.skidOn=false;return}const L=groundAt(a.pos),d=t3.copy(flat(a,v1)),n=t4.copy(gn(a)),k=clamp(sp/18,.25,1.2),s=a.scale||1;
+ if(L.wet){const w=waterAt(a.pos),y=w?w.y:a.pos.y;S.skidOn=false;S.acc+=dt*26*k;while(S.acc>=1){S.acc--;S.foot=-S.foot;const e=S.foot;t2.set(a.pos.x+d.x*.4-d.z*.3*e,y,a.pos.z+d.z*.4+d.x*.3*e);pd.set(-d.z*e+d.x*.4,.9,d.x*e+d.z*.4).normalize();P({pos:t2,n:3,colors:L.chip,kind:'drop',size:.09*s,size2:.05,speed:5*k,dir:pd,spread:.25,life:.6,gravity:13,jitter:.1,inherit:t1.copy(a.vel).multiplyScalar(.5)});P({pos:t2,n:1,colors:L.puff,kind:'puff',size:.14*s,size2:.5*s,speed:2.4,dir:pd,spread:.4,life:.45,drag:3,inherit:t1});if(e>0)ripple(t2,.7*s,{life:.7})}return}
  S.acc+=dt*lerp(20,44,k);while(S.acc>=1){S.acc--;S.foot=-S.foot;const e=S.foot;for(const r of sides(a)){const me=r.me,eye=r.eye;pp.copy(a.pos).addScaledVector(d,(me?1.5:.35)*s);const w=(me?.5:.2)*e*s;pp.x-=d.z*w;pp.z+=d.x*w;const inh=t1.copy(a.vel).multiplyScalar(me?.8:.35);pp.y+=.06;const p=t2.copy(pp);pd.set(-d.z*e,.55,d.x*e).multiplyScalar(.9).addScaledVector(d,.12).normalize();
   P({pos:p,eye,n:1,colors:L.puff,kind:'puff',size:(me?.14:.2)*s,size2:(me?rand(.45,.8):rand(.7,1.15))*s*Math.min(1,k+.2),speed:rand(2.4,4.8)*k,dir:pd,spread:.25,life:rand(.45,.8),gravity:-.35,drag:3,inherit:inh});
   if(L.hard){pd.copy(d).multiplyScalar(-.75);pd.x-=d.z*e*.5;pd.z+=d.x*e*.5;pd.y=.5;sparks(p,pd.normalize(),2,{speed:7*k,spread:.2,inherit:inh,eye})}else if(rand()<.6){pd.y+=.4;chips(p,pd.normalize(),1,L,{speed:4.5*k,size:.05,jitter:.05,inherit:inh,eye})}}}
@@ -198,7 +195,9 @@ function slideTick(a,S,dt){const sp=Math.hypot(a.vel.x,a.vel.z);if(!a.onGround||
 
 export function init(s){scene=s;initRolls();initMarks();initRocks();initRibs();initWind();beforeView(windFor);for(const k in on)bus.on(k,on[k])}
 export function update(dt){if(!scene)return;time+=dt;markU.T.value=time;marks.visible=time<markLive;if(flameMat)flameMat.uniforms.T.value=time;
- if(dt>0)for(const a of G.actors){if(a.horde)continue;const S=st(a);S.hot=Math.max(0,S.hot-dt);stepJet(a,S,dt);if(!a.alive){S.ghosts=0;S.skidOn=S.scuffOn=false;continue}
+ if(dt>0)for(const a of G.actors){if(a.horde)continue;const S=st(a);S.hot=Math.max(0,S.hot-dt);stepJet(a,S,dt);if(!a.alive){S.ghosts=S.wet=0;S.skidOn=S.scuffOn=false;continue}
+  if(S.wet>0){S.wet-=dt;if(S.wet>2&&(S.dripT=(S.dripT||0)-dt)<=0&&!far(a,25)){S.dripT=.07;pp.set(a.pos.x+rand(-.3,.3)*(a.scale||1),a.pos.y+rand(.3,.8)*(a.scale||1),a.pos.z+rand(-.3,.3)*(a.scale||1));for(const r of sides(a))if(!r.me)P({pos:pp,eye:r.eye,n:1,colors:WET.chip,kind:'drop',size:.05,size2:.035,speed:.4,dir:UP,spread:.5,life:.5,gravity:12,inherit:t1.copy(a.vel).multiplyScalar(.7)})}}
+  else if(S.in&&(S.wake=(S.wake||0)-dt)<=0){S.wake=.3;const v=Math.hypot(a.vel.x,a.vel.z);if(v<8&&!far(a,30))ripple(a.pos,(.55+v*.05)*(a.scale||1),{life:1,k:.35+v*.04})}
   if(S.ghosts>0&&(S.ghostT-=dt)<=0){S.ghosts--;S.ghostT=.05;if(!far(a,60)){if(Math.hypot(a.vel.x,a.vel.z)>4)flat(a,S.dir);ghost(a,S.dir)}}
   const near=!far(a);if(near&&a.slide?.on)slideTick(a,S,dt);else S.skidOn=false;
   if(near&&a.wall?.on){S.wallT-=dt;if(S.wallT<=0){S.wallT=.055;wallFoot(a,S,false)}}else S.scuffOn=false}

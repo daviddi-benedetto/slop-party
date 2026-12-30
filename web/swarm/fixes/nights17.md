@@ -1,0 +1,15 @@
+# nights17: nights that grow (rounds.js, state.js, spots.js, brain.js)
+hud15#2 NO the lead gave the hand of cards to @deal17 (hands() and its styles in rounds.js); I did not touch it
+zearly#1 DONE guard window l1: 1.6 m seed 7 9 of 17 guests come through it, 34 boards back (was 0 of 19 and 0); 3.2 m seed 9 11 of 19 (was 0 at that distance); 5 m seed 8 11 of 19. A boarded window needs no distance, an open one 4 m (rise and climb take 3 s), and a guarded window draws them a little (BEAT.GUARD)
+zearly#4 DONE the clock runs by hands: one guest against one hammer holds over 32 s (test ended, was 18.0), two 20.3 (was 17.9), three 12.3 (same). Before it goes the planks shake and z:bang sounds every .4 s: 2.5 s with three guests, about 7 s with one
+zfriends#1 DONE Stadium 6 people, seed 3: each r1 .5 -> .8, r2 .6 -> .9, r4 .8 -> 1.3; nobody within 25 m 27 -> 15 % of the time; palace 4 people 32 -> 15 %. r1 is .8, the note asked for .9. One and two people keep the old formulas, except the shorter breath from round 14. Pinata round stays 29 s (28)
+zfriends#2 DONE Castle 6 people from round 9: 2 downs, 2 revives in 150 s (was 1 and 1); palace 4 people rounds 1 to 7: 1 and 1 (was 0 and 0). Health, damage and SPEED unchanged
+zfriends#5 DONE boss 18 to 31 m of way from the start on all five maps (was 9 to 10 on Castle, Frost Line, Stadium), never nearer than 14 m to anybody. Everything else on Castle and Stadium stands exactly where it stood (same layout hash; Frost Line not compared to the end)
+zlate14#1 DONE four people: 66 83 103 124 160 201 225 240 255 in rounds 6 8 10 12 15 18 20 25 30 (was 83 110 140 and then always 140). Alone 26 33 41 50 64 80 92 125 163. On the map at once: 24, plus 2 per person from the third on, plus 1 per round from 13 to 18; low and medium quality stay at 24
+zlate14#2 DONE dark 7, 12, 17 ..., run 14, 19, 24 ..., gang 10, 20, 30 (z:twist, Z.twist). Dark: head shots 200. Run: only runners and leftovers, 70 % of the count, 71 s with four. Gang: 5 to 12 runners at his roar. Light, words and sound are done by the others from the event
+zlate14#3 DONE second boss alone in round 25, two people 20, more 15; alone one big one at a time. Rounds 15 to 17 alone with the reviewer's gear, seeds 11 48 85: all cleared, falls 0 0 4. HONEST: my copy of the old rules also cleared all three (0 0 7 falls), so the wall was already lower than in the note
+zlate14#4 HALF wall ammo costs .35 instead of .5 of the gun (Assault Rifle 700, was 1000); the hint is in zhud.js (@mates17)
+stuck.mjs: SlopPalace and Stadium, 4 people, 9 rounds: ok, nobody idle over 3 s, longest wait for the last one 5 s
+NEW: [B] tools/tests/zombies.mjs: --smoke fails on all six maps with "never usable: gift1", the new gift of tickets.js; the test does not know it or it is never offered
+NEW: [C] js/game/zombies/rounds.js: round 17 and later take a lone good player up to 3 minutes
+UNSEEN: frame time in a real browser with 38 zombies and 6 pictures; no picture of a dark, run or gang round; rounds 21 to 30 only calculated; no real hands at a window
