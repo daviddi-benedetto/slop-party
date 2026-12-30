@@ -1,11 +1,12 @@
-// What a toy person can look like: every slot and choice, 12 ready-made people, random ones, and a cleaner for saved looks. No three.js here.
+// What a toy can look like: a race (human or one of eight animals), every slot and choice for it, ready-made toys, random ones, and a cleaner for saved looks. No three.js here.
 // The normal face is calm: dot eyes, a small smile, thin brows. Loud faces are there to be chosen, the dice deals them rarely.
-// Never change or drop an id: saved looks hold them.
+// Never change or drop an id: saved looks hold them. OPTIONS = the slots of a human (race first); for any look ask slotsFor(look): it knows which slots and items this race has.
 import {rng} from '../util.js';
 const o=(id,name)=>({id,name}),c=(id,name,hex)=>({id,name,hex});
 /** Slots in the order a menu should show them. kind 'pick' = shapes, 'color' = swatches (id is stored, hex is the paint). `for` = the slot a colour belongs to,
  `group` = tab, `none` = ids that mean "nothing". The top (and the hat's band) is always dyed in the team colour, so there is no colour for it. */
 export const OPTIONS=[
+ {slot:'race',name:'Race',group:'Body',kind:'pick',items:[o('human','Human'),o('bear','Bear'),o('cat','Cat'),o('bunny','Bunny'),o('fox','Fox'),o('panda','Panda'),o('frog','Frog'),o('duck','Duck'),o('croc','Croc')]},
  {slot:'build',name:'Body',group:'Body',kind:'pick',items:[o('slim','Slim'),o('regular','Regular'),o('round','Round'),o('chunky','Chunky'),o('pear','Pear'),o('buff','Buff'),o('tiny','Tiny')]},
  {slot:'skin',name:'Skin',group:'Body',kind:'color',items:[c('porcelain','Porcelain',0xffd8c2),c('rose','Rose',0xf9c2a2),c('peach','Peach',0xefae82),c('sand','Sand',0xe3a673),c('honey','Honey',0xcf8d57),c('almond','Almond',0xb97642),c('chestnut','Chestnut',0x9a5c34),c('cocoa','Cocoa',0x7d4727),c('umber','Umber',0x63361f),c('ebony','Ebony',0x4a2819)]},
  {slot:'head',name:'Head',group:'Face',kind:'pick',items:[o('round','Round'),o('egg','Egg'),o('square','Square'),o('wide','Wide'),o('long','Long'),o('pear','Jowly')]},
@@ -24,19 +25,58 @@ export const OPTIONS=[
  {slot:'top',name:'Top',group:'Wear',kind:'pick',items:[o('tee','T-shirt'),o('stripes','Striped tee'),o('hoodie','Hoodie'),o('jumper','Knit jumper'),o('suit','Suit'),o('puffer','Puffer jacket'),o('overalls','Dungarees'),o('vest','Tank top'),o('hawaii','Holiday shirt'),o('varsity','Varsity jacket'),o('robe','Bath robe'),o('armor','Toy armour'),o('polo','Polo')]},
  {slot:'bottom',name:'Bottoms',group:'Wear',kind:'pick',items:[o('jeans','Jeans'),o('shorts','Shorts'),o('joggers','Joggers'),o('cargo','Cargo'),o('skirt','Skirt'),o('kilt','Kilt'),o('pants','Just pants'),o('tutu','Tutu'),o('smart','Smart')]},
  {slot:'bottomColor',name:'Bottoms colour',group:'Wear',kind:'color',for:'bottom',items:dyes()},
- {slot:'shoes',name:'Shoes',group:'Wear',kind:'pick',items:[o('sneakers','Sneakers'),o('hightops','High tops'),o('boots','Boots'),o('wellies','Wellies'),o('slippers','Bunny slippers'),o('sandals','Socks and sandals'),o('smart','Smart shoes')]},
+ {slot:'shoes',name:'Shoes',group:'Wear',kind:'pick',none:['none'],items:[o('sneakers','Sneakers'),o('hightops','High tops'),o('boots','Boots'),o('wellies','Wellies'),o('slippers','Bunny slippers'),o('sandals','Socks and sandals'),o('smart','Smart shoes'),o('none','Barefoot')]},
  {slot:'shoeColor',name:'Shoe colour',group:'Wear',kind:'color',for:'shoes',items:dyes()},
  {slot:'extra',name:'Extra',group:'Wear',kind:'pick',none:['none'],items:[o('none','None'),o('earrings','Hoops'),o('tie','Tie'),o('bowtie','Bow tie'),o('scarf','Scarf'),o('chain','Gold chain'),o('medal','Medal'),o('backpack','Backpack'),o('cape','Cape'),o('whistle','Whistle')]},
 ];
 function dyes(){return[c('cream','Cream',0xfff1d6),c('white','White',0xf6f6f4),c('charcoal','Charcoal',0x3a4050),c('denim','Denim',0x3d6496),c('navy','Navy',0x24407a),c('sky','Sky',0x5fb8f2),c('teal','Teal',0x1fa596),c('forest','Forest',0x2f7a4c),c('lime','Lime',0x98cf3e),c('mustard','Mustard',0xe8ab2c),c('orange','Orange',0xf5852c),c('red','Red',0xdc4438),c('wine','Wine',0x8a2d3e),c('pink','Pink',0xf98bb8),c('violet','Violet',0x7f5bd6),c('tan','Tan',0xc79a64),c('brown','Brown',0x7a4a2c)]}
-export const SLOT=Object.fromEntries(OPTIONS.map(s=>[s.slot,s]));
-/** The paint of a colour slot in a look: hexOf(look,'skin') -> 0xRRGGBB. */
-export const hexOf=(look,slot)=>(SLOT[slot].items.find(i=>i.id===look?.[slot])||SLOT[slot].items[0]).hex;
-export const DEFAULT_LOOK=Object.freeze({name:'Sunny',build:'slim',skin:'honey',head:'round',face:'smile',eyes:'dot',eyeColor:'dark',brows:'thin',nose:'button',cheeks:'none',beard:'none',hair:'quiff',hairColor:'espresso',hat:'none',hatColor:'mustard',glasses:'none',top:'tee',bottom:'cargo',bottomColor:'charcoal',shoes:'sneakers',shoeColor:'red',extra:'none'});
-/** Any saved, old or broken object in, a complete valid look out (always a new object). */
-export function sanitize(l){const r={...DEFAULT_LOOK};if(!l||typeof l!=='object')return r;for(const s of OPTIONS)if(s.items.some(i=>i.id===l[s.slot]))r[s.slot]=l[s.slot];if(typeof l.name==='string'&&l.name.trim())r.name=l.name.trim().slice(0,16);return r}
+// ---- animals ---------------------------------------------------------------------------------------------------------
+/** Every fur (or skin) there is: [name, paint]. Each race lists its natural ones first, then come the toy colours, the same for all. */
+const FUR={brown:['Honey brown',0xa8683a],cocoa:['Cocoa',0x74432a],cinnamon:['Cinnamon',0xc0692f],honey:['Honey',0xe8c08a],polar:['Polar',0xf3ebdc],coal:['Coal',0x35313a],grey:['Grey',0x8f929c],smoke:['Smoke',0x5b6072],silver:['Silver',0xbcc2cc],snow:['Snow',0xfbf8f2],cream:['Cream',0xfff0cf],sand:['Sand',0xdcb27e],ginger:['Ginger',0xf0862c],rust:['Rust',0xd95f22],tabby:['Tabby',0x9a7452],fawn:['Fawn',0xcfa277],dusk:['Dusty pink',0xe2a79c],
+ leaf:['Leaf',0x86c440],pond:['Pond',0x4f9a4a],moss:['Moss',0x6f8a3c],toad:['Toad',0x9a7e4c],lime:['Lime',0xb4dc4a],butter:['Butter',0xffe9a8],sun:['Bath yellow',0xffcf3a],mallard:['Mallard',0x2f7d60],chocolate:['Chocolate',0x6a4430],swamp:['Swamp',0x55a045],olive:['Olive',0x7d8440],orange:['Orange',0xff8a2b],
+ coral:['Coral',0xff7f6a],bubblegum:['Bubblegum',0xff9cc4],lilac:['Lilac',0xb79af0],sky:['Sky',0x7cc4f5],ocean:['Ocean',0x2f7fd0],mint:['Mint',0x8fdcc0],lemon:['Lemon',0xffe26a]},TOY='coral,bubblegum,lilac,sky,ocean,mint,lemon',furs=l=>[...new Set((l+','+TOY).split(','))].map(id=>c(id,...FUR[id])),list=t=>t.split(',').map(p=>o(...p.split(':')));
+// the same four words everywhere, so a head builder can count on the ids
+const MARK={none:'Plain',belly:'Muzzle and belly',socks:'Socks',mask:'Mask',stripes:'Stripes',spots:'Spots',patch:'One eye'};
+/** What each race adds or changes. char = its old file name; look = what it wears and how it looks by default (on top of WILD); drop = slots it does not have. ids of ears, muzzle and tail are what people/animals/<race>.js must build. */
+export const RACES={human:{name:'Human',char:'Person'},
+ bear:{name:'Bear',char:'Bear',coats:furs('brown,cocoa,cinnamon,honey,polar,coal,grey'),coats2:furs('honey,cream,polar,cocoa,coal,snow'),ears:list('round:Round,small:Small,floppy:Floppy'),muzzle:list('big:Big,short:Short,long:Long'),tails:list('none:None,stub:Stub,puff:Big puff'),look:{name:'Bruno',coat:'brown',coat2:'honey',marks:'belly',ears:'round',muzzle:'big',tail:'stub',build:'round',brows:'soft',hair:'tuft',top:'jumper',bottom:'jeans',bottomColor:'denim',shoes:'none',extra:'scarf'}},
+ cat:{name:'Cat',char:'Cat',coats:furs('ginger,cream,tabby,smoke,coal,snow,silver'),coats2:furs('cream,snow,ginger,rust,coal,cocoa'),ears:list('pointy:Pointy,round:Folded,tufted:Tufted'),muzzle:list('small:Small,puffy:Puffy cheeks,flat:Flat'),tails:list('none:None,hook:Question mark,long:Long,fluffy:Fluffy'),look:{name:'Mochi',coat:'ginger',coat2:'cream',marks:'stripes',ears:'pointy',muzzle:'small',tail:'hook',build:'regular',top:'hoodie',bottom:'joggers',bottomColor:'charcoal',shoes:'none',eyeColor:'green'}},
+ bunny:{name:'Bunny',char:'Bunny',coats:furs('snow,fawn,grey,cocoa,coal,cream,dusk'),coats2:furs('snow,cream,dusk,fawn,cocoa'),ears:list('up:Straight up,lop:Lop ears,bent:One bent'),muzzle:list('small:Small,buck:Buck teeth,puffy:Puffy cheeks'),tails:list('none:None,puff:Cotton ball,long:Small and long'),look:{name:'Clover',coat:'snow',coat2:'dusk',marks:'none',ears:'up',muzzle:'buck',tail:'puff',build:'slim',top:'overalls',bottom:'jeans',bottomColor:'denim',shoes:'none',eyeColor:'brown'}},
+ fox:{name:'Fox',char:'Fox',coats:furs('rust,ginger,silver,coal,snow,fawn'),coats2:furs('cream,snow,coal,cocoa'),ears:list('pointy:Pointy,big:Desert ears,small:Small'),muzzle:list('long:Long,short:Short,sly:Turned up'),tails:list('none:None,bushy:Bushy,curl:Curled'),look:{name:'Maple',coat:'rust',coat2:'cream',marks:'belly',ears:'pointy',muzzle:'long',tail:'bushy',build:'slim',top:'varsity',bottom:'jeans',bottomColor:'navy',shoes:'none',eyeColor:'amber'}},
+ panda:{name:'Panda',char:'Panda',coats:furs('snow,cream,cinnamon,silver'),coats2:furs('coal,cocoa,smoke,rust'),ears:list('round:Round,small:Small,big:Big'),muzzle:list('short:Short,big:Big,flat:Flat'),tails:list('none:None,stub:Stub,ringed:Ringed'),look:{name:'Bao',coat:'snow',coat2:'coal',marks:'mask',ears:'round',muzzle:'short',tail:'stub',build:'chunky',top:'robe',bottom:'joggers',bottomColor:'cream',shoes:'none'}},
+ frog:{name:'Frog',char:'Frog',skin:true,drop:['nose'],coats:furs('leaf,pond,moss,toad,lime'),coats2:furs('butter,cream,lime,orange'),ears:list('eyes:Eyes on top,high:Eyes up high,low:Eyes low down'),muzzle:list('wide:Wide,round:Round,pout:Pout'),tails:list('none:None,tadpole:Tadpole'),look:{name:'Lily',coat:'leaf',coat2:'butter',marks:'belly',ears:'eyes',muzzle:'wide',tail:'none',build:'tiny',top:'puffer',bottom:'shorts',bottomColor:'mustard',shoes:'none',eyeColor:'amber'}},
+ duck:{name:'Duck',char:'Duck',drop:['nose','beard'],coats:furs('sun,snow,mallard,chocolate,coal,butter'),coats2:furs('orange,cream,snow,sun,chocolate'),ears:list('tuft:Tuft,curl:Curl,crest:Crest'),muzzle:list('flat:Flat bill,round:Round bill,long:Long bill'),tails:list('none:None,up:Turned up,fan:Fan'),look:{name:'Quackers',coat:'sun',coat2:'orange',marks:'none',ears:'tuft',muzzle:'flat',tail:'up',build:'pear',top:'stripes',bottom:'shorts',bottomColor:'white',shoes:'none'}},
+ croc:{name:'Croc',char:'Croc',skin:true,drop:['nose','beard'],coats:furs('swamp,pond,olive,toad,smoke'),coats2:furs('butter,cream,lime,olive'),ears:list('bumps:Bumps,crest:Crest,spikes:Soft spikes'),muzzle:list('long:Long,short:Short,wide:Wide'),tails:list('none:None,thick:Thick,short:Short'),look:{name:'Snaps',coat:'swamp',coat2:'butter',marks:'belly',ears:'bumps',muzzle:'long',tail:'thick',build:'buff',top:'vest',bottom:'shorts',bottomColor:'red',shoes:'none',eyeColor:'amber'}}};
+export const RACE_IDS=Object.keys(RACES);
+/** Items that only animals have, in front of the human ones. */
+const WILD_ITEMS={eyes:[o('plush','Glossy')],hair:[o('bald','None'),o('tuft','Tuft'),o('fluff','Fluffy fringe'),o('flick','Cowlick')],hairColor:[c('coat','Like the fur',0xa8683a),c('coat2','Second colour',0xe8c08a)],nose:[o('button','Button'),o('potato','Big'),o('wide','Wide'),o('pointy','Small'),o('long','Heart')]},WILD_NAMES={hair:'Tuft',hairColor:'Tuft colour',beard:'Fluff',eyes:'Eyes',nose:'Nose',skin:'Skin'};
+const animalSlots=new Map();
+/** The slots of a race. Skin gives way to coat, coat2 and marks; ears, muzzle and tail come in; the rest is the human wardrobe. */
+function slotsOf(race){let L=animalSlots.get(race);if(L)return L;const R=RACES[race];if(!R?.coats){animalSlots.set(race,OPTIONS);return OPTIONS}const hide=R.skin?'Skin':'Fur',feet=race==='duck'||race==='frog'?'Webbed feet':'Paws';
+ L=[];for(const s of OPTIONS){if(s.slot==='skin'){L.push({slot:'coat',name:hide,group:'Body',kind:'color',items:R.coats},{slot:'coat2',name:'Second colour',group:'Body',kind:'color',items:R.coats2},{slot:'marks',name:'Markings',group:'Body',kind:'pick',none:['none'],items:Object.entries(MARK).map(m=>o(...m))},{slot:'tail',name:'Tail',group:'Body',kind:'pick',none:['none'],items:R.tails});continue}
+  if(s.slot==='head'){L.push({slot:'ears',name:race==='frog'?'Eye place':race==='duck'?'Crest':race==='croc'?'Brow ridge':'Ears',group:'Face',kind:'pick',items:R.ears},{slot:'muzzle',name:race==='duck'?'Bill':'Muzzle',group:'Face',kind:'pick',items:R.muzzle});continue}
+  if(R.drop?.includes(s.slot))continue;let items=s.items;const W=WILD_ITEMS[s.slot];if(W)items=s.slot==='nose'?W:[...W,...items.filter(i=>!W.some(w=>w.id===i.id))];if(s.slot==='shoes')items=[o('none',feet),...items.filter(i=>i.id!=='none')];L.push({...s,name:WILD_NAMES[s.slot]||s.name,items})}
+ animalSlots.set(race,L);return L}
+const raceOf=l=>RACE_IDS.includes(l?.race)?l.race:'human';
+/** The slots and items that make sense for this look, in menu order, same shape as OPTIONS. */
+export const slotsFor=look=>slotsOf(raceOf(look));
+/** Which entry of G.chars builds this look: 'Person', 'Bear', … (Person builds every race as well). */
+export const charOf=look=>RACES[raceOf(look)].char;
+/** Every slot of every race by name (animal ones with the items of all races): for names and colours. */
+export const SLOT=Object.fromEntries(OPTIONS.map(s=>[s.slot,s]));for(const r of RACE_IDS)for(const s of slotsOf(r))if(!SLOT[s.slot])SLOT[s.slot]={...s,items:[...s.items]};else if(['coat','coat2','ears','muzzle','tail'].includes(s.slot))for(const i of s.items)if(!SLOT[s.slot].items.some(x=>x.id===i.id))SLOT[s.slot].items.push(i);
+/** The paint of a colour slot in a look: hexOf(look,'skin') -> 0xRRGGBB. An animal's 'skin' is its coat; hair can be 'coat' or 'coat2'. */
+export function hexOf(look,slot){const wild=raceOf(look)!=='human';if(wild&&slot==='skin')slot='coat';if(wild&&slot==='hairColor'&&(look.hairColor==='coat'||look.hairColor==='coat2'))slot=look.hairColor;return(SLOT[slot].items.find(i=>i.id===look?.[slot])||SLOT[slot].items[0]).hex}
+export const DEFAULT_LOOK=Object.freeze({race:'human',name:'Sunny',build:'slim',skin:'honey',head:'round',face:'smile',eyes:'dot',eyeColor:'dark',brows:'thin',nose:'button',cheeks:'none',beard:'none',hair:'quiff',hairColor:'espresso',hat:'none',hatColor:'mustard',glasses:'none',top:'tee',bottom:'cargo',bottomColor:'charcoal',shoes:'sneakers',shoeColor:'red',extra:'none'});
+/** What every animal starts from. */
+const WILD={eyes:'plush',eyeColor:'dark',brows:'none',nose:'button',cheeks:'none',beard:'none',hair:'bald',hairColor:'coat',face:'smile'},bases={};
+/** The complete default look of a race. */
+export const defaultOf=race=>bases[race]||=Object.freeze(race==='human'||!RACES[race]?DEFAULT_LOOK:{...DEFAULT_LOOK,...WILD,...RACES[race].look,race});
+/** Any saved, old or broken object in, a complete valid look out (always a new object). No race = human. */
+export function sanitize(l){const r={...defaultOf(raceOf(l))};if(!l||typeof l!=='object')return r;for(const s of slotsOf(r.race))if(s.items.some(i=>i.id===l[s.slot]))r[s.slot]=l[s.slot];if(SLOT.skin.items.some(i=>i.id===l.skin))r.skin=l.skin;if(SLOT.head.items.some(i=>i.id===l.head))r.head=l.head;if(typeof l.name==='string'&&l.name.trim())r.name=l.name.trim().slice(0,16);return r}
+/** The same person as another race: clothes, hat, glasses, build and name stay, body and face become that race's own. Use this when somebody picks a race. */
+export function asRace(look,race){const l=sanitize(look);if(!RACE_IDS.includes(race)||l.race===race)return l;const d=defaultOf(race),r={...d,name:l.name};for(const k of['build','hat','hatColor','glasses','top','bottom','bottomColor','shoeColor','extra','cheeks'])r[k]=l[k];r.shoes=race==='human'&&l.shoes==='none'?'sneakers':l.shoes;return sanitize(r)}
 /** Short text that is the same for the same look: use it as a cache key. */
-export const lookKey=l=>{l=sanitize(l);return OPTIONS.map(s=>s.items.findIndex(i=>i.id===l[s.slot]).toString(36)).join('')};
+export const lookKey=l=>{l=sanitize(l);return RACE_IDS.indexOf(l.race)+slotsOf(l.race).map(s=>s.items.findIndex(i=>i.id===l[s.slot]).toString(36)).join('')};
 const P=(name,l)=>Object.freeze(sanitize({...l,name}));
 export const PRESETS=[
  P('Big Dave',{build:'round',skin:'rose',head:'round',face:'smile',eyes:'dot',brows:'soft',nose:'button',beard:'walrus',hair:'comb',hairColor:'ginger',top:'vest',bottom:'shorts',bottomColor:'tan',shoes:'sandals',shoeColor:'brown',extra:'chain',eyeColor:'dark'}),
@@ -51,14 +91,36 @@ export const PRESETS=[
  P('Auntie Bo',{build:'round',skin:'umber',head:'round',face:'grin',eyes:'dot',eyeColor:'dark',brows:'soft',nose:'button',cheeks:'none',hair:'locs',hairColor:'black',hat:'chef',hatColor:'white',top:'overalls',bottom:'jeans',bottomColor:'denim',shoes:'wellies',shoeColor:'lime'}),
  P('Olaf the Mild',{build:'buff',skin:'porcelain',head:'egg',face:'smile',eyes:'dot',brows:'worried',nose:'button',cheeks:'freckles',beard:'wizard',hair:'braids',hairColor:'blonde',hat:'viking',hatColor:'mustard',top:'armor',bottom:'kilt',bottomColor:'red',shoes:'boots',shoeColor:'tan'}),
  P('Bathtub Benny',{build:'tiny',skin:'chestnut',head:'egg',face:'shocked',eyes:'dot',eyeColor:'dark',brows:'thin',nose:'button',beard:'soul',hair:'bald',hat:'duck',hatColor:'mustard',top:'robe',bottom:'pants',bottomColor:'white',shoes:'slippers',shoeColor:'sky'}),
+ // two of every race: the classic one and a surprise
+ P('Bruno',{race:'bear'}),
+ P('Professor Paws',{race:'bear',coat:'polar',coat2:'cream',ears:'small',muzzle:'short',build:'chunky',hair:'bald',glasses:'round',brows:'soft',top:'suit',bottom:'smart',bottomColor:'brown',shoes:'smart',shoeColor:'brown',extra:'bowtie'}),
+ P('Mochi',{race:'cat'}),
+ P('Captain Whisker',{race:'cat',coat:'smoke',coat2:'snow',marks:'socks',ears:'tufted',tail:'fluffy',hat:'pirate',hatColor:'charcoal',glasses:'patch',face:'smirk',top:'stripes',bottom:'cargo',bottomColor:'wine',shoes:'boots',shoeColor:'brown',extra:'none'}),
+ P('Clover',{race:'bunny'}),
+ P('DJ Lop',{race:'bunny',coat:'fawn',coat2:'cream',marks:'belly',ears:'lop',muzzle:'puffy',hat:'headphones',hatColor:'white',glasses:'shades',top:'hoodie',bottom:'joggers',bottomColor:'violet',shoes:'hightops',shoeColor:'white',extra:'chain'}),
+ P('Maple',{race:'fox'}),
+ P('Sheriff Rust',{race:'fox',coat:'silver',coat2:'snow',marks:'socks',ears:'big',tail:'curl',hat:'cowboy',hatColor:'brown',face:'smirk',top:'hawaii',bottom:'jeans',bottomColor:'denim',shoes:'boots',shoeColor:'tan',extra:'medal'}),
+ P('Bao',{race:'panda'}),
+ P('Chef Dumpling',{race:'panda',coat:'cream',coat2:'cocoa',ears:'small',muzzle:'big',build:'round',hat:'chef',hatColor:'white',face:'grin',top:'overalls',bottom:'jeans',bottomColor:'denim',shoes:'wellies',shoeColor:'lime',extra:'none'}),
+ P('Lily',{race:'frog'}),
+ P('Sir Ribbit',{race:'frog',coat:'pond',coat2:'lime',marks:'spots',build:'pear',hat:'crown',glasses:'monocle',top:'armor',bottom:'kilt',bottomColor:'red',shoes:'boots',shoeColor:'tan',extra:'cape'}),
+ P('Quackers',{race:'duck'}),
+ P('Admiral Bill',{race:'duck',coat:'mallard',coat2:'orange',muzzle:'round',build:'round',hat:'tophat',hatColor:'navy',top:'varsity',bottom:'smart',bottomColor:'navy',shoes:'smart',shoeColor:'charcoal',extra:'medal'}),
+ P('Snaps',{race:'croc'}),
+ P('Granny Chomp',{race:'croc',coat:'toad',coat2:'butter',marks:'spots',build:'tiny',hat:'flower',hatColor:'pink',glasses:'heart',cheeks:'blush',top:'jumper',bottom:'skirt',bottomColor:'teal',shoes:'slippers',shoeColor:'pink',extra:'none'}),
 ];
 const NAMES='Biscuit,Marge,Tito,Noodle,Priya,Gus,Wanda,Pickle,Otis,Dot,Bram,Mei,Waffle,Rufus,Tilly,Kofi,Peaches,Stan,Lupe,Moss,Greta,Bo,Hank,Yuki,Olive,Desmond,Fern,Paco,Nadia,Crumpet,Leroy,Beans,Ingrid,Sol,Mabel,Ziggo,Amara,Chip,Dolores,Finn'.split(',');
-/** A random person that still looks put together: natural hair is more likely than green, most people wear no hat, no beard without a reason. Same seed, same person. */
-export function randomLook(seed=Math.random()*2**31|0){const R=rng(seed*2654435761|0),any=s=>{const a=SLOT[s].items;return a[R()*a.length|0].id},odds=(p,s,none)=>{if(R()>p)return none;let v;do v=any(s);while(v===none);return v},of=(...a)=>a[R()*a.length|0],l={};R();
- for(const s of OPTIONS)l[s.slot]=any(s.slot);
+/** A random toy that still looks put together: natural colours are more likely than green, most wear no hat, no beard without a reason. Same seed, same toy. race: an id, 'any' (dice), nothing = human. */
+export function randomLook(seed=Math.random()*2**31|0,race){if(race==='any')race=RACE_IDS[rng(seed*48271+11|0)()*RACE_IDS.length|0];if(RACES[race]?.coats)return wildLook(seed,race);const R=rng(seed*2654435761|0),any=s=>{const a=SLOT[s].items;return a[R()*a.length|0].id},odds=(p,s,none)=>{if(R()>p)return none;let v;do v=any(s);while(v===none);return v},of=(...a)=>a[R()*a.length|0],l={};R();
+ for(const s of OPTIONS)l[s.slot]=any(s.slot);l.race='human';if(l.shoes==='none')l.shoes='sneakers';
  const calm=(p,usual,rare)=>R()<p?of(...usual):of(...rare);l.build=calm(.75,['slim','slim','slim','regular'],['round','chunky','pear','buff','tiny']);
  l.face=calm(.86,['smile','smile','smile','smirk','grin','bored'],['tongue','gap','grumpy','shocked','kissy','gritted','goofy','buck']);l.eyes=calm(.88,['dot','dot','dot','dot','sleepy','big'],['wide','sharp','lashes','crossed']);l.eyeColor=l.eyes==='dot'?'dark':of('brown','dark','dark','hazel','blue','green');
  l.brows=calm(.9,['thin','thin','thin','soft','soft','raised'],['thick','worried','angry','mono','none']);l.nose=calm(.85,['button','button','button','wide'],['potato','long','pointy']);l.head=calm(.8,['round','round','egg','long'],['square','wide','pear']);
  l.skin=SLOT.skin.items[Math.min(9,R()*10|0)].id;l.beard=odds(.32,'beard','none');l.hat=odds(.42,'hat','none');l.glasses=odds(.3,'glasses','none');l.extra=odds(.45,'extra','none');l.cheeks=R()<.72?'none':of('blush','blush','freckles','freckles','mole','plaster');if(l.hair==='bald'&&R()<.5)l.hair='curls';
  if(R()<.7)l.hairColor=hexOf(l,'skin')<0xc00000?of('black','black','black','espresso','espresso','brown','brown','silver'):of('black','espresso','brown','chestnut','ginger','honey','blonde','silver','white');
  if(l.beard==='wizard'&&R()<.6)l.hat='wizard';if(l.extra==='tie'||l.extra==='bowtie')l.top=of('suit','polo','suit','tee');if(l.extra==='scarf'&&l.beard==='full')l.beard='stache';l.name=NAMES[R()*NAMES.length|0];return sanitize(l)}
+/** A random animal: coat and markings from the natural ones mostly, a face that stays an animal's, a wardrobe that matches. */
+function wildLook(seed,race){const R=rng(seed*1597334677^race.length*7919|0),of=(...a)=>a[R()*a.length|0],L=Object.fromEntries(slotsOf(race).map(s=>[s.slot,s.items])),any=s=>L[s]?of(...L[s]).id:undefined,p=(q,a,b)=>R()<q?a():b(),l={race};R();for(const s in L)if(s!=='race')l[s]=any(s);const nat=s=>of(...L[s].slice(0,-7).map(i=>i.id));
+ l.coat=p(.8,()=>nat('coat'),()=>any('coat'));l.coat2=p(.85,()=>nat('coat2'),()=>any('coat2'));if(hexOf(l,'coat')===hexOf(l,'coat2'))l.coat2=L.coat2.find(i=>i.id!==l.coat).id;l.marks=p(.5,()=>RACES[race].look.marks,()=>any('marks'));l.tail=p(.8,()=>RACES[race].look.tail,()=>any('tail'));
+ l.eyes=p(.82,()=>'plush',()=>any('eyes'));l.eyeColor=p(.5,()=>'dark',()=>any('eyeColor'));l.face=p(.8,()=>of('smile','smile','smirk','grin'),()=>any('face'));l.brows=p(.75,()=>'none',()=>of('soft','thick','raised','worried'));l.beard=p(.92,()=>'none',()=>any('beard'));l.cheeks=p(.75,()=>'none',()=>of('blush','freckles','plaster'));l.hair=p(.7,()=>'bald',()=>p(.8,()=>of('tuft','fluff','flick'),()=>any('hair')));l.hairColor=p(.75,()=>'coat',()=>any('hairColor'));
+ l.hat=p(.55,()=>'none',()=>any('hat'));l.glasses=p(.7,()=>'none',()=>any('glasses'));l.extra=p(.5,()=>'none',()=>any('extra'));l.shoes=p(.5,()=>'none',()=>any('shoes'));if(l.extra==='tie'||l.extra==='bowtie')l.top=of('suit','polo','suit','tee');l.name=NAMES[R()*NAMES.length|0];return sanitize(l)}

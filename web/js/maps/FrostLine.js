@@ -1,8 +1,9 @@
-// FrostLine: a ski station at sunset. Cable-car hall (north), log chalet (east), cliff with an ice cave (west), ski run from the 7 m start deck (south).
+// FrostLine: a ski station at sunset. Cable-car hall (north), log chalet, cliff with an ice cave (west), ski run from the 7 m start deck.
+// Behind it the valley (x 23..37 and z 20..32): a frozen lake you slide on, a fishing cabin with a roof terrace, a snow ski jump, a tunnel through the glacier and an ice shelf.
 import {THREE,C,mesh,rbox,mat,plastic,matte,metal,glow,ball,cyl,cylZ,torus,cone,lathe,extrude,tube,group,bake,canvasTex} from './lean.js';
 import {surface} from '../surfaces.js';
 import {uvBox} from '../level.js';
-import rock from '../surfaces/rock.js';import {litGlass} from './extras.js';
+import rock from '../surfaces/rock.js';import {G as GAME} from '../game/state.js';import {litGlass} from './extras.js';
 let rockT;const rockTex=(m,s=4.5)=>{rockT||=rock.build(THREE);for(const k of['map','normalMap','roughnessMap']){const t=m[k]=rockT[k].clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/s,1/s);t.anisotropy=8;t.needsUpdate=true}return m};
 const PI=Math.PI,cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
 const hash=(x,y,z)=>{const s=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return s-Math.floor(s)};
@@ -13,13 +14,23 @@ const slab=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
 const rb=(w,h,d,r,n=1)=>rbox(w,h,d,r,n);   // one bevel step: hundreds of these are in the map
 const col=h=>new THREE.Color(h);
 
+/** How deep are you on the lake? Below 1 = ice. Two pools that melt into each other: the east arm and the south pool. */
+const lake=(x,z)=>{const a=Math.hypot((x-30)/6.6,(z-17.5)/9.6),b=Math.hypot((x-20.5)/14,(z-26)/5.1),k=.22,h=cl(.5+(b-a)/k/2);return mix(b,a,h)-k*h*(1-h)+Math.sin(x*.9+z*.4)*.03+Math.sin(z*1.3-x*.5)*.025};
+/** Ice has no grip: speed fades slowly and turns wide. Runs after everybody moved; blows and dashes keep their full force. */
+const GRIP=17,GLIDE=5,ice0=new WeakMap();
+function skate(t,dt){const A=GAME.actors;if(!A||!(dt>0))return;for(const a of A){const m=a.mv;if(a.horde||!m)continue;let q=ice0.get(a);if(!q)ice0.set(a,q={on:false,x:0,z:0});const v=a.vel,on=a.alive&&a.onGround&&a.pos.y<.3&&a.pos.y>-.3&&!(a.dash.t>0)&&lake(a.pos.x,a.pos.z)<1;
+  if(on&&q.on&&!a.hitWall){const dx=m.vx-q.x,dz=m.vz-q.z,l=Math.hypot(dx,dz),push=Math.hypot(a.intent?.x||0,a.intent?.z||0)>.1,k=(push?GRIP:GLIDE)*dt;let x=m.vx,z=m.vz;
+   if(a.slide.on){const s=Math.hypot(x,z),w=Math.hypot(q.x,q.z)-1.5*dt;if(s>.1&&w>s&&w-s<1){x*=w/s;z*=w/s}m.slideT-=dt*.6}else if(l>k){x=q.x+dx/l*k;z=q.z+dz/l*k}
+   v.x+=x-m.vx;v.z+=z-m.vz;m.vx=x;m.vz=z}
+  q.on=on;q.x=v.x;q.z=v.z}}
+
 export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls, stay warm',bot:5,
- sky:{top:0x4f8fd6,horizon:0xffdcc0,ground:0xb9c6de,sun:{az:-32,el:38,color:0xffd2a0,intensity:3.2},fog:{color:0xe9dfe6,near:50,far:330},ambient:.95,clouds:.45,exposure:.92},
+ sky:{top:0x4f8fd6,horizon:0xffdcc0,ground:0xb9c6de,sun:{az:-32,el:38,color:0xffd2a0,intensity:3.2},fog:{color:0xe9dfe6,near:55,far:330},ambient:.95,clouds:.45,exposure:.92},
  build(L){seed=7;
  /* ---- materials ---- */
  const SNOW=surface('snow',0xe9eef7),vSnow=surface('snow',C.white).clone();vSnow.vertexColors=true;const vIce=surface('ice',C.white,{rough:.22}).clone();vIce.vertexColors=true;vIce.emissive=col(0x2f8fd0);vIce.emissiveIntensity=.16;
  const vRock=rockTex(new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
- const STONE=surface('stone',0xb9aca6),HONEY=surface('planks',0xd08a4a),LOG=matte(0xc9813f),LOGS=[LOG,matte(0xb87235),matte(0xd6934f)],LOGEND=matte(0xe9b777),TEAL=surface('planks',0x2f8580),DARK=surface('planks',0x7d4a2b),DECK=surface('planks',0xb98556),CREAM=matte(0xffeccb),RED=plastic(0xd8402f),AMB=plastic(C.amber),IRON=metal(0x59626f),BLK=matte(0x2b2f38),
+ const STONE=surface('stone',0xb9aca6),HONEY=surface('planks',0xd08a4a),LOG=matte(0xc9813f),LOGS=[LOG,matte(0xb87235),matte(0xd6934f)],LOGEND=matte(0xe9b777),TEAL=surface('planks',0x2f8580),DARK=surface('planks',0x7d4a2b),DECK=surface('planks',0xb98556),CREAM=matte(0xffeccb),RED=plastic(0xd8402f),AMB=plastic(C.amber),IRON=metal(0x59626f),BLK=matte(0x2b2f38),BARK=matte(0x70452a),PALE=matte(0xb88656),
   WARM=mat(0xffc46a,{glow:1.7,emissive:0xffa43c,rough:.5}),GLS=mat(0x2c4a63,{rough:.08,metal:.35}),PUFF=matte(0xf3f6fb),ICE=mat(0xb4e6ff,{rough:.1,glow:.42,emissive:0x5cc0f5});
  const add=(g,m,x,y,z,rx=0,ry=0,rz=0,s=1)=>{const o=mesh(g,m,x,y,z,rx,ry,rz,s);L.group.add(o);return o};
  /* ---- builders ---- */
@@ -48,34 +59,35 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
  const wins=[],win=(x,y,z,ry)=>wins.push([x,y,z,ry,1]);
 
  /* ---- ground: trodden snow, groomer tracks ---- */
- L.block(0,-1,0,60,1,54);
- {const nx=80,nz=70,g=new THREE.PlaneGeometry(47,41,nx,nz).rotateX(-PI/2),p=g.attributes.position,K=new Float32Array(p.count*3),U=g.attributes.uv,a=col(0xf1f4fa),b=col(0xc3cfe4),t=col(0xb2bfd8),c=new THREE.Color();
-  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),n=fbm(x*.3+8,z*.3),path=Math.max(ss(3.4,1.2,Math.abs(z+4.2+Math.sin(x*.3)))*ss(-13,-10,x),ss(3,1,Math.abs(x-7.2+Math.sin(z*.25)*1.2))*ss(-18,-14,z),ss(2.6,1,Math.abs(z-10.3))*ss(-14,-10,x)*ss(8,5,x)),r=Math.hypot(x-.5,z-3.5),tr=ss(.42,.25,Math.abs(Math.abs(Math.hypot(x-9,z+5)-12.2)-1.15))*(.5+.5*Math.sin(Math.atan2(z+5,x-9)*150))*ss(16,12,r);
-   c.copy(a).lerp(b,cl(path*(.35+n*.8))).lerp(t,cl(tr)*.8);const inn=(x>-11.8&&x<5.8&&z<-9.2)||(x>12.1&&z>-8.9&&z<4.9)||(x<-17&&x>-21&&z>-6.4&&z<12)||(x<-12.2&&x>-18&&((z>-.2&&z<3.2)||(z>8.4&&z<12)));p.setY(i,inn?-.08:(n-.5)*.05-tr*.03+.02);K.set([c.r,c.g,c.b],i*3);U.setXY(i,x,z)}
+ L.block(7,-1,6,66,1,58);
+ {const nx=100,nz=86,g=new THREE.PlaneGeometry(61,53,nx,nz).rotateX(-PI/2).translate(7,0,6),p=g.attributes.position,K=new Float32Array(p.count*3),U=g.attributes.uv,a=col(0xf1f4fa),b=col(0xc3cfe4),t=col(0xb2bfd8),c=new THREE.Color();
+  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),n=fbm(x*.3+8,z*.3),path=Math.max(ss(3.4,1.2,Math.abs(z+4.2+Math.sin(x*.3)))*ss(-13,-10,x),ss(3,1,Math.abs(x-7.2+Math.sin(z*.25)*1.2))*ss(-18,-14,z),ss(2.6,1,Math.abs(z-10.3))*ss(-14,-10,x)*ss(8,5,x),ss(2.6,1,Math.abs(x-25.4+Math.sin(z*.4)*.5))*ss(23.4,24.4,x)*ss(9,6,z),ss(2.4,1,Math.abs(z-23.8+Math.sin(x*.5)*.5))*ss(8,6,x)*ss(20.5,21.5,z),ss(2.4,1,Math.abs(x-9.8))*ss(10,12,z)*ss(23,21,z),ss(2.4,1,Math.abs(z+14.4))*ss(19,22,x)),r=Math.hypot(x-.5,z-3.5),tr=ss(.42,.25,Math.abs(Math.abs(Math.hypot(x-9,z+5)-12.2)-1.15))*(.5+.5*Math.sin(Math.atan2(z+5,x-9)*150))*ss(16,12,r);
+   c.copy(a).lerp(b,cl(path*(.35+n*.8))).lerp(t,cl(tr)*.8);const inn=(x>-11.8&&x<5.8&&z<-9.2)||(x>12.1&&z>-8.9&&z<4.9)||(x<-17&&x>-21&&z>-6.4&&z<12)||(x<-12.2&&x>-18&&((z>-.2&&z<3.2)||(z>8.4&&z<12)))||(x<-7.8&&z>12&&(x>-21.2&&x<-16.8||z>21.4))||(x>28&&x<36.6&&z>-3&&z<4)||(x>30&&z<-9),f=x>7||z>20?lake(x,z):9;p.setY(i,inn?-.08:f<1.5?mix(-.09,.12,ss(.9,1.2,f))-ss(1.2,1.5,f)*.1:(n-.5)*.05-tr*.03+.02);K.set([c.r,c.g,c.b],i*3);U.setXY(i,x,z)}
   g.setAttribute('color',new THREE.BufferAttribute(K,3));g.computeVertexNormals();add(g,vSnow,0,0,0).castShadow=false}
 
  /* ---- west: cliff, ice cave, start deck ---- */
  const S=(x0,x1,z0,z1,y0,y1)=>L.block((x0+x1)/2,y0,(z0+z1)/2,x1-x0,y1-y0,z1-z0);
- S(-23,-21,-6.5,12,0,3);S(-17,-12,-6.5,-.2,0,3);S(-17,-12,3.2,8.4,0,3);S(-23,-12,12,20,0,3);S(-23,-12,-6.5,8,3,3.5);S(-23,-12,8,20,3,7);
+ S(-23,-21,-6.5,12,0,3);S(-17,-12,-6.5,-.2,0,3);S(-17,-12,3.2,8.4,0,3);S(-23,-21,12,32,0,3);S(-17,-12,12,21.7,0,3);S(-12,-8,20,21.7,0,7);S(-21,-8,25.5,32,0,3);S(-23,-21,20,32,3,7);S(-21,-17,20,21.7,3,7);S(-21,-17,25.5,32,3,7);S(-17,-8,21.7,32,3,7);S(-17,-12,20,21.7,3,7);S(-23,-12,-6.5,8,3,3.5);S(-23,-12,8,20,3,7);
  cliff(-23,-6.5,-21,-6.5,0,3.5);cliff(-21,-6.5,-17,-6.5,3,.5,{amp:.1});cliff(-17,-6.5,-12,-6.5,0,3.5);
  cliff(-12,-6.5,-12,-.2,0,3.5);cliff(-12,-.2,-12,3.2,3,.5,{amp:.1});cliff(-12,3.2,-12,8,0,3.5);cliff(-12,8,-12,8.4,0,7,{amp:.05});cliff(-12,8.4,-12,12,3,4);cliff(-12,12,-12,13,0,7,{amp:.15});cliff(-23,8,-12,8,3.5,3.5);
  // cave lining
- const ice={ice:1,amp:.34};cliff(-21,-6.5,-21,12,0,3,ice);cliff(-17,-.2,-17,-6.5,0,3,ice);cliff(-17,8.4,-17,3.2,0,3,ice);cliff(-12,-.2,-17,-.2,0,3,ice);cliff(-17,3.2,-12,3.2,0,3,ice);cliff(-12,8.4,-17,8.4,0,3,ice);cliff(-21,12,-12,12,0,3,ice);
- for(const [x,z,w,d] of [[-19,2.75,4,18.5],[-14.5,1.5,5,3.4],[-14.5,10.2,5,3.6]]){const g=uvBox(w,.1,d,0),n=g.attributes.position.count,k=new Float32Array(n*3).fill(.62);for(let i=0;i<n;i++){k[i*3]=.3;k[i*3+1]=.6;k[i*3+2]=.85}g.setAttribute('color',new THREE.BufferAttribute(k,3));add(g,vIce,x,2.99,z);const f=g.clone();add(f,vIce,x,-.005,z)}
- {const L1=[];for(let i=0;i<70;i++){const m=rnd()<.6,x=m?-20.8+rnd()*3.6:-16.8+rnd()*4.6,z=m?-6.2+rnd()*18:(rnd()<.5?rnd()*3:8.6+rnd()*3.2);L1.push([x,2.97,z,rnd()*6,.8+rnd()*1.6])}icic.push(...L1);
-  for(const [x,z,s] of [[-20.6,3.8,1],[-20.5,11.5,1.3],[-17.3,-3.4,.8],[-20.7,-2.6,1.1],[-17.35,6.2,.9]])for(let i=0;i<4;i++)add(new THREE.CylinderGeometry(.02,.2*s,(1.5-i*.28)*s,6),ICE,x+Math.sin(i*2.1)*.24*s,.55*s,z+Math.cos(i*2.1)*.24*s,Math.cos(i*2.1)*.22,i,-Math.sin(i*2.1)*.22)}
- L.light(-19,1.9,1.6,0x6fd0ff,26,13);L.light(-17,2,10.2,0x6fd0ff,14,9);
- blanket(-17.5,3.5,.75,11,14.5);blanket(-17.5,7,14,11,12);
+ const ice={ice:1,amp:.34};cliff(-21,-6.5,-21,25.5,0,3,ice);cliff(-17,21.7,-17,12,0,3,ice);cliff(-21,25.5,-8,25.5,0,3,ice);cliff(-8,21.7,-17,21.7,0,3,ice);cliff(-21,21.7,-21,25.5,3,4,ice);cliff(-17,25.5,-17,21.7,3,4,ice);cliff(-21,25.5,-17,25.5,3,4,ice);cliff(-17,21.7,-21,21.7,3,4,ice);
+ for(const [a,b,y,h] of [[21.2,21.7,0,7],[21.7,25.5,3,4],[25.5,27.5,0,7]])cliff(-8,a,-8,b,y,h,{ice:1,amp:h>5?.05:.3});cliff(-17,-.2,-17,-6.5,0,3,ice);cliff(-17,8.4,-17,3.2,0,3,ice);cliff(-12,-.2,-17,-.2,0,3,ice);cliff(-17,3.2,-12,3.2,0,3,ice);cliff(-12,8.4,-17,8.4,0,3,ice);cliff(-17,12,-12,12,0,3,ice);
+ for(const [x,z,w,d] of [[-19,2.75,4,18.5],[-14.5,1.5,5,3.4],[-14.5,10.2,5,3.6],[-19,16.85,4,9.7],[-12.5,23.6,9,3.8]]){const g=uvBox(w,.1,d,0),n=g.attributes.position.count,k=new Float32Array(n*3).fill(.62);for(let i=0;i<n;i++){k[i*3]=.3;k[i*3+1]=.6;k[i*3+2]=.85}g.setAttribute('color',new THREE.BufferAttribute(k,3));add(g,vIce,x,2.99,z);const f=g.clone();add(f,vIce,x,-.005,z)}
+ {const L1=[];for(let i=0;i<26;i++)L1.push(i<13?[-20.8+rnd()*3.6,2.97,12+rnd()*9,rnd()*6,.8+rnd()*1.6]:[-16.5+rnd()*8.2,2.97,21.9+rnd()*3.4,rnd()*6,.8+rnd()*1.6]);for(let i=0;i<70;i++){const m=rnd()<.6,x=m?-20.8+rnd()*3.6:-16.8+rnd()*4.6,z=m?-6.2+rnd()*18:(rnd()<.5?rnd()*3:8.6+rnd()*3.2);L1.push([x,2.97,z,rnd()*6,.8+rnd()*1.6])}icic.push(...L1);
+  for(const [x,z,s] of [[-20.6,3.8,1],[-20.5,11.5,1.3],[-17.3,-3.4,.8],[-20.7,-2.6,1.1],[-17.35,6.2,.9],[-20.6,17.4,1.2],[-17.4,14.6,.9],[-12.6,25.2,1]])for(let i=0;i<4;i++)add(new THREE.CylinderGeometry(.02,.2*s,(1.5-i*.28)*s,6),ICE,x+Math.sin(i*2.1)*.24*s,.55*s,z+Math.cos(i*2.1)*.24*s,Math.cos(i*2.1)*.22,i,-Math.sin(i*2.1)*.22)}
+ L.light(-19,1.9,1.6,0x6fd0ff,26,13);L.light(-18.4,2,14.5,0x6fd0ff,20,13);
+ blanket(-17.5,3.5,.75,11,14.5);blanket(-17.5,7,14,11,12);for(const [x,z,w,d] of [[-15.5,28.75,15,6.5],[-22,22.75,2,5.5],[-12.5,22.75,9,5.5],[-19,20.85,4,1.7]])blanket(x,7,z,w,d);
  L.stairs(-14.1,3.5,1,3,7,3.5,DARK,{ry:PI});rail(-15.7,1.4,-15.7,8,3.5);
  // start hut and gate on the deck
  {const g=group();for(const [x,z] of [[-1.7,-2.4],[1.7,-2.4],[-1.7,2.4],[1.7,2.4]])g.add(mesh(rb(.3,3,.3,.06),DARK,x,1.5,z));g.add(mesh(rb(3.9,.3,5.4,.08),RED,0,3.1,0),mesh(rb(4.2,.5,5.7,.22),PUFF,0,3.45,0),mesh(rb(.16,.7,4.6,.05),CREAM,1.75,2.6,0));for(let i=0;i<4;i++)g.add(mesh(rb(.06,.5,.5,.02),i%2?RED:AMB,1.86,2.6,-1.6+i*1.07));L.add(g,-13.9,7,16.25);for(const z of[13.85,18.65])for(const x of[-15.6,-12.2])L.block(x,7,z,.3,3,.3);L.block(-13.9,10,16.25,3.9,.5,5.4)}
  rail(-12.1,8.2,-12.1,12.8,7);rail(-23,8.15,-15.8,8.15,7);
 
  /* ---- south: the ski run ---- */
- L.ramp(4,0,16.4,6.8,16,7,SNOW,{ry:PI/2});cliff(-12,13,4,13,0,t=>Math.max(.02,7*(1-t)-.05),{amp:.3});L.block(-4,0,20.6,16,12,1.2);
+ L.ramp(4,0,16.4,6.8,16,7,SNOW,{ry:PI/2});cliff(-12,13,4,13,0,t=>Math.max(.02,7*(1-t)-.05),{amp:.3});L.ramp(4.6,0,20.5,1.4,12.6,5.8,SNOW,{ry:PI/2});cliff(4.6,21.22,-8,21.22,0,t=>Math.max(.02,5.8*t-.04),{amp:.22});add(uvBox(13.9,.5,1.7,.24),SNOW,-1.75,2.78,20.55,0,0,-.4314);
  add(uvBox(17.9,.5,.8,.24),SNOW,-4.1,3.42,13.02,0,0,-.4124);
- cliff(-12,20,4,20,0,t=>9.5-7.5*t,{amp:.35});
- {const net=surface('fabric',0xff7a2e);for(let i=0;i<8;i++){const x=3-i*2,y=(4-x)*7/16;add(rb(2.02,.95,.05,.02),net,x,y+.62,19.55,0,0,-.4124);add(cyl(.05,.05,1.5,8),RED,x+1,y+.3,19.6)}}
+ 
+ {const net=surface('fabric',0xff7a2e);for(let i=0;i<6;i++){const x=3-i*2,y=(4-x)*7/16;L.block(x,0,19.55,2,y+1.05,.16);add(rb(2.02,.95,.05,.02),net,x,y+.62,19.55,0,0,-.4124);add(cyl(.05,.05,1.5,8),RED,x+1,y+.3,19.6)}}
  const poles=[];for(let i=0;i<5;i++){const x=1.2-i*2.8;poles.push([x,(4-x)*7/16,i%2?14.6:18.1,0,1])}
  for(const c of[0,1]){const m=c?plastic(0x2f7fea):RED,g=group(mesh(cyl(.045,.045,1.7,10),m,-.0,.85,-.45),mesh(cyl(.045,.045,1.7,10),m,0,.85,.45),mesh(rb(.05,.55,.86,.02),m,0,1.25,0),mesh(rb(.06,.14,.87,.02),CREAM,0,1.25,0));L.scatter(g,poles.filter((_,i)=>i%2===c))}
 
@@ -120,11 +132,11 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
  /* ---- east: the chalet x 12..23, z -9..5; terrace over z -9..-2, gable over z -2..5 ---- */
  wall('z',12.1,-9,5,0,3.2,.36,LOG,[[-5.4,1.5,1,2.4],[-2,2.8,0,2.6],[2.4,1.5,1,2.4]],1);wall('x',-8.9,12,23,0,3.2,.36,LOG,[[16.4,2.8,0,2.6],[20.6,1.5,1,2.4]],1);wall('x',4.9,12,23,0,3.2,.36,LOG,[[18.6,2.8,0,2.6],[14.6,1.5,1,2.4]],1);
  wall('z',12.1,-9,5,3.5,3.4,.36,LOG,[[-6.4,1.5,1,2.4],[-3.2,2.6,0,2.6],[1.6,3,.9,2.6]],1);wall('x',-8.9,12,23,3.5,3.4,.36,LOG,[[14,1.5,1,2.4],[20,1.5,1,2.4]],1);wall('x',4.9,12,23,3.5,3.4,.36,LOG,[[15,1.5,1,2.4],[19.5,1.5,1,2.4]],1);
- for(const y of[0,3.5]){wall('z',22.85,-9,5,y,y?3.4:3.2,.36,LOG,[[-6,1.5,1,2.4],[y?1:2.6,1.5,1,2.4]],1);win(22.95,y+1.7,-6,PI/2);win(22.95,y+1.7,y?1:2.6,PI/2)}   // the back wall was missing: white fog behind the hearth
+ for(const y of[0,3.5]){wall('z',22.85,-9,5,y,y?3.4:3.2,.36,LOG,[[-6,1.5,1,2.4],[y?1:2.6,2.8,0,2.6]],1);win(22.95,y+1.7,-6,PI/2);frame('z',22.85,y?1:2.6,2.8,2.6,y,RED)}   // the back wall was missing: white fog behind the hearth
  frame('z',12.1,-2,2.8,2.6,0,RED);frame('x',-8.9,16.4,2.8,2.6,0,RED);frame('x',4.9,18.6,2.8,2.6,0,RED);frame('z',12.1,-3.2,2.6,2.6,3.5,RED);
  for(const [z,y] of [[-5.4,1.7],[2.4,1.7],[-6.4,5.2],[.85,5.25],[2.35,5.25]])win(12.02,y,z,-PI/2);for(const [x,y] of [[20.6,1.7],[14,5.2],[20,5.2]])win(x,y,-9,PI);for(const [x,y] of [[14.6,1.7],[15,5.2],[19.5,5.2]])win(x,y,5,0);
  for(const [x,z] of [[12.1,-8.9],[12.1,4.9],[22.9,4.9],[22.9,-8.9]])for(let i=0;i<20;i++){const y=.17+i*.35;if(y<6.9)add(cyl(.2,.2,.75,12),i%2?LOG:LOGEND,x,y,z,i%2?PI/2:0,0,i%2?0:PI/2)}
- L.box(17.5,3.2,-2,11,.3,14,DECK,{r:0});L.box(10.75,3.2,-2,2.5,.3,14,DECK,{r:0});L.block(23.3,0,-2,.6,7,14);L.floor(17.5,.03,-2,10.8,13.6,surface('planks',0xb07a48),{t:.1,collide:false});
+ L.box(17.5,3.2,-2,11,.3,14,DECK,{r:0});L.box(10.75,3.2,-2,2.5,.3,14,DECK,{r:0});L.floor(17.5,.03,-2,10.8,13.6,surface('planks',0xb07a48),{t:.1,collide:false});
  // terrace slab with stair hole x 16..21.5, z -8.7..-6.5
  for(const [x0,x1,z0,z1] of [[12,23,-6.5,-2],[12,16,-9,-6.5],[21.5,23,-9,-6.5],[12,23,-2,5]])L.box((x0+x1)/2,6.75,(z0+z1)/2,x1-x0,.25,z1-z0,DECK,{r:0});
  L.stairs(14.5,3.5,-7.6,2.1,7,3.5,DARK,{ry:-PI/2});rail(16,-6.45,21.4,-6.45,7);rail(12.1,-9,12.1,-5.6,7);rail(12.1,-8.95,23,-8.95,7);
@@ -136,7 +148,7 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
  // hearth, bar, tables, beds
  L.box(22,0,-2,1.4,3.2,2.8,STONE,{r:.12});add(rb(.3,1.2,1.5,.1),BLK,21.35,.75,-2);for(let i=0;i<5;i++)add(cone(.17,.5+hash(i,1,2)*.4,8),glow(i%2?0xff8a2a:0xffc23c,2.6),21.25,.55,-2.5+i*.25);add(rb(.6,.18,3.1,.06),DARK,21.5,1.75,-2);
  L.box(14.2,0,3.2,2.8,1.1,.9,HONEY,{r:.08});add(rb(3.1,.12,1.15,.05),CREAM,14.2,1.15,3.2);L.box(18.6,0,-5.6,2.6,.8,1.1,DARK,{r:.08});for(let i=0;i<4;i++)add(lathe([[0,0],[.09,0],[.1,.2],[.08,.22],[0,.22]],14),i%2?AMB:RED,17.8+i*.5,.81,-5.6+Math.sin(i*3)*.25);
- for(const z of[-.6,2.6]){L.box(21.6,3.5,z,2.2,.55,1.5,HONEY,{r:.08});add(rb(2.1,.35,1.4,.14),surface('fabric',0xd8402f),21.6,4.1,z);add(rb(.5,.28,1.0,.12),CREAM,22.3,4.32,z)}
+ for(const z of[-1.35,3.65]){L.box(21.6,3.5,z,2.2,.55,1.5,HONEY,{r:.08});add(rb(2.1,.35,1.4,.14),surface('fabric',0xd8402f),21.6,4.1,z);add(rb(.5,.28,1.0,.12),CREAM,22.3,4.32,z)}
  add(new THREE.CylinderGeometry(1.9,1.9,.04,32),surface('carpet',0x8a4034),17.6,.05,-2,0,0,0);
  L.light(18,2.4,-1,0xffa858,17,12);L.light(16.5,5.9,-1,0xffa75a,20,11);
  // terrace: parasol table and loungers
@@ -156,59 +168,109 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
  const logs=(x,z,ry,n=4,y=0)=>{const g=group();let k=0;for(let j=0;j<3;j++)for(let i=0;i<n-j;i++){const X=(i-(n-1-j)/2)*.52,Y=.27+j*.45,l=2.4+hash(i,j,x)*.2;g.add(mesh(cylZ(.26,.26,l,14),DARK,X,Y,0),mesh(cylZ(.21,.21,l+.03,14),LOGEND,X,Y,0))}g.add(mesh(rb(n*.4,.24,2.2,.11),PUFF,0,1.42,0));L.add(g,x,y,z,{ry});L.block(x,y,z,n*.5,1.4,2.5,ry)};
  logs(10.5,-13.8,.4);logs(-21.6,-13.4,0,4);logs(14.6,9.4,1.3);logs(-18.8,11,0,0);
  const crate=(x,y,z,s,ry,m=HONEY)=>{L.box(x,y,z,s,s,s,m,{ry,r:.05});const g=group();for(const a of[-1,1])for(const b of[-1,1]){g.add(mesh(rb(.12,s+.04,.12,.03),DARK,a*s*.47,s/2,b*s*.47),mesh(rb(s+.04,.12,.12,.03),DARK,0,s/2+a*s*.46,b*s*.47),mesh(rb(.12,.12,s+.04,.03),DARK,a*s*.47,s/2+b*s*.46,0))}g.add(mesh(rb(s*1.02,.2,s*1.02,.09),PUFF,0,s+.03,0));L.add(g,x,y,z,{ry})};
- crate(20.6,0,-16.5,1.5,.2);crate(19.2,0,-17.4,1.1,.6,TEAL);crate(-21.2,0,-9.6,1.4,.3);crate(-19.3,3.5,-4.2,1.3,.4);crate(-20.2,3.5,4.6,1.5,.1,TEAL);crate(-20.8,7,11.6,1.4,.5);crate(20.9,0,8.4,1.4,.2,TEAL);crate(-10,3.5,-16.5,1.3,.1);crate(3.4,3.5,-11.6,1.2,.4);crate(18.4,7,-4.4,1.1,.3);
+ crate(16.6,0,-18.4,1.5,.2);crate(15.2,0,-18.9,1.1,.6,TEAL);crate(-21.2,0,-9.6,1.4,.3);crate(-19.3,3.5,-4.2,1.3,.4);crate(-20.2,3.5,4.6,1.5,.1,TEAL);crate(-20.8,7,11.6,1.4,.5);crate(20.9,0,7.2,1.4,.2,TEAL);crate(-10,3.5,-16.5,1.3,.1);crate(3.4,3.5,-11.6,1.2,.4);crate(18.4,7,-4.4,1.1,.3);
  // ski racks, snowmen, brazier
  {const g=group();for(const x of[-1,1])g.add(mesh(rb(.12,1.2,.6,.04),DARK,x,.6,0));g.add(mesh(rb(2.2,.12,.12,.04),DARK,0,1.1,0));[0xef4b3f,0x2f7fea,0xffb52e,0x1fb5a3].forEach((c,i)=>{for(const d of[-.07,.07])g.add(mesh(rb(.11,1.9,.04,.02),plastic(c),-.75+i*.5+d,.96,.1,-.14),mesh(rb(.11,.24,.04,.02),plastic(c),-.75+i*.5+d,1.98,.02,.35))});L.scatter(g,[[-4.5,0,-8.75,0],[-12.9+.2,3.5,-3,PI/2],[13.2,0,5.6,0],[8.5,3.5,-7.9,0,.9]].filter(p=>p[1]<1));L.block(-4.5,0,-8.75,2.2,1.2,.6)}
- {const g=group(mesh(ball(.62,20),PUFF,0,.5,0),mesh(ball(.44,20),PUFF,0,1.3,0),mesh(ball(.32,20),PUFF,0,1.88,0),mesh(cone(.07,.42,10),plastic(C.orange),0,1.88,.46,PI/2),mesh(torus(.33,.09,20),surface('fabric',0xd8402f),0,1.62,0,PI/2),mesh(rb(.16,.5,.08,.03),surface('fabric',0xd8402f),.2,1.4,.42,.1,0,.1),mesh(cyl(.24,.26,.36,18),BLK,0,2.28,0),mesh(cyl(.4,.4,.05,20),BLK,0,2.12,0));for(const [x,y,z] of [[-.11,1.97,.28],[.11,1.97,.28],[0,1.4,.42],[0,1.2,.43]])g.add(mesh(ball(.04,8),BLK,x,y,z));for(const s of[-1,1])g.add(mesh(tube([[s*.35,1.4,0],[s*.7,1.6,.1],[s*.9,1.85,.1]],.035,8),DARK));
-  const at=[[7.9,0,-5.2,-.9],[-10.6,0,5.6,1.2],[20.8,0,18.2,-2.4],[-21.6,7,18.6,2.2]];L.scatter(g,at);for(const p of at)L.block(p[0],p[1],p[2],.9,1.9,.9)}
+ {const g=group(mesh(ball(.62,20),PUFF,0,.5,0),mesh(ball(.44,20),PUFF,0,1.3,0),mesh(ball(.32,20),PUFF,0,1.88,0),mesh(cone(.07,.42,10),plastic(C.orange),0,1.88,.46,PI/2),mesh(torus(.33,.09,20),surface('fabric',0xd8402f),0,1.62,0,PI/2),mesh(rb(.16,.5,.08,.03),surface('fabric',0xd8402f),.2,1.4,.42,.1,0,.1),mesh(cyl(.24,.26,.36,18),BLK,0,2.28,0),mesh(cyl(.4,.4,.05,20),BLK,0,2.12,0));for(const [x,y,z] of [[-.11,1.97,.28],[.11,1.97,.28],[0,1.4,.42],[0,1.2,.43]])g.add(mesh(ball(.04,8),BLK,x,y,z));for(const s of[-1,1])g.add(mesh(tube([[s*.35,1.4,0],[s*.7,1.6,.1],[s*.9,1.85,.1]],.035,8),BARK));
+  const at=[[7.9,0,-5.2,-.9],[-10.6,0,5.6,1.2],[21.6,0,18.9,-2.4],[-21.6,7,18.6,2.2]];L.scatter(g,at);for(const p of at)L.block(p[0],p[1],p[2],.9,1.9,.9)}
  {L.cyl(7.6,0,5.2,.5,.6,IRON,{r2:.65});const fl=group();for(let i=0;i<6;i++)fl.add(mesh(cone(.16,.8,8),glow(i%2?0xff7a1e:0xffc23c,2.8),Math.sin(i)*.24,.95,Math.cos(i)*.24));const F=bake(fl);F.position.set(7.6,0,5.2);const li=L.light(7.6,1.6,5.2,0xff9a48,16,8);L.live(F,t=>{F.scale.y=1+.18*Math.sin(t*9)+.1*Math.sin(t*23);F.rotation.y=t*1.5;li.intensity=15+3*Math.sin(t*11)+2*Math.sin(t*27)})}
  // lamps with warm globes
  {const g=group(mesh(cyl(.07,.12,3,12),IRON,0,1.5,0),mesh(cyl(.2,.24,.25,14),IRON,0,.12,0),mesh(ball(.24,16),WARM,0,3.15,0),mesh(cone(.36,.26,16),IRON,0,3.42,0),mesh(ball(.28,12),PUFF,0,3.52,0,0,0,0,[1,.45,1]));const at=[[-10.8,0,-5.6],[8.6,0,-3],[6.4,0,12.6],[13.4,0,-18.6],[21.6,0,12.4]];L.scatter(g,at);for(const p of at)L.block(p[0],0,p[2],.25,3,.25)}
 
  /* ---- the edge: stone wall NE, timber avalanche walls SE, cliffs elsewhere ---- */
  const PL=(x,z,l,ax,h,m)=>{const X=ax==='x';L.box(x,0,z,X?l:.7,h,X?.7:l,m,{r:.06});for(let i=0;i<=Math.round(l/3);i++){const o=-l/2+i*l/Math.round(l/3);add(rb(.42,h+.3,.42,.07),DARK,X?x+o:x+.32*Math.sign(x),h/2,X?z+.32*Math.sign(z):z+o)}add(uvBox(X?l+.4:1.2,.5,X?1.2:l+.4,.22),SNOW,x,h+.12,z)};
- PL(14.5,-20.35,17,'x',5,STONE);PL(8.2,20.35,8.4,'x',5,HONEY);PL(19,20.35,8,'x',5,HONEY);PL(23.35,12.5,15,'z',5,HONEY);cliff(12.4,20.5,15,20.5,0,5.6,{amp:.4});
- cliff(-23,-20,-23,-6.5,0,6,{amp:.4});cliff(23,-9,23,-20,0,6,{amp:.4});cliff(-12,-20,-23,-20,0,6,{amp:.4});
- cliff(-23,8,-23,20,7,2.6,{amp:.3});cliff(-23,-6.5,-23,8,3.5,3.4,{amp:.3});cliff(-23,20,-12,20,7,2.6,{amp:.3});
- for(const [x,z,w,d] of [[-24,0,2,46],[24,0,2,46],[0,-21,50,2],[0,21,50,2]])L.block(x,0,z,w,26,d);L.block(0,26,0,50,1,44);
+ PL(14.5,-20.35,17,'x',5,STONE);PL(5.7,20.35,2.8,'x',3.4,HONEY);PL(21.7,20.35,3.6,'x',3.4,HONEY);PL(23.35,7,4,'z',3.4,HONEY);PL(23.35,16.7,7,'z',3.4,HONEY);
+ cliff(-23,-20,-23,-6.5,0,6,{amp:.4});cliff(37,-20,23,-20,0,6,{amp:.4});cliff(-12,-20,-23,-20,0,6,{amp:.4});
+ cliff(-23,8,-23,32,7,2.6,{amp:.3});cliff(-23,-6.5,-23,8,3.5,3.4,{amp:.3});cliff(-23,32,-8,32,7,2.6,{amp:.3});
+ cliff(-8,32,17,32,0,t=>9.6-4.4*ss(0,.7,t),{amp:.4});cliff(28,32,37,32,0,t=>8-2.6*ss(0,.7,t),{amp:.4});cliff(37,32,37,-9,0,5.8,{amp:.4});cliff(37,-9,37,-20,3.5,3,{amp:.4});
+ for(const [x,z,w,d] of [[-24,6,2,58],[38,6,2,58],[7,-21,64,2],[7,33,64,2]])L.block(x,0,z,w,26,d);L.block(7,26,6,64,1,56);
+
+ /* ---- the valley: rock gate, ice shelf with a tunnel, fishing cabin, frozen lake, ski jump ---- */
+ S(22.4,24,-13,-9,0,5);cliff(22.4,-9,22.4,-13,0,5);cliff(22.4,-13,24,-13,0,5);cliff(24,-13,24,-9,0,5);cliff(24,-9,22.4,-9,0,5,{amp:.1});blanket(23.2,5,-11,1.6,4,.5,{lip:.5});
+ S(12.6,15,19.7,21.1,0,3.6);cliff(12.6,19.7,15,19.7,0,3.6);cliff(15,21.1,12.6,21.1,0,3.6);for(const q of [[12.6,21.1,12.6,19.7],[15,19.7,15,21.1]])cliff(...q,0,3.6,{amp:.15});blanket(13.8,3.6,20.4,2.4,1.4,.55,{lip:.6});
+ frame('x',20.35,9.8,5.2,3.4,0,AMB,.5);add(rb(5.9,.24,.8,.1),PUFF,9.8,3.68,20.35);frame('z',23.35,11.1,4,3.4,0,AMB,.5);add(rb(.8,.24,4.7,.1),PUFF,23.35,3.68,11.1);for(const [x,z] of[[7.2,20.35],[12.4,20.35],[23.35,9.1],[23.35,13.1]])L.block(x,0,z,.4,3.4,.4);
+ // shelf: tunnel in from the west, out to the south
+ S(30,37,-20,-16.4,0,3);S(34.7,37,-16.4,-9,0,3);S(30,31,-12.7,-9,0,3);S(30,37,-20,-9,3,3.5);
+ cliff(34.7,-16.4,30,-16.4,0,3,ice);cliff(34.7,-9,34.7,-16.4,0,3,ice);cliff(31,-12.7,31,-9,0,3,ice);cliff(30,-12.7,31,-12.7,0,3,ice);
+ cliff(30,-9,30,-12.7,0,3.5,ice);cliff(30,-12.7,30,-16.4,3,.5,{ice:1,amp:.1});cliff(30,-16.4,30,-20,0,3.5,ice);cliff(37,-9,34.7,-9,0,3.5,ice);cliff(34.7,-9,31,-9,3,.5,{ice:1,amp:.1});cliff(31,-9,30,-9,0,3.5,ice);
+ blanket(33.5,3.5,-14.5,7,11);L.ramp(24,0,-18.2,3.2,6,3.5,SNOW,{ry:-PI/2});cliff(30,-16.58,24,-16.58,0,t=>Math.max(.02,3.5*(1-t)-.04),{amp:.02});
+ for(const [x,z,w,d] of [[32.4,-14.55,4.7,3.7],[32.85,-10.85,3.7,3.7]]){const g=uvBox(w,.1,d,0),n=g.attributes.position.count,k=new Float32Array(n*3);for(let i=0;i<n;i++){k[i*3]=.3;k[i*3+1]=.6;k[i*3+2]=.85}g.setAttribute('color',new THREE.BufferAttribute(k,3));add(g,vIce,x,2.99,z);add(g.clone(),vIce,x,-.005,z);for(let i=0;i<9;i++)icic.push([x+(rnd()-.5)*w*.9,2.97,z+(rnd()-.5)*d*.9,rnd()*6,.8+rnd()*1.5])}
+ eave(29.9,-12.8,29.9,-16.3,3.2);eave(31,-8.9,34.6,-8.9,3.2);eave(-7.9,21.8,-7.9,25.4,3.2);
+ // cabin x 28..36.6, z -3..4, terrace on its roof, bridges to the chalet and to the shelf
+ wall('z',28,-3,4,0,3.2,.36,LOG,[[.5,3,0,2.6]],1);wall('x',-3,28,36.6,0,3.2,.36,LOG,[[34.6,2.8,0,2.6],[30.4,1.5,1,2.4]],1);wall('x',4,28,36.6,0,3.2,.36,LOG,[[32.4,3.2,0,2.6],[29.4,1.5,1,2.4],[35.4,1.5,1,2.4]],1);wall('z',36.6,-3,4,0,3.2,.36,LOG,[],1);
+ frame('z',28,.5,3,2.6,0,TEAL);frame('x',-3,34.6,2.8,2.6,0,TEAL);frame('x',4,32.4,3.2,2.6,0,TEAL);win(30.4,1.7,-3.1,PI);win(29.4,1.7,4.1,0);win(35.4,1.7,4.1,0);
+ for(const [x,z] of [[28,-3],[28,4],[36.6,4],[36.6,-3]])for(let i=0;i<9;i++)add(cyl(.2,.2,.75,12),i%2?LOG:LOGEND,x,.17+i*.35,z,i%2?PI/2:0,0,i%2?0:PI/2);
+ L.box(32.3,3.2,.5,9.4,.3,7.8,DECK,{r:0});L.floor(32.3,.03,.5,8.4,6.8,surface('planks',0xb07a48),{t:.1,collide:false});L.box(25.3,3.2,1,4.8,.3,2.6,DECK,{r:0});L.box(34,3.2,-6.2,2.6,.3,5.7,DECK,{r:0});
+ rail(23,-.25,27.6,-.25,3.5);rail(23,2.25,27.6,2.25,3.5);rail(27.65,-3.3,27.65,-.3,3.5);rail(27.65,2.3,27.65,4.3,3.5);rail(27.7,4.35,29.2,4.35,3.5);rail(32.2,4.35,36.9,4.35,3.5);rail(35.25,-3.4,35.25,-8.9,3.5);rail(32.75,-5.4,32.75,-8.9,3.5);rail(27.7,-3.3,31.4,-3.3,3.5);
+ for(const [x,z] of [[27.7,-.2],[27.7,2.2],[32.9,-8.6],[35.1,-8.6]])if(z>-5)L.box(x,0,z,.26,3.2,.26,DARK,{r:.06});
+ L.stairs(26.8,0,-4.4,2,6,3.5,DARK,{ry:-PI/2});rail(29,-5.35,32.7,-5.35,3.5);
+ for(const [x,z] of [[33,-2.6],[36.4,-2.6],[33,3.6],[36.4,3.6]])L.box(x,3.5,z,.3,2.9,.3,DARK,{r:.06});
+ {const a=gable(33,36.6,-3,4,6.3,1.9,'z',.7,.6,.6,DARK);for(const z of[-3.7,4.7])for(const t of[-1,1])add(rb(2.9,.4,.2,.06),TEAL,34.8+t*1.3,6.98,z,0,0,-t*a);eave(32.2,-3.4,32.2,4.4,5.75)}
+ L.box(35.9,0,.5,1,3.2,1.5,STONE,{r:.1});L.box(35.9,3.5,.5,.9,1.3,.9,STONE,{r:.1});L.box(35.2,.3,.5,.3,.8,.8,BLK,{r:.06,collide:false});for(let i=0;i<3;i++)add(cone(.13,.42,8),glow(i%2?0xff8a2a:0xffc23c,2.6),35.03,.75,.25+i*.25);
+ L.box(29.6,0,-1.9,2,.9,.9,HONEY,{r:.08});for(let i=0;i<4;i++)add(lathe([[0,0],[.09,0],[.1,.2],[.08,.22],[0,.22]],14),i%2?AMB:TEAL,28.9+i*.45,.91,-1.9+Math.sin(i*3)*.2);
+ {const g=group();for(let i=0;i<5;i++){const c=[RED,AMB,TEAL,CREAM,plastic(0x2f7fea)][i];g.add(mesh(ball(.22,14),c,-1+i*.5,-.45-(i%2)*.12,0,0,0,0,[.62,1.25,.4]),mesh(cone(.16,.26,4),c,-1+i*.5,-.78-(i%2)*.12,0,PI,PI/4,0,[1,1,.35]),mesh(slab(.02,.3,.02),IRON,-1+i*.5,-.1,0))}g.add(mesh(rb(2.6,.1,.1,.03),DARK));L.add(g,28-.3,2.5,-2.2,{ry:PI/2,s:.7})}   // the catch of the day, drying by the door
+ // the ice itself: deep blue where it is deep, white at the rim
+ {const x0=6,z0=7,s=.6,nx=52,nz=41,P=[],K=[],U=[],I=[],id=new Map(),a=col(0x2f7fb4),b=col(0x7cc2e6),w=col(0xf3fbff),c=new THREE.Color(),V=(i,j)=>{const k=j*(nx+1)+i;let q=id.get(k);if(q===undefined){const x=x0+i*s,z=z0+j*s,f=lake(x,z),n=fbm(x*.35,z*.35);id.set(k,q=P.length/3);P.push(x,.025,z);U.push(x,z);c.copy(a).lerp(b,ss(.35,.95,f)*.7+n*.35).lerp(w,Math.max(ss(.84,1.04,f)*.85,ss(.56,.72,fbm(x*.5+9,z*.22))*.5));K.push(c.r,c.g,c.b)}return q};
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){if(Math.min(lake(x0+i*s,z0+j*s),lake(x0+i*s+s,z0+j*s),lake(x0+i*s,z0+j*s+s),lake(x0+i*s+s,z0+j*s+s))>1.12)continue;const p=V(i,j),q=V(i+1,j),r=V(i,j+1),t=V(i+1,j+1);I.push(p,r,q,q,r,t)}
+  const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(P,3));G.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));G.setAttribute('color',new THREE.Float32BufferAttribute(K,3));G.setIndex(I);G.computeVertexNormals();add(G,vIce,0,0,0).castShadow=false}
+ // icefall: a frozen waterfall at the south end
+ cliff(17,32,28,32,0,t=>5.2+3.2*ss(0,.25,t)-.4*ss(.75,1,t),{ice:1,amp:1.1});{const g=group(mesh(lathe([[.78,0],[.5,.5],[.4,1.7],[.5,3.1],[.42,4.6],[.58,6],[.74,7.2],[.95,8.2]],10),ICE)),l=[];for(let i=0;i<13;i++)l.push([18+i*.78+rnd()*.3,-.1,31.75-hash(i,3,1)*.5,rnd()*6,.93+hash(i,1,2)*.12]);L.scatter(g,l);L.block(22.6,0,31.6,9.8,6,.9);blanket(22.6,8.3,32.6,10.4,2.2,.8)}
+ // ice fishing hut on skids, rowboat, cut ice, hockey goals, pier
+ {const g=group(mesh(rb(2.3,1.9,2.3,.08),RED,0,1.15,0),mesh(rb(1.1,1.5,.1,.04),CREAM,0,1,-1.17),mesh(rb(.7,.6,.12,.03),WARM,0,1.35,-1.19),mesh(rb(.8,.6,.1,.03),WARM,1.17,1.35,0,0,PI/2),mesh(rb(.8,.6,.1,.03),WARM,-1.17,1.35,0,0,PI/2),mesh(cyl(.13,.13,1,10),IRON,.7,2.9,.5),mesh(cone(.24,.2,10),IRON,.7,3.45,.5));for(const t of[-1,1]){g.add(mesh(rb(1.75,.14,2.8,.05),DARK,t*.68,2.42,0,0,0,-t*.62),mesh(rb(1.8,.26,2.9,.12),PUFF,t*.72,2.6,0,0,0,-t*.62),mesh(rb(.18,.2,3.1,.06),DARK,t*.8,.1,0));for(const u of[-1,1])g.add(mesh(rb(.14,1.95,.14,.04),CREAM,t*1.13,1.15,u*1.13))}g.add(mesh(rb(1.6,.9,2.2,.04),RED,0,2.1,0,0,0,PI/4,[.75,1,1]));L.add(g,30.2,0,17.4,{ry:.35});L.block(30.2,0,17.4,2.4,2.9,2.4,.35)
+  const hole=group(mesh(torus(.55,.13,24),PUFF,0,.03,0,PI/2),mesh(cyl(.5,.5,.03,20),mat(0x123a5c,{rough:.05}),0,.035,0),mesh(cyl(.02,.03,1.3,6),DARK,.75,.5,0,0,0,.75),mesh(ball(.09,10),RED,.12,.1,0),mesh(cyl(.2,.17,.34,12),TEAL,-.9,.17,.3));L.add(hole,30.9,0,14.4,{ry:.8});
+  const b=group(),n=9;for(let i=0;i<n;i++){const t=i/(n-1)*2-1,w=.72*Math.pow(1-Math.pow(Math.abs(t),2.6),.6)+.03;for(const q of[-1,1])for(let k=0;k<3;k++)b.add(mesh(rb(.44,.25,.08,.03),k==2?CREAM:TEAL,t*1.75,.22+k*.24+Math.pow(Math.abs(t),3)*.22,q*w*(.72+k*.14),0,-q*t*Math.abs(t)*.55,0));b.add(mesh(rb(.46,.08,w*1.4+.02,.02),DARK,t*1.75,.14+Math.pow(Math.abs(t),3)*.2,0))}for(const x of[-.8,.5])b.add(mesh(rb(.3,.07,1.3,.02),HONEY,x,.62,0));b.add(mesh(rb(2.1,.3,1,.13),PUFF,-.2,.4,0),mesh(cylZ(.035,.035,2.6,8),HONEY,.6,.86,.1,0,.9,0));L.add(b,12.6,0,25.2,{ry:.5});L.block(12.6,0,25.2,3.6,.9,1.5,.5);
+  const cube=(x,z,ry,n)=>{const c=Math.cos(ry),q=-Math.sin(ry);[[0,0,0],[1.02,0,.06],[-1.02,0,-.1],[.45,.98,.2],[-.5,.98,-.1]].slice(0,n).forEach(([o,y,r],i)=>{add(rb(.98,.96,.98,.12),ICE,x+c*o,.5+y,z+q*o,0,ry+r,0);if(y||n<4)add(rb(.98,.16,.98,.07),PUFF,x+c*o,1.02+y,z+q*o,0,ry+r,0)});L.block(x,0,z,n>2?3:2,.98,1,ry);if(n>3)L.block(x,.98,z,1.9,1,1,ry)};
+  cube(22.6,28.4,.3,5);cube(34.2,21.4,1.2,5);cube(27.2,13.4,.9,3);cube(29.4,26.6,-.5,3);cube(15.6,29,1.1,2);cube(35.4,9.6,.2,2);
+  const go=group();for(const t of[-1,1])go.add(mesh(cyl(.06,.06,1.3,10),RED,t*.95,.65,0),mesh(tube([[t*.95,1.3,0],[t*.9,1.15,.35],[t*.85,.05,.8]],.045,8),RED));go.add(mesh(cyl(.06,.06,1.96,10),RED,0,1.3,0,0,0,PI/2),mesh(cyl(.045,.045,1.7,8),RED,0,.05,.8,0,0,PI/2));for(let i=0;i<9;i++)go.add(mesh(slab(.02,1.38,.02),CREAM,-.8+i*.2,.66,.42,.56));for(let i=0;i<6;i++)go.add(mesh(slab(1.7,.02,.02),CREAM,0,.12+i*.21,.8-i*.14));
+  L.scatter(go,[[25.6,0,18.8,-2.1],[33.6,0,24.6,2.3]]);for(const [x,z,r] of[[25.6,18.8,-2.1],[33.6,24.6,2.3]])L.block(x+Math.sin(r)*.45,0,z+Math.cos(r)*.45,1.9,1.25,.7,r);
+  L.box(32.4,0,6.6,3.6,.28,5,DECK,{r:.04});for(const x of[30.7,34.1])for(const z of[5,7,9])add(cyl(.13,.15,1.1,10),DARK,x,.35,z);for(const z of[5,7,9])for(const x of[30.7,34.1])add(ball(.17,10),PUFF,x,.92,z,0,0,0,[1,.6,1])}
+ fort(20.6,23.4,3.2,.5);fort(15.4,24.2,3.2,-.9);fort(5.2,23.2,3.2,1.3);fort(26.4,-7.4,2.4,.1);fort(25.4,2.9+4.6,2.4,.15);logs(-2.2,26.2,1.4);crate(-6.4,0,26.6,1.3,.2,TEAL);crate(29.3,3.5,-10.4,.01,0);crate(31.4,3.5,-12.4,1.4,.3);crate(35.6,3.5,-16.2,1.3,.1,TEAL);crate(29.2,3.5,-1.6,1.1,.25);crate(-15.4,7,27.6,1.5,.4);crate(-10.4,7,30.4,1.2,.2,TEAL);
+ // ski jump: built of snow, timber skirts, take-off table over the lake
+ L.block(-1.5,0,29.7,13,2,4.6);L.ramp(5,2,29.7,4.6,13,5,SNOW,{ry:PI/2});L.ramp(5,2,29.7,4.6,2.4,.8,SNOW,{ry:-PI/2});L.box(6.2,0,29.7,2.4,2,4.6,HONEY,{r:.04});
+ {const s=new THREE.Shape([[-8,0],[7.4,0],[7.4,2.62],[5,1.84],[-8,6.84]].map(p=>new THREE.Vector2(...p))),g=new THREE.ExtrudeGeometry(s,{depth:.14,bevelEnabled:false}),u=g.attributes.uv;add(g,HONEY,0,0,27.28);for(let i=0;i<9;i++){const x=-7.2+i*1.75,h=x<5?2+(5-x)*5/13:2+(x-5)/3;add(rb(.26,h+.9,.26,.05),DARK,x,(h+.9)/2,27.2);}
+  const sl=Math.atan2(5,13),st=Math.atan2(.8,2.4);add(rb(13.95,.2,.2,.06),RED,-1.5,5.3,27.22,0,0,-sl);add(rb(2.6,.2,.2,.06),RED,6.2,3.2,27.22,0,0,st);L.block(-5,0,27.25,6,7.4,.2);L.block(-.2,0,27.25,3.6,5.4,.2);
+  add(rb(.22,.34,4.7,.08),AMB,7.46,2.68,29.7);for(const z of[28.6,30.8]){add(rb(13.9,.05,.34,.01),plastic(0x4aa3e0),-1.5,4.54,z,0,0,-sl);add(rb(2.5,.05,.34,.01),plastic(0x4aa3e0),6.2,2.43,z,0,0,st)}
+  const m=group(mesh(cyl(.05,.05,1.2,8),IRON,0,.6,0),mesh(rb(.9,.5,.08,.03),AMB,0,1.2,0),mesh(rb(.6,.1,.1,.02),BLK,0,1.2,-.02));L.scatter(m,[[11,0,31.2,-.5],[15,0,31.2,-.4],[19,0,30.6,-.3]])}
 
  /* ---- terrain beyond: snow slopes, forest, peaks ---- */
- const land=(x,z)=>{const dx=Math.max(Math.abs(x)-23,0),dz=Math.max(Math.abs(z)-20,0),d=Math.hypot(dx,dz),a=Math.atan2(z,x),base=z>19&&x<4&&x>-12?mix(9.2,2.2,cl((x+12)/16)):x<-12&&z>7?9.3:x<-20&&z>-7?6.7:5.4;
+ const land=(x,z)=>{const dx=Math.max(Math.abs(x-7)-30,0),dz=Math.max(Math.abs(z-6)-26,0),d=Math.hypot(dx,dz),a=Math.atan2(z,x),base=z>30?(x<-8?9.3:Math.max(mix(9.3,5.1,ss(-8,10,x)),5.1+3*ss(8,4,Math.abs(x-22.5)))):x<-20&&z>7?9.3:x<-20&&z>-7?6.7:5.4;
   const hill=mix(base,8+fbm(x*.035+5,z*.035)*15,ss(0,16,d)),r=1-Math.abs(noise(x*.017+3,z*.017+1)*2-1),pk=ss(48,135,d)*(24+78*Math.pow(r,1.5)*(.7+.5*noise(a*2.2+9,2))+fbm(x*.07,z*.07)*16+(1-Math.abs(noise(x*.05,z*.05+7)*2-1))*17*r)*(1-ss(190,240,d)*.35);return hill+pk+ss(1,9,d)*fbm(x*.16,z*.16)*2.4};
  {const na=160,nr=46,P=[],K=[],U=[],I=[],R=i=>{const t=i/nr;return .4*i+t*t*t*215},s0=col(0xf6f7fb),s1=col(0xdbe3f3),r0=col(0xa08f98),r1=col(0x7d7488),warm=col(0xffd2a6),cool=col(0xb3bfe6),c=new THREE.Color(),sx=Math.sin(-.56)*.79,sz=Math.cos(-.56)*.79;
-  for(let i=0;i<=nr;i++)for(let j=0;j<=na;j++){const a=j/na*2*PI,ca=Math.cos(a),sa=Math.sin(a),k=Math.min(23.05/Math.max(Math.abs(ca),1e-6),20.05/Math.max(Math.abs(sa),1e-6)),q=k+R(i),x=ca*q,z=sa*q,y=land(x,z),e=.9+q*.012,sl=Math.hypot(land(x+e,z)-y,land(x,z+e)-y)/e,gx=(land(x+e,z)-y)/e,gz=(land(x,z+e)-y)/e,lit=(-gx*sx-gz*sz+.62)/Math.hypot(gx,gz,1),far=ss(26,70,q-22),n=fbm(x*.09,z*.09);
-   P.push(x,y-(i?0:.6),z);U.push(x,z);c.copy(s0).lerp(s1,n*.8).lerp(n>.5?r0:r1,ss(1.25,1.75,sl+(n-.5)*1.1)*ss(14,40,q-22)*.85).lerp(lit>.55?warm:cool,far*(lit>.55?ss(.55,.95,lit)*.75:ss(.55,.1,lit)*.6));K.push(c.r,c.g,c.b)}
+  for(let i=0;i<=nr;i++)for(let j=0;j<=na;j++){const a=j/na*2*PI,ca=Math.cos(a),sa=Math.sin(a),k=Math.min(30.05/Math.max(Math.abs(ca),1e-6),26.05/Math.max(Math.abs(sa),1e-6)),q=k+R(i),x=7+ca*q,z=6+sa*q,y=land(x,z),e=.9+q*.012,sl=Math.hypot(land(x+e,z)-y,land(x,z+e)-y)/e,gx=(land(x+e,z)-y)/e,gz=(land(x,z+e)-y)/e,lit=(-gx*sx-gz*sz+.62)/Math.hypot(gx,gz,1),far=ss(26,70,q-29),n=fbm(x*.09,z*.09);
+   P.push(x,y-(i?0:.6),z);U.push(x,z);c.copy(s0).lerp(s1,n*.8).lerp(n>.5?r0:r1,ss(1.25,1.75,sl+(n-.5)*1.1)*ss(14,40,q-29)*.85).lerp(lit>.55?warm:cool,far*(lit>.55?ss(.55,.95,lit)*.75:ss(.55,.1,lit)*.6));K.push(c.r,c.g,c.b)}
   for(let i=0;i<nr;i++)for(let j=0;j<na;j++){const p=i*(na+1)+j,q=p+na+1;I.push(p,p+1,q,q,p+1,q+1)}
   const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(P,3));G.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));G.setAttribute('color',new THREE.Float32BufferAttribute(K,3));G.setIndex(I);G.computeVertexNormals();add(G,vSnow,0,0,0).castShadow=false}
  /* ---- pines: fat tiers with a snow coat ---- */
  const wavy=(g,k,ph)=>{const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=Math.hypot(x,z);if(r<.25||y>.75)continue;const a=Math.atan2(z,x),w=Math.sin(a*5+ph)*.6+Math.sin(a*3-ph*2)*.4;p.setXYZ(i,x*(1+w*k),y-w*k*1.3,z*(1+w*k))}g.computeVertexNormals();return g};   // drooping, uneven branches
- const pine=(n,tiers)=>{const g=group(mesh(cyl(.16,.28,1.2,n>10?8:5),DARK,0,.6,0)),gr=[0x1f5a45,0x28684c,0x347a55];for(let i=0;i<tiers;i++){const t=i/tiers,r=1.6*(1-t*.74),y=.85+i*(3.7/tiers),h=1.95*(1-t*.25);
+ const pine=(n,tiers)=>{const g=group(mesh(cyl(.16,.28,1.2,n>10?8:5),BARK,0,.6,0)),gr=[0x1f5a45,0x28684c,0x347a55];for(let i=0;i<tiers;i++){const t=i/tiers,r=1.6*(1-t*.74),y=.85+i*(3.7/tiers),h=1.95*(1-t*.25);
    g.add(mesh(wavy(lathe([[0,.2],[r*.96,-.06],[r,.08],[r*.5,h*.6],[0,h]],n),.09,i*2),matte(gr[i%3]),0,y,0),mesh(wavy(lathe([[r*.8,.38],[r*.86,.5],[r*.54,h*.67],[0,h+.12]],n),.09,i*2),PUFF,0,y,0))}return g};
- {const near=[],far=[];for(let i=0;i<520&&near.length+far.length<205;i++){const a=rnd()*2*PI,d=2.5+rnd()*rnd()*75,k=Math.min(23/Math.abs(Math.cos(a)),20/Math.abs(Math.sin(a)))+d,x=Math.cos(a)*k,z=Math.sin(a)*k;if(Math.abs(x+3)<7&&z>0)continue;if(fbm(x*.05+20,z*.05)<.4)continue;(d<11?near:far).push([x,land(x,z)-.25,z,rnd()*6,(1.05+rnd()*.95)*(d<16?1:1.25)])}
-  const inside=[[-10.9,0,-3.4,1,.75],[9,0,-18.4,2,1.15],[21.4,0,-11,1,1],[7.6,0,17.8,3,1.1],[-21.6,0,-18.6,0,1.05],[-21.8,3.5,-1.2,2,.9]];L.scatter(pine(12,4),[...near,...inside]);L.scatter(pine(9,3),far);for(const p of inside)L.block(p[0],p[1],p[2],.9,4,.9)}
+ {const near=[],far=[];for(let i=0;i<520&&near.length+far.length<205;i++){const a=rnd()*2*PI,d=2.5+rnd()*rnd()*75,k=Math.min(30/Math.abs(Math.cos(a)),26/Math.abs(Math.sin(a)))+d,x=7+Math.cos(a)*k,z=6+Math.sin(a)*k;if(Math.abs(x+3)<7&&z>0)continue;if(fbm(x*.05+20,z*.05)<.4)continue;(d<11?near:far).push([x,land(x,z)-.25,z,rnd()*6,(1.05+rnd()*.95)*(d<16?1:1.25)])}
+  const inside=[[-10.9,0,-3.4,1,.75],[9,0,-18.4,2,1.15],[20.9,0,-10.6,1,1],[4.9,0,18.2,3,1],[-21.6,0,-18.6,0,1.05],[-21.8,3.5,-1.2,2,.9],[24.6,0,23.4,1,1.2],[25.7,0,24.3,2,.8],[35.8,0,5.4,0,1.05],[-21.6,7,30.4,1,1.1],[8.6,0,30.9,3,.85]];L.scatter(pine(12,4),[...near,...inside]);L.scatter(pine(9,3),far);for(const p of inside)L.block(p[0],p[1],p[2],.9,4,.9)}
  // far village huts with lit windows on the slopes
  {const g=group(mesh(rb(4,2.6,3.4,.1),matte(0xb06c3a),0,1.3,0),mesh(rb(3.1,.35,4.4,.15),PUFF,-1.2,3.4,0,0,0,.7),mesh(rb(3.1,.35,4.4,.15),PUFF,1.2,3.4,0,0,0,-.7),mesh(rb(2.2,1.9,3.3,.1),matte(0xb06c3a),0,2.5,0,0,0,PI/4),mesh(rb(.6,1.6,.6,.08),matte(0x9a8f93),1.1,4,-.8));for(const x of[-1,1])g.add(mesh(rb(.8,.9,.12,.03),WARM,x,1.4,1.7));g.add(mesh(rb(.7,.7,.12,.03),WARM,0,3,1.66));
-  L.scatter(g,[[36,30],[46,18],[-38,24],[-44,-14],[30,-40],[8,-46],[-22,-44],[50,-10],[24,48],[-30,46]].map(([x,z],i)=>[x,land(x,z)-.5,z,Math.atan2(-x,-z),1.15+(i%3)*.2]))}
+  L.scatter(g,[[36,30],[46,18],[-38,24],[-44,-14],[30,-40],[8,-46],[-22,-44],[50,-10],[24,48],[-30,46]].map(([x,z],i)=>[x+=x>0?14:0,land(x,z+=z>0?12:0)-.5,z,Math.atan2(-x,-z),1.15+(i%3)*.2]))}
  /* ---- instanced trimmings ---- */
- {const g=group(mesh(rb(1.25,.13,.16,.05),DECK,0,.98,0),mesh(slab(1.25,.09,.09),DECK,0,.18,0),mesh(rb(.14,1.05,.14,.04),DARK,-.6,.5,0),mesh(rb(1.22,.09,.2,.04),PUFF,0,1.07,0));for(let i=0;i<4;i++)g.add(mesh(extrude([[-.1,0],[.1,0],[.06,.26],[.12,.42],[.06,.56],[.1,.76],[-.1,.76],[-.06,.56],[-.12,.42],[-.06,.26]],.03,0),DECK,-.36+i*.28,.2,0));L.scatter(g,rails)}
+ {const g=group(mesh(rb(1.25,.13,.16,.05),PALE,0,.98,0),mesh(slab(1.25,.09,.09),PALE,0,.18,0),mesh(rb(.14,1.05,.14,.04),BARK,-.6,.5,0),mesh(rb(1.22,.09,.2,.04),PUFF,0,1.07,0));for(let i=0;i<4;i++)g.add(mesh(extrude([[-.1,0],[.1,0],[.06,.26],[.12,.42],[.06,.56],[.1,.76],[-.1,.76],[-.06,.56],[-.12,.42],[-.06,.26]],.03,0),PALE,-.36+i*.28,.2,0));L.scatter(g,rails)}
  {const LIT=litGlass(1.05),g=group(mesh(new THREE.PlaneGeometry(1.5,1.4),LIT,0,0,.004),mesh(new THREE.PlaneGeometry(1.5,1.4),LIT,0,0,-.104,0,PI),mesh(rb(1.5,1.4,.1,.02),WARM,0,0,-.05),mesh(rb(1.7,.16,.3,.05),CREAM,0,.75,0),mesh(rb(1.8,.16,.42,.05),CREAM,0,-.75,.04),mesh(rb(1.7,.16,.38,.07),PUFF,0,-.63,.12),mesh(rb(.1,1.4,.3,.03),CREAM,0,0,-.04),mesh(rb(1.5,.1,.3,.03),CREAM,0,.1,-.04));for(const s of[-1,1]){g.add(mesh(rb(.16,1.5,.3,.05),CREAM,s*.78,0,0),mesh(rb(.62,1.5,.09,.04),RED,s*1.17,0,.16));for(let i=0;i<3;i++)g.add(mesh(slab(.46,.12,.06),CREAM,s*1.17,-.42+i*.42,.2))}
   L.scatter(g,wins)}
  L.scatter(mesh(lathe([[0,0],[.075,0],[.05,-.28],[.02,-.6],[0,-.72]].reverse(),6),ICE),icic);
- drift(-11.6,-6.45,-11.6,-.6,6);drift(-11.6,3.8,-11.6,7.8,4);drift(-11,12.6,3,12.6,13);drift(6.4,-19.6,22.6,-19.6,13);drift(22.6,-19,22.6,-9.4,8);drift(4.6,19.6,22.6,19.6,14);drift(22.6,6,22.6,19,10);drift(-22.6,-19,-22.6,-7,9);drift(-21.6,-19.6,-12.6,-19.6,7);drift(11.6,3.2,11.6,4.8,2);drift(12.4,5.4,16.4,5.4,4);drift(6.4,-19,6.4,-14.6,4);drift(-16.6,-6.9,-12.4,-6.9,4);
+ drift(-11.6,-6.45,-11.6,-.6,6);drift(-11.6,3.8,-11.6,7.8,4);drift(-11,12.6,3,12.6,13);drift(6.4,-19.6,22.6,-19.6,13);drift(22,-12.6,22,-9.6,3);drift(20.4,19.6,22.6,19.6,3);drift(22.7,5.6,22.7,8.6,3);drift(22.7,13.4,22.7,19,5);drift(24.1,14,24.1,19.6,4);drift(-7.4,21.8,3.6,21.7,8);drift(9.4,31.5,17,31.5,6);drift(29,31.4,36,31.2,6);drift(36.5,30,36.5,9,13);drift(27.4,-2.4,27.4,-1.4,1);drift(30,-8.7,31,-8.7,1);drift(-22.6,-19,-22.6,-7,9);drift(-21.6,-19.6,-12.6,-19.6,7);for(let i=0;i<64;i++){const a=i/64*2*PI,cx=i%2?30:20.5,cz=i%2?17.5:26;for(let r=3;r<17;r+=.3){const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r;if(lake(x,z)>1.08){if(x<36.4&&z<31.4&&!(x>30&&x<35&&z<10)&&Math.hypot(x-23.4,z-11)>3)drifts.push([x,-.12,z,rnd()*6,.45+rnd()*.5]);break}}}drift(11.6,3.2,11.6,4.8,2);drift(12.4,5.4,16.4,5.4,4);drift(6.4,-19,6.4,-14.6,4);drift(-16.6,-6.9,-12.4,-6.9,4);
  L.scatter(mesh(ball(.6,8),SNOW,0,0,0,0,0,0,[1.35,.55,.9]),drifts);
  /* ---- life: banners, chimney smoke, falling snow ---- */
- {const g=new THREE.PlaneGeometry(.8,2.6,3,10).translate(.45,2.35,0),p=g.attributes.position,b=p.array.slice(),at=[[-11.4,0,8,0xd8402f],[4.2,0,12.4,0x2f7fea],[8.6,0,-9.8,0xffb52e],[-12.4,7,12.6,0xd8402f],[-12.4,7,19.4,0x1fb5a3],[21.8,7,-3,0x2f7fea],[13,0,13.4,0x1fb5a3]],I=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:.8,side:THREE.DoubleSide,map:canvasTex(128,416,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);c.fillStyle='#8d8d8d';c.fillRect(0,20,w,14);c.fillRect(0,h-52,w,30);c.strokeStyle='#8d8d8d';c.lineWidth=9;c.lineCap='round';c.translate(w/2,150);for(let i=0;i<6;i++){c.rotate(PI/3);c.beginPath();c.moveTo(0,0);c.lineTo(0,-46);c.moveTo(-13,-40);c.lineTo(0,-26);c.lineTo(13,-40);c.stroke()}})}),at.length),M=new THREE.Matrix4();at.forEach((a,i)=>{I.setMatrixAt(i,M.makeRotationY(-.6+i*.2).setPosition(a[0],a[1],a[2]));I.setColorAt(i,col(a[3]))});I.castShadow=false;I.frustumCulled=false;
+ {const g=new THREE.PlaneGeometry(.8,2.6,3,10).translate(.45,2.35,0),p=g.attributes.position,b=p.array.slice(),at=[[-11.4,0,8,0xd8402f],[4.2,0,12.4,0x2f7fea],[8.6,0,-9.8,0xffb52e],[-12.4,7,12.6,0xd8402f],[-12.4,7,19.4,0x1fb5a3],[21.8,7,-3,0x2f7fea],[13,0,13.4,0x1fb5a3],[7.6,2.6,27.3,0xd8402f],[27.6,0,5.2,0xffb52e],[-9,7,26.4,0x2f7fea]],I=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:.8,side:THREE.DoubleSide,map:canvasTex(128,416,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);c.fillStyle='#8d8d8d';c.fillRect(0,20,w,14);c.fillRect(0,h-52,w,30);c.strokeStyle='#8d8d8d';c.lineWidth=9;c.lineCap='round';c.translate(w/2,150);for(let i=0;i<6;i++){c.rotate(PI/3);c.beginPath();c.moveTo(0,0);c.lineTo(0,-46);c.moveTo(-13,-40);c.lineTo(0,-26);c.lineTo(13,-40);c.stroke()}})}),at.length),M=new THREE.Matrix4();at.forEach((a,i)=>{I.setMatrixAt(i,M.makeRotationY(-.6+i*.2).setPosition(a[0],a[1],a[2]));I.setColorAt(i,col(a[3]))});I.castShadow=false;I.frustumCulled=false;
   L.live(I,t=>{for(let i=0;i<p.count;i++){const x=b[i*3],y=b[i*3+1];p.array[i*3+2]=Math.sin(x*4-t*5+y*1.4)*.13*x}p.needsUpdate=true;g.computeVertexNormals()});
   L.scatter(group(mesh(cyl(.045,.055,3.9,10),IRON,0,1.95,0),mesh(ball(.1,10),AMB,0,3.95,0),mesh(rb(.86,.05,.05,.02),IRON,.45,3.68,0),mesh(cyl(.24,.3,.2,14),BLK,0,.1,0)),at.map((a,i)=>[a[0],a[1],a[2],-.6+i*.2,1]))}
  {const N=14,I=new THREE.InstancedMesh(ball(1,12),mat(0xe9e6ee,{rough:1}),N),M=new THREE.Matrix4();I.castShadow=false;I.frustumCulled=false;L.live(I,t=>{for(let i=0;i<N;i++){const k=(t*.11+i/N)%1,s=(.25+k*1.1)*ss(1,.7,k)+.001;M.makeScale(s,s*.85,s).setPosition(20+k*k*4+Math.sin(i*5+t*.6)*.3*k,12.6+k*7,-1.1+Math.sin(i*3)*.35*k-k*2);I.setMatrixAt(i,M)}I.instanceMatrix.needsUpdate=true})}
- {const N=420,a=new Float32Array(N*3);for(let i=0;i<N;i++)a.set([rnd()*50-25,rnd()*18,rnd()*44-22],i*3);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));const P=new THREE.Points(g,new THREE.PointsMaterial({size:.09,map:canvasTex(32,32,(c)=>{const r=c.createRadialGradient(16,16,2,16,16,15);r.addColorStop(0,'#fff');r.addColorStop(1,'#fff0');c.fillStyle=r;c.fillRect(0,0,32,32)}),transparent:true,depthWrite:false,opacity:.9}));P.frustumCulled=false;
-  L.live(P,(t,dt)=>{for(let i=0;i<N;i++){let y=a[i*3+1]-dt*(.7+(i%5)*.12);const x=a[i*3],z=a[i*3+2];if(y<0||y<9.6&&(x>-12&&x<6&&z<-9||x>12&&z>-9&&z<5||x<-12&&z>-6.5&&y<6.9))y=17+(i%9)*.2;   // roofs stop the snow
+ {const N=420,a=new Float32Array(N*3);for(let i=0;i<N;i++)a.set([rnd()*62-24,rnd()*18,rnd()*54-21],i*3);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));const P=new THREE.Points(g,new THREE.PointsMaterial({size:.09,map:canvasTex(32,32,(c)=>{const r=c.createRadialGradient(16,16,2,16,16,15);r.addColorStop(0,'#fff');r.addColorStop(1,'#fff0');c.fillStyle=r;c.fillRect(0,0,32,32)}),transparent:true,depthWrite:false,opacity:.9}));P.frustumCulled=false;
+  L.live(P,(t,dt)=>{for(let i=0;i<N;i++){let y=a[i*3+1]-dt*(.7+(i%5)*.12);const x=a[i*3],z=a[i*3+2];if(y<0||y<9.6&&(x>-12&&x<6&&z<-9||x>12&&z>-9&&z<5||x<-12&&z>-6.5&&y<6.9||x>28&&z>-3&&z<4))y=17+(i%9)*.2;   // roofs stop the snow
    a[i*3+1]=y;a[i*3]+=Math.sin(t*.7+i)*dt*.35}g.attributes.position.needsUpdate=true})}
 
  /* ---- play spots ---- */
  const face=(x,y,z,tx=0,tz=2)=>L.spawn(x,y,z,Math.atan2(-(tx-x),-(tz-z)));
  face(-19,0,-17.5,-19,-8);face(-14,0,-18.4,-19,-10);face(19.5,0,-12.5,10,-12);face(9.5,0,-11.2,16,-16);face(4,0,-4,0,8);face(-9,0,1.5,4,-4);face(9,0,15.5,4,4);face(20.5,0,14.8,8,12);face(1,0,11.2,4,0);face(-17.8,3.5,-4.8,-10,2);face(-18,7,11,-6,4);face(8.2,0,8.6,0,3);face(15.6,3.5,-3.2,5,-3.2);face(-1.5,3.5,-10.6,-2,4);face(20.8,7,-3.4,10,-1);face(16.2,0,-2,5,-2);
- L.pad(-18.4,0,-12.6,6,[0,6]);L.pad(14.4,0,-15.4,9,[0,6.5]);L.pad(-7.2,0,7.2,9,[-5.4,2.4]);L.pad(20.6,0,16.6,6.5,[-8,-4.5]);
- L.shrine(-.6,3.5,-11.8,PI);L.shrine(16.6,0,12.8,.6);L.shrine(-19,0,1.5,-PI/2);
- L.health(18.4,0,.8);L.health(-20.6,0,-16);L.health(-19,7,16.4)
+ L.pad(-18.4,0,-12.6,6,[0,6]);L.pad(14.4,0,-15.4,9,[0,6.5]);L.pad(-7.2,0,7.2,9,[-5.4,2.4]);L.pad(20.6,0,16.6,6.5,[-8,-4.5]);L.pad(-19,0,23.6,9.5);L.pad(28.4,0,9.4,6,[1.2,-6]);
+ face(-12.6,7,30,0,29);face(-5,0,26,8,25);face(5.4,0,25.6,20,26);face(12,0,29.6,22,24);face(26.6,0,29.4,22,24);face(34.6,0,27.6,24,24);face(34.6,0,14.2,27,18);face(25.4,0,5.6,28,16);face(25.8,0,-10.6,27,2);face(33.6,3.5,-17.8,28,-6);
+ L.tick.push(skate);
+ L.shrine(-.6,3.5,-11.8,PI);L.shrine(16.6,0,12.8,.6);L.shrine(-19,0,1.5,-PI/2);L.shrine(33,0,-14.4,PI/2);L.shrine(-18,7,29.4,-PI/2);
+ L.health(18.4,0,.8);L.health(-20.6,0,-16);L.health(-19,7,16.4);L.health(30,0,2.6);L.health(-12.6,0,23.6)
 }};

@@ -1,6 +1,6 @@
 // Living background sound of each map. All synthesised: seamless beds, small events placed in the world, and a place that answers the fight.
 // Placed for the nearest person at this screen; there is one wind and one roof for all, measured at everybody's head in turn.
-// Starts on levelready, stops on menu, dips on pause, sounds muffled under a roof. Wildlife hushes when shots land near you; the Stadium crowd follows the match.
+// Starts on levelready, stops on menu, dips on pause, sounds muffled under a roof. Wildlife hushes when shots land near you; the Stadium crowd shouts what the fans in js/maps/crowd.js do (event `crowd`).
 import {Vector3} from 'three';
 import {bus,clamp,rand,pick,TAU} from '../util.js';
 import {G} from '../game/state.js';
@@ -79,6 +79,10 @@ const roar=(v,up,dur,n,clap)=>(s,o)=>{for(let i=0;i<n;i++){const p=s.pan(o,rand(
  s.puff(o,0,{color:'pink',f:v==='a'?1300:700,q:.6,a:.22,d:dur*.75,g:v==='a'?.19:.1});if(clap){claps(s,o,.25,clap,dur*1.05,.13);for(let i=0;i<clap/70;i++)whistle(s,s.pan(o,rand(-.8,.8)),rand(.2,dur*.6))}};
 /** Stamping on wooden stands and clapping: tap, tap, tap-tap-tap. */
 const rally=(s,o)=>{const q=.36;for(let r=0;r<2;r++)for(const b of[0,1,2,2.5,3]){const t=.05+(r*4+b)*q;for(let i=0;i<20;i++)s.puff(s.pan(o,rand(-.8,.8)),Math.max(0,t+rand(-.022,.026)),{f:rand(950,1900),q:1.4,a:.001,d:.032,g:rand(.06,.13)});for(let i=0;i<4;i++)s.tone(o,t+rand(.02),[[0,130,0],[.006,115,.8],[.14,58,0]],{g:.16});s.puff(o,t,{color:'pink',type:'lowpass',f:480,d:.1,g:.3})}};
+/** Scarves up: the block sings five notes, a little late and a little flat, like people do. */
+const chant=(s,o)=>{for(let i=0;i<34;i++){const p=s.pan(o,rand(-.8,.8)),f=pick([110,110,146.8,220,220])*rand(.985,1.015),late=.05+rand(.13),g=rand(.05,.1);let t=late;for(const[n,d]of[[1,.62],[1,.3],[1.335,.62],[1.26,.62],[1.122,1.15]]){voice(s,p,t,f,pick(['o','o','aw']),[[0,n*.96,0],[.06,n,1],[d*.75,n,.85],[d*.97,n*.98,0]],g);t+=d}}s.puff(o,.05,{color:'pink',f:620,q:.6,a:.3,d:2.6,g:.06})};
+/** A crowd rising and sitting down again, without an end: the wave carries it round the ground. */
+const swell=(s,o)=>{for(let i=0;i<26;i++){const p=s.pan(o,rand(-.7,.7)),f=pitch();for(let t=rand(.6);t<4.2;t+=rand(.8,1.3))voice(s,p,t,f,pick(['o','a','u']),[[0,.85,0],[.25,1.15,1],[.7,1.2,.7],[1,.85,0]],rand(.05,.1))}};
 const sprinkler=(s,o)=>{let t=.02;for(let i=0;i<17;i++){s.puff(o,t,{type:'highpass',f:3000,q:.4,a:.006,d:.1,g:.3});s.puff(o,t,{f:1900,q:2,a:.001,d:.018,g:.35});t+=.205}for(let i=0;i<20;i++){s.puff(o,t,{f:2400,q:1.2,a:.002,d:.03,g:.22});t+=.052}};
 const crickets=(s,o)=>{for(let i=0;i<7;i++){const p=s.pan(o,rand(-.95,.95)),f=rand(4100,4900),g=rand(.012,.05),gap=8/(10+(rand(6)|0));for(let t=rand(gap);t<8;t+=gap)for(let k=0;k<3;k++)s.tone(p,t+k*.036,[[0,f,0],[.007,f,1],[.018,f*.99,.8],[.028,f*.98,0]],{g})}};
 const lapping=(s,o)=>{for(let t=.1;t<10;t+=rand(.5,1.2)){const p=s.pan(o,rand(-.7,.7));s.puff(p,t,{color:'pink',f:rand(300,480),f2:rand(620,950),q:1.1,a:rand(.12,.28),d:rand(.3,.6),g:rand(.25,.55)});for(let i=rand(4)|0;i--;){const f=rand(420,900),q=t+rand(.1,.6);s.tone(p,q,[[0,f,0],[.012,f*1.1,1],[.06,f*1.7,0]],{g:rand(.02,.05)})}}};
@@ -121,10 +125,10 @@ const PLACES={
   bed(s,o,B){const a=s.play(o.air,B.murmur,{g:.5}),b=s.play(s.filter(o.air,'lowpass',1500),B.murmur,{g:.4,rate:.89}),c=s.loop(o.air,'pink',{type:'bandpass',f:750,q:.5,g:.04}),f=s.loop(o.spot({x:0,y:2,z:cur.size*.8},1.6),'pink',{type:'bandpass',f:310,q:1.5,g:.16});
    return g=>{const h=cur.heat;o.to(a,.32+h*.55,.5);o.to(b,.3+h*.5,.5);o.to(c.g,.025+g*.02+h*.1,.5);o.to(c.f,650+h*500,.5)}},
   acts:[[1.5,5,(s,o,t)=>{if(o.gust>.35)flag(s,o.at(ring(1,8),2,.3),t,.3+o.gust)}],[7,16,(s,o,t)=>whistle(s,o.at(ring(1.1,5),2.4,.5),t,.05)],[6,15,(s,o,t)=>claps(s,o.at(ring(1.1,4),2.6,.4),t,14,1.6,.16,x=>Math.sin(x*3.1))],[14,30,(s,o,t)=>creak(s,o.at(ring(1,3),2.2,.3),t,pick([380,470]),rand(.5,.9),.3)]],
-  boom(){react('ooh',.55,.15)}},
+  boom(){}},
 };
 const BAKES={NeonYard:{lapping:[10,lapping,'add']},Suburb:{sprinkler:[4.56,sprinkler,'add'],crickets:[8,crickets,'add']},
- Stadium:{murmur:[9,murmur,'fade'],yeah:[2.4,roar('a',1.25,1.9,46,150)],ovation:[5.2,roar('a',1.3,4.4,60,700)],ooh:[1.7,roar('u',1.18,1.2,40,0)],aww:[1.9,roar('aw',.88,1.4,40,0)],rally:[3.3,rally]}};
+ Stadium:{murmur:[9,murmur,'fade'],yeah:[2.4,roar('a',1.25,1.9,46,150)],ovation:[5.2,roar('a',1.3,4.4,60,700)],ooh:[1.7,roar('u',1.18,1.2,40,0)],aww:[1.9,roar('aw',.88,1.4,40,0)],rally:[3.3,rally],chant:[3.8,chant],swell:[4,swell,'fade']}};
 
 // ---------- running one place ----------
 let cur=null,timer=0,want=null,starting=0;
@@ -141,7 +145,7 @@ class Scene{
   if(q.fresh){q.fresh=0;q.g.gain.setValueAtTime(v,n);q.c.pan.setValueAtTime(a,n);q.lp.frequency.setValueAtTime(f,n)}else{q.g.gain.setTargetAtTime(v,n,.07);q.c.pan.setTargetAtTime(a,n,.07);q.lp.frequency.setTargetAtTime(f,n,.1)}}
  /** Called ten times a second: wind, roof, fear, spots, and the events of the next moment. */
  update(){const n=this.ctx.currentTime+(this.off||0),dt=clamp(n-this.last,0,1);this.last=n;
-  if(n>this.windNext){this.windNext=n+rand(2.2,6);this.wind=rand()**1.3}this.gust+=(this.wind-this.gust)*(1-Math.exp(-dt*.8));this.wave?.(this.gust);
+  if(n>this.windNext){this.windNext=n+rand(2.2,6);this.wind=rand()**1.3}this.gust+=(this.wind-this.gust)*(1-Math.exp(-dt*.8));this.wave?.(this.gust);const w0=this.walk;if(w0){const a=(n-w0.n)/w0.dur*TAU+Math.PI;if(n>w0.n+w0.dur+1.5)this.walk=null;else{w0.p.x=Math.sin(a)*this.size;w0.p.z=Math.cos(a)*this.size}}
   this.heat*=Math.exp(-dt/14);this.fear=Math.max(0,this.fear-dt/6);
   this.to(this.wild.gain,1-.85*clamp(this.fear*1.3,0,1),this.fear>.6?.12:1);
   const w=G.world,c=earAt(this.turn=((this.turn|0)+1)%people());if(w?.ray&&c&&!this.off){let h=0;pos.set(c.x,c.y,c.z);for(const u of UPS)try{if(w.ray(pos,ray.set(...u),14))h+=.25}catch{}this.cover+=((h>.6?1:h*.5)-this.cover)*.25/people()}
@@ -166,17 +170,19 @@ bus.on('menu',stop);
 const near=(p,r)=>p?clamp(1-hear(p,H).d/r,0,1):0,ours=a=>!!a&&(a.isMe||!!seatOf(a));
 bus.on('shot',e=>{if(cur)cur.fear=Math.max(cur.fear,Math.min(1,cur.fear+.05+near(e.pos,30)*.25))});
 bus.on('explode',e=>{if(!cur)return;const k=near(e.pos,45);if(k<=0)return;cur.fear=Math.max(cur.fear,.4+k*.6);if(k>.3)cur.boom()});
-/** The crowd shouts: name = yeah | ooh | aww | rally | ovation. */
-let lastShout=0,lastRally=0;
-function react(name,g,delay=.12){const c=cur;if(!c?.B?.[name])return;const n=c.ctx.currentTime+(c.off||0);if(n-lastShout<.35&&g<1)return;lastShout=n;const p=c.s.gain(c.roof,1);c.s.play(p,c.B[name],{g:g*(name==='rally'?.4:.62),rate:name==='rally'?1:rand(.94,1.06),loop:false,t:n+delay});c.spots.push({p:{x:0,y:4,z:0},vol:1,g:p,end:n+8,c:p,lp:c.roof,crowd:1})}
-function cheer(k){if(cur)cur.heat=Math.min(1,cur.heat+k)}
-function clapAlong(g=.8,delay=1.3){const n=G.time;if(Math.abs(n-lastRally)<14)return;lastRally=n;react('rally',g,delay)}
-bus.on('ko',e=>{const mine=ours(e.a)&&e.v!==e.a,me=ours(e.v)&&!mine;cheer(mine?.4:.2);if(me)react('aww',.8);else if(e.head||e.melee)react('ooh',mine?1:.55);else react('yeah',mine?.95:.4)});
-bus.on('streak',e=>{if(e.n<2)return;cheer(.3);react('yeah',Math.min(1.25,(ours(e.a)?.8:.45)+e.n*.08),.45);if(e.n>=3)clapAlong(ours(e.a)?1:.7)});
-bus.on('lead',e=>{cheer(.2);if(ours(e.a))react('yeah',.8,.5)});
-bus.on('matchpoint',()=>{cheer(.6);clapAlong(1.1,.5)});
-bus.on('countdown',e=>{if(e.n>0)cheer(.16);else{cheer(.3);react('yeah',1.05,.02)}});
-bus.on('matchend',e=>{cheer(1);react(e.winner?.isMe===false&&G.mode==='rounds'?'yeah':'ovation',1.2,.15);if(e.winner&&!e.winner.isMe)setTimeout(()=>react('ovation',.8,0),900)});
+/** The crowd shouts: name = yeah | ooh | aww | rally | chant | ovation. at: the side that saw it best is the loudest. */
+let lastShout=0;
+function react(name,g,delay=.12,at){const c=cur;if(!c?.B?.[name])return;const n=c.ctx.currentTime+(c.off||0),beat=name==='rally';if(!beat&&n-lastShout<.35&&g<1)return;if(!beat)lastShout=n;const p=c.s.pan(c.roof,at?clamp(hear(at,H).pan*.55,-.6,.6):0);c.s.play(p,c.B[name],{g:g*(beat?.4:.62),rate:beat?1:name==='chant'?rand(.98,1.02):rand(.94,1.06),loop:false,t:n+Math.max(.01,delay)});c.spots.push({p:{x:0,y:4,z:0},vol:1,g:p,end:n+delay+7,c:p,lp:c.roof,crowd:1})}
+function heat(k){if(cur)cur.heat=Math.min(1,cur.heat+k)}
+/** The wave: one swell that walks round the ground with the people who stand up. */
+function roundTheGround(dur){const c=cur;if(!c?.B?.swell)return;const n=c.ctx.currentTime+(c.off||0),p={x:0,y:5,z:-c.size},o=c.spot(p,2.2,.4,dur+3),g=c.s.gain(o,0),s=c.ctx.createBufferSource();s.buffer=c.B.swell;s.loop=true;s.connect(g);g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.8,n+1.2);g.gain.setValueAtTime(.8,n+dur-.6);g.gain.linearRampToValueAtTime(0,n+dur+1.2);s.start(n);s.stop(n+dur+1.4);c.walk={p,n,dur}}
+bus.on('crowd',e=>{if(!cur)return;const mine=ours(e.a)&&e.v!==e.a,k=e.power,d=(e.delay||0)+.12;heat(e.what==='wave'?.1:k*.32);
+ if(e.what==='cheer'){if(k>2){react('ovation',1.2,.15);if(e.a&&!ours(e.a))react('ovation',.8,.9)}
+  else if(ours(e.v)&&!mine)react('aww',.8,d,e.pos);else{const g=clamp((mine?.5:.16)+k*.6,.3,1.25);if(e.loud==='ooh'){react('ooh',mine?1:.55,d,e.pos);if(mine)setTimeout(()=>react('yeah',.7,0,e.pos),420)}else react('yeah',g,d,e.pos)}}
+ else if(e.what==='ooh')react(e.v?'aww':'ooh',clamp(k*.8,.3,.8),d,e.pos);
+ else if(e.what==='scarf'){react('chant',ours(e.a)?1.6:1.15,d+.5,e.pos)}
+ else if(e.what==='clap'){for(let i=0;i*2.88<e.dur-1;i++)react('rally',.95,(e.beat??.1)+i*2.88)}
+ else if(e.what==='wave')roundTheGround(e.dur)});
 
 /** For checking by ear or picture: render a place offline. hits = [[seconds,()=>…],…] run at those moments. */
 export async function preview(id,secs=20,hits=[]){const keep=cur,ctx=new OfflineAudioContext(2,secs*44100,44100),B=await bakes(ctx,id,1);cur=new Scene(ctx,ctx.destination,id,B);cur.begin();for(let t=0;t<secs;t+=.1){cur.off=t;for(const h of hits)if(h[0]>=t&&h[0]<t+.1)h[1]();cur.update()}const b=await ctx.startRendering();cur=keep;return b}

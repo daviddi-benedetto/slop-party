@@ -191,17 +191,20 @@ function revive(a,first){const m=a._m;
  a.streak=0;a.lastHitBy=null;a.respawn=0;a.ads=0;a.zoomFov=1;a.protect=first?0:T.PROTECT;for(const k in a.intent)a.intent[k]=typeof a.intent[k]==='number'?(k==='slot'?-1:0):false;
  a.alive=true;arm(a);tune(a,true);if(a.weapon.def)a.weapon.ammo=Math.max(1,Math.round((a.stats.mag>=1?a.stats.mag:a.weapon.def.mag)||1));a.fuel=a.stats.jetpack||0}
 
-/** Picks a start: near the fight (about 18 m), never in an enemy's sight, never on top of someone, and turned to open space. */
-export function place(a,first){const S=G.level?.spawns?.length?G.level.spawns:[{x:0,y:1,z:0,yaw:0}],W=G.world;let best=S[0],top=-1e9;
- for(const s of S){let near=60,seen=0;
-  for(const b of G.actors){if(b===a||!b.alive)continue;const d=Math.hypot(b.pos.x-s.x,b.pos.z-s.z,(b.pos.y-s.y)*1.5);near=Math.min(near,d);
-   if(d<60&&!first){v1.set(b.pos.x,b.pos.y+b.eye,b.pos.z);v2.set(s.x,s.y+1.1,s.z);if(sees(W,v1,v2))seen++}}
-  // at the start everybody spreads out; later, past 18 m more distance is only a longer walk
-  let w=(first?near:near<18?near:18-(near-18)*.4)+rand(3)-seen*(near<30?40:22);
-  if(near<2)w-=500;if(!first&&a._m?.spawn===s)w-=6;if(!first&&Math.hypot(a.pos.x-s.x,a.pos.z-s.z)<8)w-=8;
+/** Picks a start: a short run from the action (15 to 28 m), never in an enemy's sight, never on top of someone, and turned to open space.
+ *  On the way in everybody spreads out instead. d = to the nearest rival, hot = to the nearest place where somebody was hurt in the last seconds. */
+export function place(a,first){const S=G.level?.spawns?.length?G.level.spawns:[{x:0,y:1,z:0,yaw:0}],W=G.world,heat=first?null:G.match?.heat;let best=S[0],top=-1e9;
+ for(const s of S){let d=60,seen=0,shy=0,hot=99;
+  for(const b of G.actors){if(b===a||!b.alive||(b.side&&b.side===a.side))continue;const q=Math.hypot(b.pos.x-s.x,b.pos.z-s.z,(b.pos.y-s.y)*1.5);d=Math.min(d,q);
+   if(!first){v1.set(b.pos.x,b.pos.y+b.eye,b.pos.z);v2.set(s.x,s.y+1.1,s.z);if(sees(W,v1,v2)){seen++;shy=Math.max(shy,q<12?90:q<30?40:22)}}}
+  if(heat)for(const h of heat)if(G.time-h.t<7)hot=Math.min(hot,Math.hypot(h.x-s.x,h.z-s.z));
+  let w=first?d+rand(3):spread(d)+(hot<99?spread(hot)*.5:0)+rand(3)-shy-Math.max(0,seen-1)*12;
+  if(d<2)w-=500;if(!first&&a._m?.spawn===s)w-=6;if(!first&&Math.hypot(a.pos.x-s.x,a.pos.z-s.z)<8)w-=8;
   if(w>top){top=w;best=s}}
  if(a._m)a._m.spawn=best;let y=best.y;try{const g=W?.ground?.(best.x,best.y+1,best.z);if(g!=null&&Math.abs(g-y)<2)y=g}catch{}
  a.pos.set(best.x,y+.02,best.z);a.pitch=0;a.yaw=face(a,best.yaw||0)}
+/** How good a distance is for a start: best at 15 to 22 m, still fine to 28, then every metre is only a longer walk. */
+const spread=d=>d<15?d*1.2-3:d<22?15:d<28?15-(d-22)*.6:11.4-(d-28)*.9;
 const sees=(W,p,q)=>{try{return W?.los?!!W.los(p,q):false}catch{return false}};
 const free=(p,yaw,max)=>{try{v3.set(-Math.sin(yaw),0,-Math.cos(yaw));const h=G.world?.ray?.(p,v3,max,true);return h?h.dist:max}catch{return max}};
 /** The best way to look from here: far view first, then the map maker's own direction and the way to the nearest rival. */
@@ -338,13 +341,15 @@ function track(a,dt){const f=a.fun,m=a._m;
  m.air=a.onGround||a.wall.on?0:(m.air||0)+dt;if(m.air>f.air)f.air=m.air}
 const shuffle=l=>{for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
 
+/** Remembers where people get hurt: the last 12 places, one per second and spot. Starts and lonely bots look here. */
+function warm(p){const L=G.match.heat||=[];for(const h of L)if(G.time-h.t<9&&Math.abs(h.x-p.x)+Math.abs(h.z-p.z)<4){h.t=G.time;return}let o=L.length<12?null:L[0];if(o)for(const h of L)if(h.t<o.t)o=h;if(!o)L.push(o={});o.x=p.x;o.y=p.y;o.z=p.z;o.t=G.time}
 const on=(n,f)=>bus.on(n,e=>{if(G.match&&G.phase==='play'&&e)f(e)}),count=(n,k)=>on(n,e=>{if(e.a?.fun)e.a.fun[k]++});
 bus.on('ko',onKo);
 // a gun is yours from the moment you hold it: from a mystery box, a card or the Playground's shelf
 bus.on('equip',e=>{if(G.match&&e?.a?._m&&e.a.alive&&e.def?.id)e.a.gun=e.def.id});
 // somebody gets up in the middle of a match: their toy plays on by itself
 bus.on('leave',()=>{if(!G.match)return;for(const a of G.actors)if(a.isMe&&!seatOf(a)){a.isMe=false;const m=a._m;if(m?.hand)m.pickAt=m.dead+.5;if(G.phase==='countdown'&&m)m.brain=brain(a);else if(G.phase==='play')a.bot=brain(a)}home()});
-on('hit',e=>{const {a,v}=e,d=e.dmg||0;if(v?._m&&a&&a!==v){v._m.hitBy=a;v._m.hitT=G.time}if(v?.fun)v.fun.taken+=d;
+on('hit',e=>{const {a,v}=e,d=e.dmg||0;if(a&&v&&a!==v)warm(v.pos);if(v?._m&&a&&a!==v){v._m.hitBy=a;v._m.hitT=G.time}if(v?.fun)v.fun.taken+=d;
  if(a?.fun&&a!==v){a.fun.dealt+=d;const id=e.def?.id;if(id&&!e.melee)a.fun.dmgBy[id]=(a.fun.dmgBy[id]||0)+d;if(!e.melee&&(!e.kind||e.kind==='shot'||e.kind==='bullet'||e.kind==='direct'))a.fun.hits+=1/Math.max(1,e.def?.pellets||1)}});
 count('shot','shots');count('jump','jumps');count('pad','pads');count('dash','dashes');count('block','blocks');
 on('bounce',e=>{const a=e.a||e.owner;if(a?.fun)a.fun.bounces++});

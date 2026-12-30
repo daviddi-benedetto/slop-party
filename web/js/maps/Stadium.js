@@ -1,10 +1,11 @@
-// Stadium: a wooden toy football ground. Pitch (0 m), spectator ring (3.5 m), gantry and goal towers (7 m). The two halves mirror by half a turn.
+// Stadium: a wooden toy football ground. Pitch (0 m), spectator ring (3.5 m), gantry, goal towers and grandstands (7 m); behind and under the stands runs a street of kiosks (0 m). The two halves mirror by half a turn.
 import {THREE,C,mat,plastic,matte,glow,mesh,rbox,cyl,ball,cone,lathe,extrude,star,torus,group,canvasTex} from './lean.js';
 import {bus} from '../util.js';
 import {G} from '../game/state.js';
-const PI=Math.PI,X=23,Z=20.5,IX=18.5,IZ=16,R=3.5,T=7;           // outer edge, inner edge of the ring, ring height, top height
-let hype=0,redraw=null;                                          // the crowd and the scoreboard answer what happens in the match
-bus.on('ko',()=>{hype=Math.min(1.6,hype+1);redraw?.()});bus.on('matchpoint',()=>{hype=1.4});bus.on('matchend',()=>{hype=3;redraw?.()});bus.on('countdown',e=>{if(e?.n===0){hype=1.2;redraw?.()}});bus.on('spawn',()=>redraw?.());
+const crowd=await import('./crowd.js').then(m=>m.crowd,()=>null);          // the fans live in their own file; without it the seats stay empty
+const PI=Math.PI,IX=20,IZ=16.5,RW=5.2,X=IX+RW,Z=IZ+RW,OX=X+6.1,OZ=Z+5.6,R=3.5,T=7,GS=7,BK=OZ+3.2;   // pitch edge, ring width, ring edge, outer wall, ring height, top height; half width and back of the open grandstands
+let redraw=null;                                                 // the scoreboard answers what happens in the match
+for(const e of['ko','matchend','countdown','spawn'])bus.on(e,()=>redraw?.());
 
 /** Puffy inflatable arch in the x-y plane: fat stitched cushions, two colours. */
 function arch(w,h,r,a,b,n=14){const g=group(),c=new THREE.CatmullRomCurve3(Array.from({length:25},(_,i)=>{const t=PI*i/24;return new THREE.Vector3(-Math.cos(t)*w,Math.pow(Math.sin(t),.8)*h,0)}));
@@ -13,62 +14,76 @@ function arch(w,h,r,a,b,n=14){const g=group(),c=new THREE.CatmullRomCurve3(Array
   const m=new THREE.BufferGeometry();m.setAttribute('position',new THREE.Float32BufferAttribute(P,3));m.setIndex(I);m.computeVertexNormals();g.add(mesh(m,i%2?a:b))}return g}
 /** Toy arch block: a plank with a round bite out of the bottom, lying across a doorway. */
 function archBlock(w,h,d,m){const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(-w/2,h);s.lineTo(w/2,h);s.lineTo(w/2,0);s.lineTo(w/2-.15,0);s.absellipse(0,0,w/2-.15,h-.22,0,PI,false);s.closePath();return mesh(extrude(s,d-.08,.04,2),m)}
+/** Striped awning, lying over a counter: fat rolls side by side, scalloped front. */
+function awning(w,d,a,b){const g=group(),n=Math.round(w/.52),k=w/n;for(let i=0;i<n;i++){const m=i%2?a:b,x=(i-(n-1)/2)*k;g.add(mesh(rbox(k+.01,.12,d,.05),m,x,0,0,.22),mesh(cyl(k/2,k/2,.12,14).rotateX(PI/2),m,x,-.2,d/2+.02))}return g}
+/** Giant snacks: what a kiosk sells stands on its roof edge, and full size as cover in the street. Base at y=0, about 1 m high. */
+const snack={
+ popcorn(){const g=group(),pts=[];for(let i=0;i<8;i++){const a=i*PI/4;g.add(mesh(rbox(.29,.86,.06,.03),matte(i%2?C.red:0xfff6e6),Math.sin(a)*.37,.43,Math.cos(a)*.37,.13,a))}g.add(mesh(cyl(.4,.3,.8,16),matte(0xfff1d6),0,.41));for(let i=0;i<15;i++){const a=i*2.4,d=.38*Math.sqrt(i/15);g.add(mesh(ball(.15,9),matte(i%3?0xffeeb4:0xffd873),Math.sin(a)*d,.96+(.4-d)*.45,Math.cos(a)*d,0,0,0,[1,.85,1]))}return g},
+ soda(){return group(mesh(lathe([[0,0],[.29,0],[.38,.84],[.36,.86]]),plastic(C.sky),0,0),mesh(cyl(.375,.335,.3,20),matte(0xfff6e6),0,.42),mesh(extrude(star(.17,.08),.05,.02),matte(C.red),0,.42,.36),mesh(cyl(.42,.42,.09,20),plastic(0xfff6e6),0,.89),mesh(cyl(.05,.05,.62,8),plastic(C.red),.08,1.16,0,0,0,-.22))},
+ cone(){const g=group(mesh(cone(.34,.8,14).rotateX(PI),matte(0xd99a4a),0,.42));for(let i=0;i<3;i++)g.add(mesh(torus(.12+i*.07,.02,14).rotateX(PI/2),matte(0xa9682e),0,.3+i*.17));g.add(mesh(ball(.37,18),plastic(C.pink),0,.92),mesh(ball(.29,16),plastic(0xfff1d6),0,1.26),mesh(ball(.09,10),plastic(C.red),0,1.57));return g},
+ dog(){const g=group();for(const s of[-1,1])g.add(mesh(new THREE.CapsuleGeometry(.2,.75,4,12).rotateZ(PI/2),matte(0xe0a050),0,.24,s*.17));g.add(mesh(new THREE.CapsuleGeometry(.15,1,4,12).rotateZ(PI/2),plastic(0xc4523a),0,.42));for(let i=0;i<7;i++)g.add(mesh(ball(.07,8),plastic(C.amber),(i-3)*.17,.57,(i%2-.5)*.1));return g}};
 
-export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Hear the crowd.',bot:5,
+export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid the kiosks.',bot:5,
  sky:{top:0x3f97e0,horizon:0xffe3bd,ground:0x86a858,sun:{az:38,el:36,color:0xffdfae,intensity:3.1},fog:{color:0xf6e2c4,near:70,far:330},ambient:1,clouds:.45},
  build(L){
   const S=L.surface,deck=S('planks',0xe2b070),deckD=S('planks',0xb97b46),wood=S('woodboard',0xd99a56),dark=S('woodboard',0x8a5230),cream=S('woodboard',0xfff1d6),paint=c=>S('woodboard',c),line=matte(0xfff6e4),
    both=f=>{f(1,0);f(-1,PI)},face=(x,z,tx,tz)=>Math.atan2(-(tx-x),-(tz-z)),spawn=(x,y,z,tx=0,tz=0)=>L.spawn(x,y,z,face(x,z,tx,tz));
   const pillar=(x,z,r,h)=>L._col(new THREE.CylinderGeometry(r,r,h,12),new THREE.Matrix4().makeTranslation(x,h/2,z));   // solid but unseen: the shape you see is drawn separately
   const deco=(o,x,y,z,ry=0,s)=>L.add(o,x,y,z,{ry,s});
-  // ---- pitch: mown stripes of painted boards, thick cream lines
-  for(let i=0;i<10;i++)L.floor(-IX+(i+.5)*3.7,0,0,3.7,IZ*2,S('carpet',i%2?0x74bf50:0x97da66),{shadow:false});
-  both(s=>L.floor(s*(IX+2.25),0,0,4.5,IZ*2,deckD,{shadow:false}));
+  // four sides seen from the pitch: k 0 +Z, 1 +X, 2 -Z, 3 -X. u runs along the side, v away from the pitch
+  const at=(k,u,v)=>[[u,v],[v,-u],[-u,-v],[-v,u]][k],B=(k,u,y,v,w,h,d,m,q={})=>{const[x,z]=at(k,u,v);return L.box(x,y,z,w,h,d,m,{ry:k*PI/2+(q.turn||0),...q})},D=(k,obj,u,y,v,ry=0,s)=>{const[x,z]=at(k,u,v);return deco(obj,x,y,z,k*PI/2+ry,s)},K=(k,u,y,v,w,h,d,q)=>{const[x,z]=at(k,u,v);L.block(x,y,z,w,h,d,k*PI/2,q)};
+  // ---- pitch: mown stripes of painted boards, thick cream lines; boards under the ring, warm paving in the street behind
+  for(let i=0;i<10;i++)L.floor(-IX+(i+.5)*4,0,0,4,IZ*2,S('carpet',i%2?0x74bf50:0x97da66),{shadow:false});
+  const pave=S('tiles',0xe9c79a);
+  both(s=>{L.floor(s*(IX+RW/2),0,0,RW,IZ*2,deckD,{shadow:false});L.floor(s*(X+OX)/2,0,0,OX-X,IZ*2,pave,{shadow:false});L.floor(0,0,s*(IZ+OZ)/2,OX*2,OZ-IZ,pave,{shadow:false})});
   const ln=(x,z,w,d)=>L.box(x,0,z,w,.022,d,line,{r:0,collide:false,shadow:false});
-  ln(0,0,.2,27);both(s=>{ln(0,s*13.5,34,.2);ln(s*17,0,.2,27);ln(s*13.4,5.4,.2,.2);for(const q of[-1,1])ln(s*15.1,q*5.4,3.8,.2);ln(s*13.2,0,.2,11)});
+  ln(0,0,.2,29);both(s=>{ln(0,s*14.5,37.2,.2);ln(s*18.5,0,.2,29);for(const q of[-1,1])ln(s*16.6,q*5.4,3.8,.2);ln(s*14.7,0,.2,11);for(const q of[-1,1])deco(group(mesh(cyl(.05,.05,1.5,8),plastic(0xfff6e6),0,.75),mesh(extrude([[0,.2],[0,-.2],[.5,0]],.03,.015),plastic(C.amber),.04,1.3,0)),s*18.5,0,q*14.5,q*.6)});
   L.add(mesh(new THREE.RingGeometry(3.6,3.82,56).rotateX(-PI/2),line),0,.023,0);L.add(mesh(new THREE.RingGeometry(1.75,1.9,40).rotateX(-PI/2),line),0,.023,0);
   // ---- flat boards for wall running: chevrons point the way, brass-capped top rail, chunky feet
   const run=(x,y,z,len,h,t,ry,c,c2,o={})=>{L.box(x,y,z,len,h,t,paint(c),{ry,r:.06});const f=group(),cv=extrude([[-.55,-.7],[.1,-.7],[.75,0],[.1,.7],[-.55,.7],[.1,0]],.012,.008,1),n=Math.floor(len/2.4);
     for(const q of o.one?[1]:[1,-1]){for(let i=0;i<n;i++)f.add(mesh(cv,matte(c2),(i-(n-1)/2)*2.4,h*.52,q*(t/2+.006),0,q>0?0:PI));f.add(mesh(rbox(len,.34,.05,.02),dark,0,.2,q*t/2));for(let i=0;i<=n;i++)f.add(mesh(cyl(.06,.06,.05,10).rotateX(PI/2),mat(C.gold,{rough:.3,metal:.8}),(i/n-.5)*(len-.5),h-.35,q*(t/2+.01)))}
     f.add(mesh(rbox(len+.16,.2,t+.18,.09),plastic(C.amber),0,h+.02,0));deco(f,x,y,z,ry)};
-  // ---- ring: long sides are solid with painted fronts, short sides stand on a tunnel
-  both((s,r)=>{
-   L.box(0,R-.4,s*(IZ+2.25),X*2,.4,4.5,deck,{r:.03});L.box(s*(IX+2.25),R-.4,0,4.5,.4,IZ*2,deck,{r:.03});
-   L.box(0,0,s*(IZ+.3),X*2,R-.4,.6,cream,{r:.02});                                   // front of the long side
-   const cols=[C.red,C.amber,C.teal,C.blue,C.coral,C.teal];for(let i=0;i<12;i++){const x=-IX+(i+.5)*37/12,c=cols[i%6];L.box(x,.35,s*(IZ-.0),2.95,2.5,.08,paint(c),{r:.03,collide:false});
+  // ---- ring: painted fronts with two passages through each long side; the short sides stand on the players' tunnel
+  const PA=6.5,PB=10.15,cols=[C.red,C.amber,C.teal,C.blue,C.coral,C.teal];
+  both((s,r)=>{const k=s>0?0:2;
+   L.box(0,R-.4,s*(IZ+RW/2),X*2,.4,RW,deck,{r:.03});L.box(s*(IX+RW/2),R-.4,0,RW,.4,IZ*2,deck,{r:.03});
+   for(const[a,b]of[[-IX,-PB],[-PA,PA],[PB,IX]]){const m=(a+b)/2,w=b-a;L.box(m,0,s*(IZ+.3),w,R-.4,.6,cream,{r:.02});L.box(m,0,s*(Z-.15),w,R-.4,.3,S('woodboard',0xf3d9ac),{r:.02});L.box(m,0,s*(IZ-.02),w-.3,.3,.14,dark,{r:.03,collide:false});L.box(m,0,s*(Z+.02),w-.1,.34,.12,dark,{r:.03,collide:false});for(const x of[a+.15,b-.15])L.box(x,0,s*(IZ+RW/2),.3,R-.4,RW-.7,wood,{r:.02})}
+   for(let i=0;i<12;i++){if(i===3||i===8)continue;const x=-IX+(i+.5)*IX/6,c=cols[i%6];L.box(x,.35,s*IZ,2.95,2.5,.08,paint(c),{r:.03,collide:false});
      const e=i%3===0?mesh(extrude(star(.75,.36),.03,.02),matte(0xfff1d6)):i%3===1?group(mesh(torus(.6,.11,28),matte(0xfff1d6)),mesh(cyl(.28,.28,.06,24).rotateX(PI/2),matte(0xfff1d6))):group(...[-.6,0,.6].map(k=>mesh(rbox(.26,1.7,.05,.02,1),matte(0xfff1d6),k,0,0,0,0,-.35)));deco(e,x,1.6,s*(IZ-.07),s>0?PI:0)}
-   L.box(0,0,s*(IZ-.02),X*2-9,.3,.14,dark,{r:.03,collide:false});L.box(0,R-.42,s*(IZ-.05),37,.46,.22,plastic(C.navy),{r:.08,collide:false});
-   L.box(s*(X+.2),0,0,.4,R-.4,IZ*2,wood,{r:0});                                     // tunnel back wall
+   for(const[u,i]of[[-18.4,0],[-11.4,1],[-4.95,2],[-1.65,3],[1.65,4],[4.95,5],[11.2,1],[18.2,2]]){L.box(s*u,.4,s*(Z+.02),2.3,2.35,.08,paint(cols[i]),{r:.03,collide:false});deco(mesh(extrude(i%2?[[-.5,-.75],[.1,-.75],[.7,0],[.1,.75],[-.5,.75],[.1,0]]:star(.7,.34),.03,.02),matte(0xfff1d6)),s*u,1.58,s*(Z+.07),s>0?0:PI)}
+   for(const q of[-1,1])for(const v of[IZ+.3,Z-.2])deco(archBlock(PB-PA+.1,.62,.5,paint(C.amber)),q*(PA+PB)/2,R-1.02,s*v);
+   for(const q of[-1,1])deco(mesh(ball(.2,12),glow(0xffd890,1.6)),q*(PA+PB)/2,R-.55,s*(IZ+RW/2));
+   L.box(0,R-.42,s*(IZ-.05),IX*2,.46,.22,plastic(C.navy),{r:.08,collide:false});L.box(0,R-.42,s*(Z+.05),IX*2,.46,.22,plastic(C.navy),{r:.08,collide:false});
+   for(const[a,b]of[[-16.7,-10.8],[-6.8,-2.7],[2.7,6.8],[10.8,16.7]]){L.box(s*(X-.2),0,(a+b)/2,.4,R-.4,b-a,wood,{r:.03});for(const e of[-1,1])L.box(s*(X-.2+e*.2),.4,(a+b)/2,.08,2.2,b-a-.6,paint(a*b<100&&Math.abs(a+b)<12?C.amber:C.teal),{r:.03,collide:false})}   // between tunnel and street
+   for(const q of[-1,1]){L.box(s*(X-.35),0,q*(Z-.35),.7,R-.4,.7,paint(C.red),{r:.1});deco(archBlock(4.1,.62,.5,paint(C.amber)),s*(X-.2),R-1.02,q*8.8,PI/2)}
    // tunnel front: solid between the goal and the two corner doors. The stairs lean on the piece at +8
-   for(const [a,b] of[[-12.7,-2.6],[2.6,13]]){L.box(s*(IX+.25),0,s*(a+b)/2,.5,R-.4,b-a,wood,{r:.03});L.box(s*(IX-.02),.4,s*(a+b)/2,.08,2.3,b-a-.5,paint(s>0?C.blue:C.coral),{r:.03,collide:false});for(let z=a+.25;z<b;z+=2.45)L.box(s*(IX-.05),0,s*z,.2,R-.4,.32,cream,{r:.05,collide:false})}
-   L.box(s*(IX-.05),R-.42,0,.22,.46,32,plastic(C.navy),{r:.08,collide:false});
-   for(const q of[-1,1])deco(archBlock(2.7,.62,.5,paint(C.amber)),s*(IX+.25),R-1.02,q*(q*s>0?14.45:14.3),PI/2);
+   for(const [a,b] of[[-13,-2.6],[2.6,13]]){L.box(s*(IX+.25),0,s*(a+b)/2,.5,R-.4,b-a,wood,{r:.03});L.box(s*(IX-.02),.4,s*(a+b)/2,.08,2.3,b-a-.5,paint(s>0?C.blue:C.coral),{r:.03,collide:false});for(let z=a+.25;z<b;z+=2.45)L.box(s*(IX-.05),0,s*z,.2,R-.4,.32,cream,{r:.05,collide:false})}
+   L.box(s*(IX-.05),R-.42,0,.22,.46,IZ*2,plastic(C.navy),{r:.08,collide:false});
+   for(const q of[-1,1])deco(archBlock(3.6,.62,.5,paint(C.amber)),s*(IX+.25),R-1.02,q*14.75,PI/2);
    // goal: fat round posts, a real net pattern above, tunnel mouth behind
    for(const q of[-1,1])L.cyl(s*(IX-.25),0,q*2.55,.17,2.75,plastic(C.white));deco(mesh(cyl(.17,.17,5.4,18).rotateX(PI/2),plastic(C.white)),s*(IX-.25),2.72,0);for(const q of[-1,1])deco(mesh(ball(.24,16),plastic(C.red)),s*(IX-.25),2.72,q*2.6);
    // tunnel lamps
-   for(const z of[-9,-4,4,9])deco(group(mesh(cyl(.24,.3,.12,18),plastic(C.navy),0,.06),mesh(ball(.2,14),glow(0xffd890,1.6))),s*(IX+2.3),R-.58,z);
+   for(const z of[-9,-4,4,9])deco(group(mesh(cyl(.24,.3,.12,18),plastic(C.navy),0,.06),mesh(ball(.2,14),glow(0xffd890,1.6))),s*(IX+RW/2),R-.58,z);
   });
   // rail along the inside of the ring, open where bridges, stairs, pads and jumps arrive. Low enough to vault.
   const rail=(x0,z0,x1,z1,y=R)=>{const dx=x1-x0,dz=z1-z0,n=Math.max(1,Math.round(Math.hypot(dx,dz)/1.5)),l=Math.hypot(dx,dz),ry=Math.atan2(-dz,dx),cx=(x0+x1)/2,cz=(z0+z1)/2;L.box(cx,y+.12,cz,l,.55,.1,paint(0xfff1d6),{ry,r:.04,collide:false});L.block(cx,y,cz,l,.9,.16,ry);
    deco(mesh(new THREE.CapsuleGeometry(.09,l-.05,4,10).rotateZ(PI/2),plastic(C.red)),cx,y+.88,cz,ry);for(let i=0;i<=n;i++)L.box(x0+dx*i/n,y,z0+dz*i/n,.18,.86,.18,wood,{ry,r:.05,collide:false})};
+  const ie=IZ-.1,xe=IX-.1;
   both(s=>{const k=(a,b,c,d,y)=>rail(s*a,s*b,s*c,s*d,y);
-   k(-9.4,-15.9,-2.4,-15.9);k(2.6,-15.9,9,-15.9);k(12,-15.9,17,-15.9);
-   k(-18.4,-12,-18.4,-6);k(-18.4,8,-18.4,14.5);
-   k(-1.42,-13.5,-1.42,-10.2,T);k(1.42,-14.5,1.42,-10.4,T);k(-1.42,-5.6,-1.42,5.8,T);
-   k(-18.6,-2.2,-18.6,2.2,T)});
-  // ---- top level: gantry down the middle, a tower over each goal
-  L.box(0,T-.4,0,3,.4,Z*2,deck,{r:.06});for(const q of[-1,1])L.box(q*1.5,T-.5,0,.2,.42,Z*2-.2,plastic(C.navy),{r:.08,collide:false});
+   k(-9.2,-ie,-2.4,-ie);k(2.6,-ie,9,-ie);k(12.5,-ie,18,-ie);k(-xe,-13,-xe,-6);k(-xe,8,-xe,15);
+   k(-1.72,-ie-4,-1.72,-10.2,T);k(1.72,-ie-4,1.72,-10.4,T);k(-1.72,-5.6,-1.72,5.8,T);k(-xe-.1,-2.2,-xe-.1,2.2,T);
+   k(IX+3.2,-Z+.1,X-.1,-Z+.1)});
+  // ---- top level: gantry from grandstand to grandstand, a tower over each goal
+  const GZ=Z+4.7;L.box(0,T-.4,0,3.6,.4,GZ*2,deck,{r:.06});for(const q of[-1,1])L.box(q*1.8,T-.5,0,.2,.42,Z*2-.2,plastic(C.navy),{r:.08,collide:false});
   for(const s of[-1,1])deco(arch(6,5.75,.82,mat(s>0?C.blue:C.red,{rough:.5,clear:.35}),mat(0xfff1d6,{rough:.5,clear:.35})),0,0,s*6.5);
-  for(const s of[-1,1]){for(const q of[-1,1]){pillar(q*5.9,s*6.5,.82,3.2);L.cyl(q*5.95,0,s*6.5,1.15,.22,plastic(C.navy))}L.box(0,5.9,s*6.5,2.4,.75,1.3,dark,{r:.1,collide:false})}
+  for(const s of[-1,1]){for(const q of[-1,1]){pillar(q*5.9,s*6.5,.82,3.2);L.cyl(q*5.95,0,s*6.5,1.15,.22,plastic(C.navy))}L.box(0,5.9,s*6.5,3,.75,1.3,dark,{r:.1,collide:false})}
   both((s,r)=>{
-   L.box(s*-1.9,T-.4,s*-18.4,.9,.4,4.2,deck,{r:.03});L.box(s*1.75,T-.4,s*-18.25,.6,.4,4.4,deck,{r:.03});
-   for(const q of[-1,1])L.box(q*1.75,R,s*-16.25,.4,T-R-.4,.4,paint(C.amber),{r:.08});
-   L.stairs(s*8,R,s*-19.35,2.2,6,R,paint(C.amber),{ry:s>0?PI/2:-PI/2});                                      // ring to gantry
-   L.box(s*-20.75,T-.4,0,4.5,.4,7,deck,{r:.06});L.box(s*-18.5,T-.52,0,.2,.45,7,plastic(C.navy),{r:.08,collide:false});
-   for(const q of[-1,1])for(const x of[18.75,22.75])L.box(s*-x,R,q*3.2,.5,T-R-.4,.5,paint(s>0?C.coral:C.blue),{r:.1});
-   L.stairs(s*-21.9,R,9.5,2.1,6,R,paint(C.teal),{ry:0});L.stairs(s*-21.9,R,-9.5,2.1,6,R,paint(C.teal),{ry:PI});
+   for(const q of[-1,1])L.box(q*1.6,R,s*-(IZ+.3),.4,T-R-.4,.4,paint(C.amber),{r:.08});
+   L.box(s*-(IX+RW/2-.05),T-.4,0,RW-.1,.4,7,deck,{r:.06});L.box(s*-IX,T-.52,0,.2,.45,7,plastic(C.navy),{r:.08,collide:false});
+   for(const q of[-1,1])for(const x of[IX+.25,X-.4])L.box(s*-x,R,q*3.2,.5,T-R-.4,.5,paint(s>0?C.coral:C.blue),{r:.1});
+   for(const q of[-1,1])L.stairs(s*-(X-1.05),R,q*9.5,1.9,6,R,paint(C.teal),{ry:q>0?0:PI});
    // pitch to ring
-   L.stairs(s*-17.3,0,s*13,2.4,6,R,paint(C.amber),{ry:r});L.box(s*-17.3,0,s*6,2.4,R,2,paint(C.teal),{r:.1});});
+   L.stairs(s*-(IX-1.2),0,s*13,2.4,6,R,paint(C.amber),{ry:r});L.box(s*-(IX-1.2),0,s*6,2.4,R,2,paint(C.teal),{r:.1});});
   // ---- block forts on the pitch, bridges to the ring
   both((s,r)=>{const fx=s*-11,fz=s*-4,main=s>0?C.red:C.blue,mix=[main,C.amber,C.teal,0xfff1d6];
    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b],i)=>{const x=fx+a*2.1,z=fz+b*2.9;L.box(x,0,z,1.8,1.55,2.2,paint(mix[i]),{r:.13});L.box(x,1.55,z,1.8,1.55,2.2,paint(mix[(i+1)%4]),{r:.13});
@@ -80,37 +95,79 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Hear 
    for(const [x,z] of[[2.6,-3.6],[-2.6,3.6]]){L.cyl(fx+s*x,R,fz+s*z,.42,2.1,cream,{n:20});deco(mesh(cone(.75,1.1,24),plastic(main)),fx+s*x,R+2.65,fz+s*z);deco(mesh(ball(.16,14),plastic(C.gold)),fx+s*x,R+3.25,fz+s*z)}
    L.ramp(fx,0,s*6,2.6,6,R,paint(C.sky),{ry:r});for(const q of[-1,1])deco(mesh(new THREE.CapsuleGeometry(.12,6.7,4,12).rotateX(Math.atan2(R,6)-PI/2),plastic(C.white)),fx+q*1.3,R/2+.06,s*3,r);      // the slide
    L.stairs(s*-2,0,s*-1.6,2.4,6,R,paint(C.amber),{ry:s>0?PI/2:-PI/2});
-   L.box(fx,R-.3,s*-12,2.8,.3,8.1,deckD,{r:.04});for(const q of[-1,1])deco(mesh(new THREE.CapsuleGeometry(.13,7.7,4,12).rotateX(PI/2),plastic(C.amber)),fx+q*1.38,R-.06,s*-12);
+   L.box(fx,R-.3,s*-12.2,3,.3,8.8,deckD,{r:.04});for(const q of[-1,1])deco(mesh(new THREE.CapsuleGeometry(.13,8.3,4,12).rotateX(PI/2),plastic(C.amber)),fx+q*1.48,R-.06,s*-12.2);
    // free-standing wall-run board: with the ring front it makes a canyon to bounce along
    run(s*-8,0,s*10.5,12,4.3,.5,0,s>0?C.teal:C.coral,0xfff1d6);for(const x of[-13.6,-8,-2.4])L.box(s*x,0,s*10.5,.5,.35,1.5,dark,{r:.12});
    // high board on the ring
-   run(s*-15.4,R,s*-20.3,13,4.4,.4,0,main,0xfff1d6);
+   run(s*-15.4,R,s*-(Z-.25),13,4.4,.4,0,main,0xfff1d6);
    // ---- cover
    L.box(s*3.6,0,s*-3.6,3,1.25,.9,plastic(C.coral),{ry:.25,r:.2});L.box(s*3.6,.42,s*-3.6,3.04,.34,.94,plastic(0xfff1d6),{ry:.25,r:.1,collide:false});
-   L.cyl(s*-15.6,0,s*-10.2,.95,1.15,plastic(C.red),{n:28});for(const y of[.06,1.1])deco(mesh(torus(.95,.1,30).rotateX(PI/2),plastic(C.gold)),s*-15.6,y,s*-10.2);deco(mesh(cyl(.9,.9,.05,28),matte(0xfff1d6)),s*-15.6,1.16,s*-10.2);
+   L.cyl(s*-16.4,0,s*-10.2,.95,1.15,plastic(C.red),{n:28});for(const y of[.06,1.1])deco(mesh(torus(.95,.1,30).rotateX(PI/2),plastic(C.gold)),s*-16.4,y,s*-10.2);deco(mesh(cyl(.9,.9,.05,28),matte(0xfff1d6)),s*-16.4,1.16,s*-10.2);
    L.box(s*-5.2,0,s*-12.8,1.5,1.5,1.5,paint(C.violet),{ry:.5,r:.16});L.box(s*-6.9,0,s*-13.1,1.2,1.2,1.2,paint(C.amber),{ry:-.2,r:.14});L.box(s*-5.4,1.5,s*-12.8,.95,.95,.95,paint(C.teal),{ry:1.1,r:.12});
    L.box(s*-14.3,0,s*2.6,1.1,1.3,2.2,paint(C.teal),{ry:.15,r:.16});
-   L.box(s*13.6,R,s*-17.6,1.5,1.3,1.1,paint(C.sky),{ry:.2,r:.14});L.box(s*-20.2,R,s*-13.6,1.3,1.4,1.3,paint(C.amber),{ry:.4,r:.15});
+   L.box(s*13.6,R,s*-(IZ+1.5),1.5,1.3,1.1,paint(C.sky),{ry:.2,r:.14});L.box(s*-(IX+1.5),R,s*-14,1.3,1.4,1.3,paint(C.amber),{ry:.4,r:.15});
    // giant football
-   const bx=s*15.6,bz=s*-3.4,ic=new THREE.IcosahedronGeometry(1,0).attributes.position,seen=new Set(),fb=group(mesh(ball(1.25,36),plastic(0xfff6e6)));for(let i=0;i<ic.count;i++){const p=new THREE.Vector3().fromBufferAttribute(ic,i).normalize(),k=p.toArray().map(q=>q.toFixed(1)).join();if(seen.has(k))continue;seen.add(k);const m=mesh(new THREE.SphereGeometry(1.3,5,3,0,PI*2,0,.36),mat(C.charcoal,{rough:.4,flat:false}));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),p);fb.add(m)}
+   const bx=s*16,bz=s*-3.4,ic=new THREE.IcosahedronGeometry(1,0).attributes.position,seen=new Set(),fb=group(mesh(ball(1.25,36),plastic(0xfff6e6)));for(let i=0;i<ic.count;i++){const p=new THREE.Vector3().fromBufferAttribute(ic,i).normalize(),k=p.toArray().map(q=>q.toFixed(1)).join();if(seen.has(k))continue;seen.add(k);const m=mesh(new THREE.SphereGeometry(1.3,5,3,0,PI*2,0,.36),mat(C.charcoal,{rough:.4,flat:false}));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),p);fb.add(m)}
    fb.rotation.set(.3,.4,.2);deco(group(fb),bx,1.22,bz);pillar(bx,bz,1.1,2.2);
   });
-  // ---- edge, stands and crowd
-  const seats=[];both(s=>{L.box(0,R,s*(Z+.1),X*2+.4,1.15,.2,paint(C.navy),{r:.06});L.box(s*(X+.1),R,0,.2,1.15,Z*2,paint(C.navy),{r:.06});L.block(0,0,s*(Z+.6),X*2+2,25,.8);L.block(s*(X+.6),0,0,.8,25,Z*2+2);
-   for(let i=0;i<5;i++){const y=R-.6+i*.85,c=[0xf2c48a,0xe6ae6c][i%2];L.box(0,0,s*(Z+1.1+i*1.25),X*2+1,y,1.25,S('planks',c),{collide:false,r:.03});L.box(s*(X+1.1+i*1.25),0,0,1.25,y,Z*2+1,S('planks',c),{collide:false,r:.03});
-    for(let x=-X+.8;x<X;x+=1.15)if(Math.abs(x)>5||s>0||i<2)seats.push([x+(i%2)*.5,y,s*(Z+1.1+i*1.25),s>0?0:PI]);for(let z=-Z+.8;z<Z;z+=1.15)seats.push([s*(X+1.1+i*1.25),y,z+(i%2)*.5,s*PI/2])}
-   L.box(0,0,s*(Z+7.5),X*2+2,R+4.9,.5,paint(C.coral),{collide:false});L.box(s*(X+7.5),0,0,.5,R+4.9,Z*2+2,paint(C.teal),{collide:false});
-   for(let i=0;i<13;i++)deco(mesh(cyl(.9,.9,.5,20,1).rotateX(PI/2),i%2?paint(C.amber):cream),-24+i*4,R+4.9,s*(Z+7.5));for(let i=0;i<11;i++)deco(mesh(cyl(.9,.9,.5,20).rotateZ(PI/2),i%2?paint(C.amber):cream),s*(X+7.5),R+4.9,-20+i*4);
-   // corner towers with floodlights
-   for(const q of[-1,1]){const x=q*(X+4.6),z=s*(Z+4.6),t=group(mesh(cyl(3.1,3.3,10,28),cream,0,5),mesh(cyl(3.45,3.45,.6,28),plastic(C.navy),0,10.2),mesh(cyl(2.5,2.5,2,24),paint(q*s>0?C.red:C.blue),0,11.4),mesh(cone(3.6,3.6,28),plastic(q*s>0?C.red:C.blue),0,14.1),mesh(ball(.45,16),plastic(C.gold),0,16));
+  // ---- the stands: five rows on each side, hanging over the street. In the middle of the long sides a grandstand without seats that you climb from the ring to the gantry
+  const seats=[],rowA=S('planks',0xf2c48a),rowB=S('planks',0xe6ae6c),nav=paint(C.navy),TR=.8;
+  const stand=(k,a,b,v0,v1)=>{const d=(v1-v0)/5,m=(a+b)/2,w=b-a;B(k,m,R,v0+.1,w,1.15,.2,nav,{r:.06});K(k,m,R+1.1,v0+.35,w,25,.5);
+   for(let i=0;i<5;i++){const y=R+1.3+i*TR;B(k,m,y-1.1,v0+d*(i+.5),w,1.1,d+.02,i%2?rowB:rowA,{r:.03});for(let u=a+.8+(i%2)*.5;u<b-.5;u+=1.15){const[x,z]=at(k,u,v0+d*(i+.5));seats.push([x,y,z,k*PI/2])}
+    for(const e of[a,b])B(k,e,y-1.15,v0+d*(i+.5),.26,2,d+.04,nav,{r:.05})}
+   for(const e of[a,b])K(k,e,R+.2,(v0+v1)/2,.4,25,v1-v0+.4)};
+  for(const k of[1,3])stand(k,-Z,Z,X,OX);for(const k of[0,2]){stand(k,GS+.15,IX-.1,Z,OZ);stand(k,-IX+.1,-GS-.15,Z,OZ)}
+  both((s,r)=>{const k=s>0?0:2,n=5,d=.96;                                                            // grandstand: benches left and right, a stair beside the gantry, a terrace on top
+   for(const q of[-1,1]){for(let i=0;i<n;i++)B(k,q*5.7,R+.7*i-.4,Z+d*(i+.5),2.6,1.1,d+.02,paint([main(s),0xfff1d6][i%2]),{r:.06});
+    const[x,z]=at(k,q*3.1,Z);L.stairs(x,R,z,2.6,GZ-Z,R,deck,{ry:r+PI});B(k,q*3.1,R-.4,Z+1.2,2.6,.4,2.4,deck);B(k,q*3.1,R+1.2,Z+3.6,2.6,.3,2.4,deckD)}
+   B(k,0,R-.4,Z+2.35,3.4,R,4.7,paint(C.amber),{r:.05});D(k,mesh(extrude(star(1,.48),.06,.03),matte(0xfff1d6)),0,R+1.6,Z-.04,PI);
+   B(k,0,T-.4,(GZ+BK)/2,GS*2+.3,.4,BK-GZ,deck,{r:.03});B(k,0,-.6,(OZ+BK)/2,GS*2+.3,T+.2,BK-OZ,cream,{r:.05});
+   B(k,0,T,BK-.12,GS*2+.3,1,.24,nav,{r:.06});K(k,0,T,BK+.2,GS*2+2,25,.4);for(const q of[-1,1]){B(k,q*(GS+.05),T,(OZ+BK)/2,.24,1,BK-OZ,nav,{r:.06});K(k,q*(GS+.3),T-1,(OZ+BK)/2,.4,25,BK-OZ+.6)}
+   B(k,-4.4,T,BK-1.1,2.8,1.15,.9,paint(C.teal),{r:.12});B(k,-4.4,T+1.15,BK-1.1,3,.1,1.1,plastic(0xfff1d6),{r:.05,collide:false});for(const u of[-5,-3.8])D(k,group(mesh(cyl(.03,.03,.4,6),plastic(C.charcoal),0,.2,0,-.3),mesh(ball(.1,10),plastic(C.red),0,.42,-.06)),u,T+1.25,BK-1.1);   // the commentators' desk
+   B(k,4.6,T,GZ+1.6,1.5,1.3,1.2,paint(C.coral),{r:.14,turn:.3})});
+  // ---- the outer wall: arches with bars look out over the village, painted walls between them
+  const post=(k,u)=>{B(k,u,-.6,OZV(k)+.3,.9,6,.95,paint(C.amber),{r:.1});B(k,u,-.6,OZV(k)+.3,1.1,1.1,1.15,dark,{r:.1,collide:false})};
+  const bay=(k,a,b,gate,i)=>{const m=(a+b)/2,w=b-a,v=OZV(k)+.3,c=cols[(i+k)%6];
+   if(!gate){B(k,m,-.6,v,w,5.9,.6,cream,{r:.02});B(k,m,.5,v-.31,w-1.3,3.6,.08,paint(c),{r:.03,collide:false});D(k,i%2?mesh(extrude(star(1.25,.6),.05,.03),matte(0xfff1d6)):group(mesh(torus(1,.17,28),matte(0xfff1d6)),mesh(cyl(.45,.45,.08,24).rotateX(PI/2),matte(0xfff1d6))),m,2.3,v-.38,PI);return}
+   const o=Math.min(4.6,w-1.4);for(const q of[-1,1])B(k,m+q*(o/2+(w-o)/4),-.6,v,(w-o)/2,5.9,.6,cream,{r:.02});D(k,archBlock(o+.1,1.5,.66,paint(c)),m,3.8,v);B(k,m,-.6,v,o,1.6,.5,wood,{r:.05});B(k,m,1,v,o,.16,.7,plastic(C.navy),{r:.06,collide:false});
+   for(let i=0;i<5;i++)B(k,m+(i-2)*o/5,1.1,v,.15,3.9,.15,plastic(0xfff6e6),{r:.05,collide:false});B(k,m,2.6,v,o,.14,.12,plastic(0xfff6e6),{r:.05,collide:false})};
+  function OZV(k){return k%2?OX:OZ} function main(s){return s>0?C.red:C.blue}
+  for(const k of[0,1,2,3]){const v=OZV(k)+.3,e=k%2?Z:IX,E=k%2?OZ:OX,cc=k%2?C.teal:C.coral;
+   if(k%2){const w=Z*2/7;for(let i=0;i<7;i++){bay(k,-Z+i*w,-Z+(i+1)*w,i%2<1&&i!==3,i);post(k,-Z+i*w)}post(k,Z)}
+   else for(const q of[-1,1]){const g=GS+.15,h=(g+e)/2;bay(k,Math.min(q*g,q*h),Math.max(q*g,q*h),q>0,1);bay(k,Math.min(q*h,q*e),Math.max(q*h,q*e),q<0,2);post(k,q*(g+.3));post(k,q*h);post(k,q*e)}
+   // upper band behind the last row, corner walls round the open yards
+   for(const[a,b]of k%2?[[-e,e]]:[[-e,-GS-.15],[GS+.15,e]]){const n=Math.round((b-a)/4);B(k,(a+b)/2,5.2,v,b-a,4.4,.5,paint(cc),{r:.04});for(let i=0;i<=n;i++)D(k,mesh(cyl(.9,.9,.5,20).rotateX(PI/2),i%2?paint(C.amber):cream),a+(b-a)*i/n,9.6,v)}
+   for(const q of[-1,1]){const w=E-e+.6,u=q*(e+w/2);B(k,u,-.6,v,w,5.6,.6,paint(q*(k%2?-1:1)>0?C.sky:0xf6d9a0),{r:.02});B(k,u,4.9,v,w+.2,.34,.9,plastic(C.navy),{r:.1,collide:false});B(k,u,-.6,v-.05,w,1.2,.7,dark,{r:.05,collide:false});for(let i=0,n=Math.round(w/2.6);i<n;i++)D(k,mesh(extrude(star(.55,.27),.05,.02),matte(0xfff1d6)),u+(i-(n-1)/2)*2.5,2.7,v-.32,PI)}
+   for(const q of k%2?[0]:[-1,1])K(k,q?q*(GS+OX+1)/2:0,-1,OZV(k)+.4,k%2?OZ*2+2:OX-GS+1,25,.8);
+  }
+  // corner towers with floodlights
+  both(s=>{
+   for(const q of[-1,1]){const x=q*(OX+2.55),z=s*(OZ+2.55),t=group(mesh(cyl(3.1,3.3,10,28),cream,0,5),mesh(cyl(3.45,3.45,.6,28),plastic(C.navy),0,10.2),mesh(cyl(2.5,2.5,2,24),paint(q*s>0?C.red:C.blue),0,11.4),mesh(cone(3.6,3.6,28),plastic(q*s>0?C.red:C.blue),0,14.1),mesh(ball(.45,16),plastic(C.gold),0,16));
      for(let i=0;i<8;i++){const a=i*PI/4;t.add(mesh(rbox(1.1,1.7,.3,.12,1),paint(C.amber),Math.sin(a)*3.12,7.4,Math.cos(a)*3.12,0,a))}
      const lamp=group(mesh(rbox(3.4,1.7,.5,.18),plastic(C.navy)));for(let i=0;i<6;i++)lamp.add(mesh(cyl(.42,.36,.2,18).rotateX(PI/2),glow(0xfff0c8,1.5),(i%3-1)*1.05,i<3?.4:-.4,.28));lamp.position.set(0,12.2,0);const lk=group(lamp);lk.rotation.y=Math.atan2(-x,-z);lamp.position.z=3;lamp.rotation.x=.35;t.add(lk);deco(t,x,0,z)}});
-  // crowd: skittle-shaped toys with ears. Six groups hop on their own beat, and leap at a knockout.
-  let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,hop=[],cc=[C.red,C.blue,C.amber,C.teal,C.pink,C.violet],fur=[0xd89a5c,0xfff1d6,0x8a5a3a,0xe8b98a,0xb8bcc6,0xf0d0a0],lists=cc.map(()=>[]);for(const p of seats)if(rnd()<.73)lists[rnd()*6|0].push([p[0]+(rnd()-.5)*.25,p[1],p[2],p[3]+(rnd()-.5)*.5,.85+rnd()*.3]);
-  cc.forEach((c,i)=>{const n0=L.dynamic.children.length,f=matte(fur[i]),e=i%2?mesh(new THREE.CapsuleGeometry(.075,.2,1,4),f,.13,1.25,0):mesh(new THREE.SphereGeometry(.11,5,3),f,.19,1.08,0),e2=e.clone();e2.position.x*=-1;
-   L.scatter(group(mesh(new THREE.LatheGeometry([[.33,.02],[.37,.25],[.16,.74]].map(p=>new THREE.Vector2(...p)),7),matte(c)),mesh(new THREE.SphereGeometry(.27,8,5),f,0,.9,0),e,e2,mesh(new THREE.CircleGeometry(.055,4),mat(C.black),.1,.95,-.268,0,PI),mesh(new THREE.CircleGeometry(.055,4),mat(C.black),-.1,.95,-.268,0,PI)),lists[i],{move:1});
-   hop.push(L.dynamic.children.slice(n0))});
-  L.live(new THREE.Group(),(t,dt)=>{hype=Math.max(0,hype-dt*.45);const h=Math.min(1,hype);hop.forEach((g,i)=>{const y=Math.abs(Math.sin(t*(2.2+h*4)+i*1.9))*(.05+h*.5);for(const m of g)m.position.y=y})});
+  // ---- the street: kiosks, giant snacks and crates as cover, stairs and pads up to the ring in the corner yards
+  const kiosk=(k,u,v,dir,w,a,b,kind)=>{const f=dir>0?0:PI,g=group();                                  // dir 1: stands with its back to the pitch
+   B(k,u,0,v+dir*.75,w,1.05,.9,paint(a),{r:.08});B(k,u,1.05,v+dir*.78,w+.2,.1,1.1,plastic(0xfff6e6),{r:.05,collide:false});for(const q of[-1,1])B(k,u+q*(w/2-.1),0,v+dir*1.15,.18,2.62,.18,plastic(0xfff6e6),{r:.05});
+   g.add(mesh(rbox(w-.3,1.5,.06,.03),glow(0xffc873,.55),0,1.85,.05),mesh(rbox(w-.2,.08,.34,.03),wood,0,1.75,.2),mesh(rbox(w-.2,.1,.14,.03),dark,0,2.62,.08));const jar=[C.red,C.teal,C.amber,C.pink,C.sky];for(let i=0,n=Math.floor(w/.42);i<n;i++)g.add(mesh(cyl(.11,.1,.26+(i%3)*.07,10),plastic(jar[i%5]),(i-(n-1)/2)*.4,1.92+(i%3)*.035,.2));
+   const A=awning(w+.3,1.75,plastic(a),plastic(0xfff6e6));A.position.set(0,2.78,.85);g.add(A);const it=snack[kind]();it.position.set(-w/2+.75,1.15,.8);it.scale.setScalar(.85);g.add(it);g.add(mesh(rbox(.5,.34,.4,.06),plastic(b),w/2-.7,1.32,.75),mesh(rbox(.4,.2,.05,.02),glow(0xbfe8ff,.8),w/2-.7,1.56,.62,-.4));D(k,g,u,0,v,f)};
+  const big=(k,u,v,kind,h,rad)=>{const[x,z]=at(k,u,v),m=snack[kind]();deco(m,x,0,z,u,h);pillar(x,z,rad,1.15*h)},stack=(k,u,v,a,b,c,t)=>{B(k,u,0,v,1.5,1.4,1.5,paint(a),{r:.14,turn:t});B(k,u+1.45,0,v+.3,1.15,1.1,1.15,paint(b),{r:.12,turn:-t});B(k,u+.1,1.4,v,1,.95,1,paint(c),{r:.12,turn:t+.5})};
+  both(s=>{const k=s>0?0:2,j=s>0?1:3;
+   kiosk(k,-14.6,Z,1,4,C.red,C.amber,'popcorn');kiosk(k,14.2,Z,1,4,C.blue,C.coral,'soda');kiosk(k,4.2,OZ,-1,3.6,C.teal,C.red,'dog');kiosk(j,0,OX,-1,4.8,C.coral,C.sky,'cone');
+   stack(k,-5,Z+3.4,C.violet,C.amber,C.teal,.3);big(k,9.6,OZ-1.5,'popcorn',1.5,.62);big(j,-6.6,X+2.6,'soda',1.6,.58);stack(j,8.6,OX-1.3,C.sky,C.coral,C.amber,.2);big(j,14.4,X+1.6,'popcorn',1.5,.62);
+   big(k,-16.9,OZ-1.4,'soda',1.6,.58);stack(k,.4,Z+1.2,C.red,C.sky,C.amber,.35);D(j,snack.dog(),4.7,0,X+1,0,1.7);K(j,4.7,0,X+1,2.6,1,.95);
+   const barrel=(k,u,v,c)=>{const[x,z]=at(k,u,v);L.cyl(x,0,z,.55,1.15,plastic(c),{n:20});for(const y of[.12,.58,1.04])deco(mesh(torus(.55,.06,22).rotateX(PI/2),plastic(C.gold)),x,y,z)};barrel(k,18.8,Z+1,C.teal);barrel(k,17.7,Z+.8,C.amber);barrel(k,-19.4,Z+1.1,C.coral);barrel(j,-18.6,OX-.9,C.red);barrel(j,18.4,OX-.9,C.teal);barrel(j,19.6,OX-1.2,C.amber);
+   B(k,-10,0,OZ-1,3,.5,.7,wood,{r:.08});B(j,-14.2,0,OX-1,3,1.15,.9,plastic(C.amber),{r:.2});B(j,-14.2,.42,OX-1,3.04,.3,.94,plastic(0xfff1d6),{r:.1,collide:false});
+   // yard with the stair to the ring; the other yard has a pad and a fountain-sized football cup
+   L.box(s*(IX+1.7),0,s*-(Z+1.05),2.8,R,2.1,paint(C.teal),{r:.1});L.stairs(s*(IX+9.1),0,s*-(Z+1.05),2.1,6,R,paint(C.amber),{ry:s*PI/2});
+   for(const v of[Z+.35,OZ-.8])D(j,mesh(ball(.2,12),glow(0xffd890,1.6)),0,3.3,v>Z+1?X+.5:X+.5);
+   deco(group(mesh(lathe([[0,0],[.95,0],[.95,.3],[.55,.45],[.3,.7],[.25,1.1],[.7,1.5],[.95,2.3],[.98,2.5],[.86,2.5],[.6,1.7],[0,1.5]]),mat(C.gold,{rough:.25,metal:.85})),...[-1,1].map(q=>mesh(torus(.42,.09,20),mat(C.gold,{rough:.25,metal:.85}),q*1.12,1.95,0))),s*(IX+3.4),0,s*(Z+3.3),.6);pillar(s*(IX+3.4),s*(Z+3.3),.9,2.5);
+   // lamps under the stands
+   for(const u of[-17,-10.2,-3.4,3.4,10.2,17])D(j,group(mesh(cyl(.05,.05,.5,6),plastic(C.navy),0,.45),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,X+3.6);
+   for(const u of[-16.5,-10.5,10.5,16.5])D(k,group(mesh(cyl(.05,.05,.5,6),plastic(C.navy),0,.45),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,Z+3.3)});
+  for(const s of[-1,1]){L.light(s*(X+3.2),3.4,0,0xffc27a,20,13);L.light(0,3,s*(Z+3.2),0xffc27a,20,13)}                 // warm light in the middle of each street
+  const wide=1.5;L.sharp=[[-OX-wide,Z,OX+wide,OZ+wide],[-OX-wide,-OZ-wide,OX+wide,-Z],[X,-Z,OX+wide,Z],[-OX-wide,-Z,-X,Z]];          // the lens keeps the stands sharp although nobody walks there
+  crowd?.(L,seats,{colors:[C.red,C.blue,C.amber,C.teal,C.pink,C.violet]});
+  let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
   // ---- scoreboard: real scores, redrawn only when something happens
   const cv=document.createElement('canvas');cv.width=1024;cv.height=512;const g=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
   redraw=()=>{g.fillStyle='#1d2740';g.fillRect(0,0,1024,512);g.fillStyle='#2a3658';for(let y=16;y<512;y+=32)for(let x=16;x<1024;x+=32){g.beginPath();g.arc(x,y,5,0,7);g.fill()}g.textAlign='center';g.textBaseline='middle';
@@ -118,22 +175,25 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Hear 
     if(!A.length){g.fillStyle='#ffb52e';g.font='150px "Lilita One",sans-serif';g.fillText('TOYBOX',512,170);g.fillStyle='#fff1d6';g.font='110px "Lilita One",sans-serif';g.fillText('STADIUM',512,335)}
     else A.forEach((a,i)=>{const y=70+i*124;g.fillStyle='#'+(a.team>>>0).toString(16).padStart(6,'0');g.beginPath();g.roundRect(40,y-48,944,100,26);g.fill();g.fillStyle='#fff8ea';g.font='76px "Lilita One",sans-serif';g.textAlign='left';g.fillText(String(a.name||a.teamName||'').slice(0,14),80,y+4);g.textAlign='right';g.fillText(String(a.kos|0),944,y+4)});tex.needsUpdate=true};redraw();
   const sm=new THREE.MeshStandardMaterial({map:tex,emissiveMap:tex,emissive:0xffffff,emissiveIntensity:.75,roughness:.5}),sb=group(mesh(rbox(12.6,7,1,.35),plastic(C.navy)),mesh(new THREE.PlaneGeometry(11.4,5.7),sm,0,0,.52),mesh(rbox(12.9,.7,1.3,.3),plastic(C.amber),0,3.5,0),mesh(rbox(12.9,.6,1.3,.28),plastic(C.amber),0,-3.4,0),mesh(extrude(star(1.5,.72),.4,.12),plastic(C.gold),0,4.9,.1));
-  for(const q of[-1,1]){sb.add(mesh(rbox(1,13,1,.2),paint(C.red),q*5,-7,-.4));for(let i=0;i<5;i++)sb.add(mesh(ball(.28,14),glow(0xffd06a,1.8),q*6.05,-2.5+i*1.25,.6))}deco(sb,0,13.2,-(Z+5.6));
+  for(const q of[-1,1]){sb.add(mesh(rbox(1,14.6,1,.2),paint(C.red),q*5,-7.8,-.4));for(let i=0;i<5;i++)sb.add(mesh(ball(.28,14),glow(0xffd06a,1.8),q*6.05,-2.5+i*1.25,.6))}deco(sb,0,14.6,-(BK+1.2));
   // ---- flags on the rim: one shared cloth, waved once a frame
-  const fg=new THREE.PlaneGeometry(2.2,1.2,10,3).translate(1.15,0,0),fp=fg.attributes.position,base=fp.array.slice();[C.red,C.amber,C.blue,C.teal].forEach((c,i)=>{const l=[];for(let k=i;k<28;k+=4){const n=k%14,s=k<14?-1:1;l.push(n<8?[-21+n*6,R+8.6,s*(Z+7.5),0]:[s*(X+7.5),R+8.6,-15+(n-8)*6,0])}
-   const I=new THREE.InstancedMesh(fg,mat(c,{rough:.75}).clone(),l.length);I.material.side=THREE.DoubleSide;l.forEach((p,j)=>I.setMatrixAt(j,new THREE.Matrix4().makeTranslation(...p.slice(0,3))));I.computeBoundingSphere();L.live(I);if(!i)L.scatter(group(mesh(cyl(.07,.09,4,8),cream,0,2),mesh(ball(.16,10),plastic(C.gold),0,4.05)),Array.from({length:28},(_,k)=>{const n=k%14,s=k<14?-1:1;return n<8?[-21+n*6,R+5.2,s*(Z+7.5),0]:[s*(X+7.5),R+5.2,-15+(n-8)*6,0]}))});
+  const rim=(n,s,y)=>n<8?[(n<4?-1:1)*(8.6+n%4*3.6),y,s*(OZ+.3),0]:[s*(OX+.3),y,-17.5+(n-8)*7,0],fg=new THREE.PlaneGeometry(2.2,1.2,10,3).translate(1.15,0,0),fp=fg.attributes.position,base=fp.array.slice();[C.red,C.amber,C.blue,C.teal].forEach((c,i)=>{const l=[];for(let k=i;k<28;k+=4){const n=k%14,s=k<14?-1:1;l.push(rim(n,s,12.9))}
+   const I=new THREE.InstancedMesh(fg,mat(c,{rough:.75}).clone(),l.length);I.material.side=THREE.DoubleSide;l.forEach((p,j)=>I.setMatrixAt(j,new THREE.Matrix4().makeTranslation(...p.slice(0,3))));I.computeBoundingSphere();L.live(I);if(!i)L.scatter(group(mesh(cyl(.07,.09,4,8),cream,0,2),mesh(ball(.16,10),plastic(C.gold),0,4.05)),Array.from({length:28},(_,k)=>{const n=k%14,s=k<14?-1:1;return rim(n,s,9.5)}))});
   L.live(new THREE.Group(),t=>{for(let i=0;i<fp.count;i++){const x=base[i*3];fp.array[i*3+2]=Math.sin(x*2.6-t*5)*.2*(x/2.2);fp.array[i*3+1]=base[i*3+1]+Math.sin(x*1.7-t*3.6)*.09*x}fp.needsUpdate=true;fg.computeVertexNormals()});
   // ---- beyond the walls: clay hills, round trees, a toy village, two balloons
   L.add(mesh(new THREE.CircleGeometry(320,48).rotateX(-PI/2),S('grass',0xb9d67e)),0,-.6,0);
-  for(let i=0;i<26;i++){const a=i/26*PI*2+rnd()*.2,d=95+rnd()*95,w=26+rnd()*30;const h=mesh(new THREE.SphereGeometry(1,20,8,0,PI*2,0,PI/2),matte([0x8fc05a,0x7ab356,0xa9cc6a,0x6aa65c][i%4]),Math.sin(a)*d,-1,Math.cos(a)*d,0,rnd()*3,0,[w,9+rnd()*20,w*.8]);h.castShadow=false;L.group.add(h)}
-  const at=(n,r0,r1,s0,s1)=>Array.from({length:n},()=>{const a=rnd()*PI*2,d=r0+rnd()*(r1-r0);return[Math.sin(a)*d,-.6,Math.cos(a)*d,rnd()*6,s0+rnd()*(s1-s0)]});
-  L.scatter(group(mesh(cyl(.35,.5,3,9),matte(C.darkwood),0,1.5),mesh(new THREE.SphereGeometry(2.2,12,7),matte(0x5da348),0,4.6),mesh(new THREE.SphereGeometry(1.5,9,6),matte(0x79ba52),1.2,5.7,.5),mesh(new THREE.SphereGeometry(1.4,9,6),matte(0x79ba52),-1.3,5.3,-.4)),at(90,44,100,.9,2));
-  L.scatter(group(mesh(cyl(.3,.4,2,8),matte(C.darkwood),0,1),mesh(cone(2,3.6,12),matte(0x3f8a5a),0,3.4),mesh(cone(1.5,3,12),matte(0x4f9c66),0,5.2)),at(60,46,105,.9,1.8));
-  [[C.coral,0xfff1d6],[C.sky,0xffe2b0],[C.amber,0xf6efe2]].forEach(([rf,w])=>L.scatter(group(mesh(rbox(6,4.4,5,.2,2),matte(w),0,2.2),mesh(extrude([[-3.7,0],[3.7,0],[0,3.4]],5.4,.12,2),matte(rf),0,4.4),mesh(rbox(1,2,1,.12,1),matte(C.red),1.7,7,.8),mesh(new THREE.BoxGeometry(1.2,2.3,.2),matte(C.darkwood),0,1.2,2.55),mesh(new THREE.BoxGeometry(1.1,1.1,.2),matte(C.navy),-1.9,2.5,2.52),mesh(new THREE.BoxGeometry(1.1,1.1,.2),matte(C.navy),1.9,2.5,2.52)),at(12,52,92,1,1.6)));
+  for(let i=0;i<26;i++){const a=i/26*PI*2+rnd()*.2,d=105+rnd()*95,w=26+rnd()*30;const h=mesh(new THREE.SphereGeometry(1,20,8,0,PI*2,0,PI/2),matte([0x8fc05a,0x7ab356,0xa9cc6a,0x6aa65c][i%4]),Math.sin(a)*d,-1,Math.cos(a)*d,0,rnd()*3,0,[w,9+rnd()*20,w*.8]);h.castShadow=false;L.group.add(h)}
+  const ring=(n,r0,r1,s0,s1)=>Array.from({length:n},()=>{const a=rnd()*PI*2,d=r0+rnd()*(r1-r0);return[Math.sin(a)*d,-.6,Math.cos(a)*d,rnd()*6,s0+rnd()*(s1-s0)]});
+  L.scatter(group(mesh(cyl(.35,.5,3,9),matte(C.darkwood),0,1.5),mesh(new THREE.SphereGeometry(2.2,12,7),matte(0x5da348),0,4.6),mesh(new THREE.SphereGeometry(1.5,9,6),matte(0x79ba52),1.2,5.7,.5),mesh(new THREE.SphereGeometry(1.4,9,6),matte(0x79ba52),-1.3,5.3,-.4)),ring(90,56,108,.9,2));
+  L.scatter(group(mesh(cyl(.3,.4,2,8),matte(C.darkwood),0,1),mesh(cone(2,3.6,12),matte(0x3f8a5a),0,3.4),mesh(cone(1.5,3,12),matte(0x4f9c66),0,5.2)),ring(60,58,110,.9,1.8));
+  [[C.coral,0xfff1d6],[C.sky,0xffe2b0],[C.amber,0xf6efe2]].forEach(([rf,w])=>L.scatter(group(mesh(rbox(6,4.4,5,.2,2),matte(w),0,2.2),mesh(extrude([[-3.7,0],[3.7,0],[0,3.4]],5.4,.12,2),matte(rf),0,4.4),mesh(rbox(1,2,1,.12,1),matte(C.red),1.7,7,.8),mesh(new THREE.BoxGeometry(1.2,2.3,.2),matte(C.darkwood),0,1.2,2.55),mesh(new THREE.BoxGeometry(1.1,1.1,.2),matte(C.navy),-1.9,2.5,2.52),mesh(new THREE.BoxGeometry(1.1,1.1,.2),matte(C.navy),1.9,2.5,2.52)),ring(12,62,98,1,1.6)));
   [[-62,34,-78,C.red],[74,42,-56,C.teal],[20,40,92,C.amber]].forEach(([x,y,z,c],i)=>{const b=group();for(let k=0;k<12;k++)b.add(mesh(new THREE.SphereGeometry(7,5,16,k*PI/6,PI/6).scale(1,1.12,1),k%2?matte(0xfff1d6):matte(c)));b.add(mesh(cyl(2.6,1.4,2.2,18),matte(c),0,-8),mesh(rbox(2.4,1.8,2.4,.3),matte(C.wood),0,-11.6));for(const q of[-1,1])for(const e of[-1,1])b.add(mesh(cyl(.07,.07,2.4,5),matte(C.darkwood),q,-9.9,e));const L2=new THREE.Group();L2.add(b);const o=group(),n0=L.dynamic.children.length;L.scatter(b,[[0,0,0,0,1]],{move:1});const ms=L.dynamic.children.slice(n0);L.live(o,t=>{for(const m of ms)m.position.set(x+Math.sin(t*.05+i)*6,y+Math.sin(t*.3+i*2)*1.5,z)});for(const m of ms){m.castShadow=false;m.frustumCulled=false}});
   // ---- gameplay spots
-  both(s=>{L.pad(s*4.5,0,s*-8.3,8.6,[s*-3.1,0]);L.pad(s*-15.6,0,s*-13,5.6,[s*-1.8,s*-3.4]);
-   spawn(s*-15,0,s*13.4,s*-2,s*13.6);spawn(s*9,0,s*-13.4,s*-4,s*-10);spawn(s*-20.7,R,s*-10.5,s*-20.7,s*4);spawn(s*-20.7,R,s*14,s*-8,s*18);spawn(s*0,T,s*-12,0,0);spawn(s*13,R,s*-18,0,s*-18);spawn(s*-11,R,s*-4,s*-4,0);spawn(s*14.6,0,s*-8,0,0);
-   L.shrine(s*-20.9,T,0,s>0?-PI/2:PI/2);L.health(s*-20.8,0,s*-8)});
+  both(s=>{const k=s>0?0:2,j=s>0?1:3,sp=(k,u,y,v,tu,tv)=>{const[x,z]=at(k,u,v),[a,b]=at(k,tu,tv);spawn(x,y,z,a,b)};
+   L.pad(s*4.5,0,s*-8.3,8.6,[s*-3.1,0]);L.pad(s*-16.4,0,s*-13.2,5.6,[s*-1.6,s*-3.6]);L.pad(s*(OX-2.6),0,s*(OZ-2.4),5.8,[s*-4,s*-3.8]);
+   spawn(s*-14.6,0,s*13.9,s*-2,s*13.6);spawn(s*9.6,0,s*-13.4,s*-4,s*-10);spawn(s*13.8,0,s*-8,0,0);
+   spawn(s*-(IX+1.8),R,s*-10.5,s*-(IX+1.8),s*4);spawn(s*-(IX+1.8),R,s*(IZ+1.5),s*-8,s*18);spawn(s*13,R,s*-(IZ+3.3),0,s*-(IZ+2));spawn(s*-11,R,s*-4,s*-4,0);spawn(0,T,s*-12,0,0);
+   sp(k,-12.2,0,Z+3.4,0,Z+3);sp(k,17.6,0,Z+3.4,0,Z+3);sp(j,10.6,0,X+3,0,X+2);sp(j,-11,0,X+3,0,X+2);sp(k,-1.6,T,OZ+1.4,0,0);
+   {const[x,z]=at(k,2.2,OZ+1.5);L.shrine(x,T,z,s>0?0:PI)}{const[x,z]=at(j,-3.4,X+2.6);L.shrine(x,0,z,s*PI/2)}L.health(s*-(IX+2.2),0,s*-8.8);L.health(s*-(X-2.4),T,0)});
   L.shrine(0,0,0);L.health(0,T,0);
  }};

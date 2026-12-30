@@ -1,6 +1,6 @@
 // Barriers of the palace: six crooked planks in every window (torn off one by one, nailed back by people), double doors with a price, and heaps of party junk that get up and fly away when paid.
 // One InstancedMesh for all planks, one BatchedMesh for doors, frames, signs and junk, one for the lit sign faces. Everything is built in start() behind the loading picture; play only moves it.
-//   tear(win,z) -> planks left · mend(win,a) -> true · mendAll(a) · openDoor(id,a) · openAll() · win.n = planks now (0..6), win.inside / win.floor = where you stand to mend · model(k,arg) for the viewer
+//   tear(win,z) -> planks left · shake(win,0..1) · mend(win,a) -> true · mendAll(a) · openDoor(id,a) · openAll() · win.n = planks now (0..6), win.inside / win.floor = where you stand to mend · model(k,arg) for the viewer
 import * as THREE from 'three';import {Z,G,bus,RULES,addUse,dropUse,stat,V} from './state.js';import {clamp,smooth,rng} from '../../util.js';import {burst} from '../../fx/particles.js';import {fuse} from '../../level.js';import * as kit from '../../kit.js';
 const PI=Math.PI,H=PI/2,{sin,cos,abs,min,max,hypot}=Math,Q4=THREE.Quaternion,M4=THREE.Matrix4,UP=V(0,1,0),ONE=V(1,1,1);
 export const BOARDS=6,MEND=.8;                         // planks per window, seconds of holding per plank
@@ -123,6 +123,8 @@ function moveBoard(X,b,dt){b.t+=dt;const K=b.K,f=b.rest.p.y;
   if(b.p.y<f){b.p.y=f;if(b.v.y<-2.2){b.v.y*=-.32;b.v.x*=.55;b.v.z*=.55;b.sp*=.4}else{b.v.y=0;const k=Math.exp(-9*dt);b.v.x*=k;b.v.z*=k;if(b.t>.9&&hypot(b.v.x,b.v.z)<.15&&abs(b.q.dot(b.rest.q))>.9995)b.m=REST}}if(b.t>4)b.m=REST}
  else if(b.m===BACK){if(b.t<0)return;const T=.34,u=min(1,b.t/T),e=u*u*(3-2*u);b.p.lerpVectors(b.p0,b.home.p,e);b.p.y+=sin(u*PI)*.35;b.p.addScaledVector(K.inn,sin(u*PI)*.5);q.setFromAxisAngle(K.inn,(1-e)*4);b.q.slerpQuaternions(b.q0,b.home.q,e).premultiply(q);if(u>=1){b.m=HOME;b.kick=1;K.shake=max(K.shake,.55);bus.emit('z:board',{win:K.w,n:K.w.n,a:b.a,pos:b.home.p})}}
  if(b.m===HOME){const s=K.shake*.5+b.kick,t=X.clock*46+b.j*2.1;b.p.copy(b.home.p).addScaledVector(K.inn,sin(t)*.022*s+.03*b.kick);q.setFromAxisAngle(K.inn,sin(t*.8+b.j)*.05*s);b.q.copy(b.home.q).premultiply(q)}setBoard(X,b)}
+/** Hands on the planks, fists on the wall beside them: everything that hangs there rattles. */
+export function shake(win,s=.5){const K=winOf(win);if(K)K.shake=max(K.shake,s)}
 /** brain.js lets arms reach through the gaps; the planks shake with every grab. */
 function grab(e){const K=e.v?.win&&e.v.mode==='window'&&winOf(e.v.win);if(K)K.shake=1}
 /** A shot that flies through a window rattles the plank it grazes. */
@@ -146,10 +148,10 @@ function moveDoor(X,K,dt){K.t+=dt;let busy=false;
  if(!busy)K.run=false}
 
 // ---- the part, as index.js calls it --------------------------------------------------------------------------------------
-export function init(scene){X0.scene=scene;bus.on('shot',rattle);bus.on('z:swipe',grab);if(typeof document!=='undefined')document.fonts?.load?.('80px "Lilita One"')?.then?.(()=>{if(signC&&faceM)drawSigns(signC)})}
+export function init(scene){X0.scene=scene;bus.on('shot',rattle);bus.on('z:swipe',grab);bus.on('z:bang',e=>shake(e.win,.3));if(typeof document!=='undefined')document.fonts?.load?.('80px "Lilita One"')?.then?.(()=>{if(signC&&faceM)drawSigns(signC)})}
 const X0={scene:null};
 export function start(){const P=Z.plan;if(S&&S.plan===P)reset(S);else{if(S){S.root.removeFromParent();S.mesh?.geometry.dispose();S.mesh?.dispose();S.bag?.dispose();S.face?.dispose()}S=build(P)}(X0.scene||G.scene)?.add(S.root);S.root.visible=true;
- for(const K of S.wins){const w=K.w,g=G.world?.ground?.(w.inside.x,w.floor+.6,w.inside.z);if(g!=null&&abs(g-w.floor)<.6)for(const b of K.list)b.rest.p.y=g+.045+b.j*.012;K.use=addUse({kind:'board',win:w,ry:w.ry,pos:w.inside.clone().addScaledVector(K.inn,-.35).setY(w.y+.35),r:1.8,hold:MEND,repeat:true,label:a=>w.n<BOARDS&&w.user?.mode!=='climb'?{text:'Put a board back',cost:0,icon:'board'}:null,act:a=>mend(w,a)})}
+ for(const K of S.wins){const w=K.w,g=G.world?.ground?.(w.inside.x,w.floor+.6,w.inside.z);if(g!=null&&abs(g-w.floor)<.6)for(const b of K.list)b.rest.p.y=g+.045+b.j*.012;K.use=addUse({kind:'board',win:w,ry:w.ry,pos:w.inside.clone().addScaledVector(K.inn,-.35).setY(w.y+.35),r:1.8,hold:MEND,repeat:true,label:a=>w.n<BOARDS&&!w.climbing&&w.user?.mode!=='climb'?{text:'Put a board back',cost:0,icon:'board'}:null,act:a=>mend(w,a)})}
  const W=G.world;let G0=W&&worlds.get(W);if(W&&!G0)worlds.set(W,G0=new Map());
  for(const K of S.doors){const d=K.d,h=d.h||3.4,th=d.junk?1.5:GATE;if(W?.gate){K.gate=G0.get(d.id);if(K.gate)K.gate.set(true);else G0.set(d.id,K.gate=W.gate(d.x,d.y,d.z,d.w,h,th,d.ry))}G.nav?.open?.('door:'+d.id);G.nav?.shut?.('door:'+d.id,{x:d.x,y:d.y,z:d.z,w:d.w,d:th,h,ry:d.ry});
   for(const[i,s]of[[0,1],[1,-1]])K.uses.push(addUse({kind:'door',door:d,ry:(d.ry||0)+(s>0?PI:0),pos:V(d.x,d.y+1.3,d.z).addScaledVector(K.n,s*(th/2+.15)),r:2.3,hold:.25,label:()=>K.open?null:{text:(d.junk?'Clear the way: ':'Open: ')+K['to'+i],cost:d.cost,icon:d.junk?'junk':'door'},act:a=>openDoor(d.id,a)}))}}

@@ -24,6 +24,8 @@ export const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 /** Can this person see this toy on their own part of the screen? */
 export function onScreen(o,a){const c=seatOf(o)?.camera,x=a.pos.x-o.pos.x,z=a.pos.z-o.pos.z,half=c?.fov?Math.min(1.1,Math.atan(Math.tan(c.fov*DEG/2)*(c.aspect||1.7))):.8;return Math.abs(wrapPi(Math.atan2(-x,-z)-o.yaw))<half*.95}
 let pathT=-1;   // only one bot may ask for a path per frame
+/** Where somebody was hurt in the last s seconds, nearest to p (match.js keeps the list), or null: "the action". */
+export function noise(p,s=6){const L=G.match?.heat;if(!L)return null;let b=null,bd=1e9;for(const h of L){if(G.time-h.t>s)continue;const d=flat(h,p);if(d<bd){bd=d;b=h}}return b}
 
 export class Bot{
  constructor(actor,difficulty='normal'){this.a=actor;this.setDifficulty(difficulty);
@@ -74,11 +76,11 @@ export class Bot{
   if(a.hp<a.maxHp*.4){const n=this.nearest(L?.healths);if(n&&n.d<45){if(this.goalKind==='health'&&this.path)return;this.tin=n.h;return this.route(e2.set(n.h.x,n.h.y,n.h.z),'health')}}
   if(G.mode==='rounds'&&(a.weapon.def?.tier||0)<2&&!(m&&m.vis&&flat(m.pos,a.pos)<12)){const n=this.nearest(L?.shrines);if(n&&n.d<38*this.nerve){this.box=n.h;if(this.goalKind==='shrine'&&this.path)return;return this.route(e2.set(n.h.x,n.h.y,n.h.z),'shrine')}}
   if(m&&t-m.last<4.5){const g=m.vis?this.target.pos:m.pos;if(this.goalKind==='chase'&&this.path&&g.distanceToSquared(this.goal)<9)return;return this.route(g,'chase')}
-  if(this.path&&(this.goalKind==='hunt'||this.goalKind==='roam')&&t-this.goalT<9)return;
-  // hunt: drift toward whoever the fewest bots are after, so the fight never dies down
-  let o=null,bs=1e9;for(const q of G.actors)if(this.foe(q)){let c=0;for(const b of G.actors)if(b.bot&&b!==a&&b.bot.prey===q)c++;const s=c*22+flat(q.pos,a.pos)*.5+rand(26);if(s<bs){bs=s;o=q}}this.prey=o;this.goalT=t;
-  if(o&&Math.random()<.75){const p=G.nav?.near?.(o.pos)||o.pos;if(this.route(p,'hunt'))return;this.next.plan=t+.02;return}
-  const r=G.nav?.random?.();if(r){if(!this.route(r,'roam'))this.next.plan=t+.02}}
+  if(this.path&&(this.goalKind==='hunt'||this.goalKind==='roam')){const age=t-this.goalT,q=this.prey;if(age<(this.goalKind==='roam'?5:9)&&!(this.goalKind==='hunt'&&age>2&&q&&(!this.foe(q)||flat(q.pos,this.goal)>11)))return}      // they have moved on: do not walk to where they were
+  // hunt: drift toward the noise, then toward whoever the fewest bots are after; the far end of a big map is no place to be alone
+  const near=noise(a.pos,6);let o=null,bs=1e9;for(const q of G.actors)if(this.foe(q)){let c=0;for(const b of G.actors)if(b.bot&&b!==a&&b.bot.prey===q)c++;const d=flat(q.pos,a.pos),s=c*17+d*.5+Math.max(0,d-24)*.8+rand(18)-(near&&flat(q.pos,near)<9?12:0);if(s<bs){bs=s;o=q}}this.prey=o;this.goalT=t;
+  if(o&&(Math.random()<.85||flat(o.pos,a.pos)>30)){const p=G.nav?.near?.(o.pos)||o.pos;if(this.route(p,'hunt'))return;this.next.plan=t+.02;return}
+  const r=o?G.nav?.random?.(o.pos,7,20):G.nav?.random?.();if(r){if(!this.route(r,'roam'))this.next.plan=t+.02}}
  /** Walk the path. Sets the wished direction; returns false when there is none. */
  follow(dt){const a=this.a,P=this.path,I=a.intent;if(!P)return false;let w=P[this.pi];if(!w)return this.path=null,false;this.segT+=dt;
   if(w.takeoff==='pad'&&!a.onGround&&a.vel.y>5&&P[this.pi+1]&&flat(w,a.pos)<2.5){w=P[++this.pi];this.segT=0}   // the pad caught us early

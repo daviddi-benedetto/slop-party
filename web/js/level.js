@@ -73,9 +73,13 @@ const solidMesh=(r,cast)=>{const m=new THREE.Mesh(weldAll(r.list,r.F),r.F.m);m.c
 /** Small or moving things: like kit's bake, with the shared paint. */
 export function fuse(root,o={}){const keep=[],L=pieces(root,[],keep),out=new THREE.Group(),inv=root.matrixWorld.clone().invert();for(const p of L)p.r=place(p,null,o.cell);
  for(const r of byFamily(L.filter(p=>p.r.I.length)))out.add(solidMesh(r,r.list.some(p=>p.cast)));for(const k of keep){const w=k.matrixWorld.clone();out.add(k);inv.clone().multiply(w).decompose(k.position,k.quaternion,k.scale)}out.userData={...root.userData};out.name=root.name;return out}
-/** Halve a list along its longer side until each part is small or lies within one neighbourhood. at(p)->[x,z], cost(p)->triangles */
-function regions(list,at,cost,max=5000,room=13){const out=[],cut=l=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,t=0;for(const p of l){const[x,z]=at(p);x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);t+=cost(p)}
-  if(l.length<2||t<max||Math.max(x1-x0,z1-z0)<room){out.push(l);return}const k=x1-x0>=z1-z0?0:1;l.sort((a,b)=>at(a)[k]-at(b)[k]);let h=0,i=0;while(i<l.length-1&&h<t/2)h+=cost(l[i++]);cut(l.slice(0,Math.max(1,i)));cut(l.slice(Math.max(1,i)))};cut(list);return out}
+/** Halve a list along its longer side until each part is small or lies within one neighbourhood; a part that reaches over half the map must be smaller still, or you would draw what is behind you. at(p)->[x,z], cost(p)->triangles */
+function regions(list,at,cost,max=5000,room=13,wide=1e9){const out=[],cut=l=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,t=0;for(const p of l){const[x,z]=at(p);x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);t+=cost(p)}
+  const w=Math.max(x1-x0,z1-z0);if(l.length<2||w<room||t<(w>wide?max*THIN:max)){out.push(l);return}const k=x1-x0>=z1-z0?0:1;l.sort((a,b)=>at(a)[k]-at(b)[k]);let h=0,i=0;while(i<l.length-1&&h<t/2)h+=cost(l[i++]);cut(l.slice(0,Math.max(1,i)));cut(l.slice(Math.max(1,i)))};cut(list);return out}
+const THIN=.5,WIDE=24,PLAIN=25;                                // see regions(); metres from which copies wear their simple shape
+/** Two shapes of the same thing: full near you, plain further away. three.js asks before every view it draws (isLOD), so six people each get their own answer; maps drawn from above (shadow, height) always get the full one. */
+class Fade extends THREE.Object3D{constructor(full,plain,ball){super();this.isLOD=this.autoUpdate=true;this.full=full;this.plain=plain;this.ball=ball;plain.visible=false;this.add(full,plain)}
+ update(c){const e=c.matrixWorld.elements,b=this.ball,o=b.center,far=c.isPerspectiveCamera===true&&Math.hypot(e[12]-o.x,e[13]-o.y,e[14]-o.z)-b.radius>PLAIN;this.full.visible=!far;this.plain.visible=far}}
 export class Level{
  constructor(){this.group=new THREE.Group();this.solid=[];this.ghosts=[];this.tris=0;this.spawns=[];this.pads=[];this.shrines=[];this.healths=[];this.killY=-12;this.sky={};this.tick=[];this.dynamic=new THREE.Group();this.surface=surface;this.many=[]}
  _col(g,m,ghost){g=g.index?g.toNonIndexed():g.clone();if(ghost)this.ghosts.push([this.tris,g.attributes.position.count/3]);this.tris+=g.attributes.position.count/3;for(const k of Object.keys(g.attributes))if(k!=='position')g.deleteAttribute(k);g.applyMatrix4(m);this.solid.push(g)}
@@ -99,7 +103,7 @@ export class Level{
   const M=new THREE.Matrix4().makeRotationY(ry);M.setPosition(x,y+h/2,z);this._col(new THREE.BoxGeometry(w,h,d),M,ghost)}
  /** Many copies of one prop. list: [[x,y,z,ry,scale],…]. Not solid: add L.block or L.cyl for trunks. o.move: the copies are animated later, so they are made now and stay one piece. */
  scatter(proto,list,o={}){if(!list.length)return;const b=proto.isGroup?proto:new THREE.Group().add(proto);if(o.move){const f=fuse(b),t=f.children.reduce((s,m)=>s+m.geometry.index.count/3,0);for(const r of regions([...list],p=>[p[0],p[2]],()=>t,2500,30))this._copies(f,r,true)}else this.many.push([b,list])}
- _copies(b,list,cast){const M=new THREE.Matrix4();for(const m of b.children){const I=new THREE.InstancedMesh(m.geometry,m.material,list.length);list.forEach((p,i)=>I.setMatrixAt(i,spot(p,M)));I.castShadow=cast&&m.castShadow;I.receiveShadow=true;I.computeBoundingSphere();this.dynamic.add(I)}}
+ _copies(b,list,cast,to=this.dynamic){const M=new THREE.Matrix4();for(const m of b.children){const I=new THREE.InstancedMesh(m.geometry,m.material,list.length);list.forEach((p,i)=>I.setMatrixAt(i,spot(p,M)));I.castShadow=cast&&m.castShadow;I.receiveShadow=true;I.computeBoundingSphere();to.add(I)}}
  /** Moving or animated object: not baked. fn(t,dt) runs every frame. */
  live(obj,fn){this.dynamic.add(obj);if(fn)this.tick.push(fn);return obj}
  spawn(x,y,z,yaw=0){this.spawns.push({x,y,z,yaw})}
@@ -120,10 +124,13 @@ export class Level{
   // copies: near and far apart; few small ones simply join the big lumps
   for(const[b,list]of this.many){const P=pieces(b),n=P.reduce((t,p)=>t+shape(p.g).I.length/3,0),near=[],mid=[],far=[];for(const p of list){const d=off(p[0],p[0],p[2],p[2]);(d<14?near:d<40?mid:far).push(p)}
    if(n*list.length<6500){const M=new THREE.Matrix4();for(const q of list){spot(q,M);for(const p of P)L.push({...p,M:M.clone().multiply(p.M),box:null})}continue}
-   [near,mid,far].forEach((l,i)=>{if(!l.length)return;const f=fuse(b,{cell:[0,.1,.26][i]}),t=f.children.reduce((s,m)=>s+m.geometry.index.count/3,0);for(const r of regions(l,p=>[p[0],p[2]],()=>t,i?8000:7000,i?40:14))this._copies(f,r,!i)})}
+   [near,mid,far].forEach((l,i)=>{if(!l.length)return;const f=fuse(b,{cell:[0,.1,.26][i]}),t=f.children.reduce((s,m)=>s+m.geometry.index.count/3,0);if(i){for(const r of regions(l,p=>[p[0],p[2]],()=>t,3200,40))this._copies(f,r,false);return}
+    const g=t>60?fuse(b,{cell:.1}):null,t2=g?g.children.reduce((s,m)=>s+m.geometry.index.count/3,0):t;
+    for(const r of regions(l,p=>[p[0],p[2]],()=>t,7000,14,WIDE)){if(t2>t*.7||(t-t2)*r.length<700){this._copies(f,r,true);continue}
+     const a=new THREE.Group(),c=new THREE.Group();this._copies(f,r,true,a);this._copies(g,r,false,c);const S=new THREE.Sphere();for(const m of a.children)S.radius<0?S.copy(m.boundingSphere):S.union(m.boundingSphere);stat.add(new Fade(a,c,S))}})}
   const near=[],far=[];for(const p of L){const g=p.g;if(!g.boundingBox)g.computeBoundingBox();bx.copy(g.boundingBox).applyMatrix4(p.M);const d=off(bx.min.x,bx.max.x,bx.min.z,bx.max.z),big=Math.max(bx.max.x-bx.min.x,bx.max.z-bx.min.z)>70;p.x=(bx.min.x+bx.max.x)/2;p.z=(bx.min.z+bx.max.z)/2;
    const away=d>14||(big&&!p.cast);p.r=place(p,away?null:hide,d>14&&!p.m.map?Math.min(.5,.0055*d):0);if(p.r.I.length)(away?far:near).push(p)}
-  for(const[set,cast,room]of[[near,true,13],[far,false,60]])for(const r of byFamily(set,p=>family(p.m).tint||!cast?'':p.cast))for(const l of regions(r.list,p=>[p.x,p.z],p=>p.r.I.length/3,cast?4500:7000,room))stat.add(solidMesh({F:r.F,list:l},cast&&l.some(p=>p.cast)));
+  for(const[set,cast,room]of[[near,true,13],[far,false,60]])for(const r of byFamily(set,p=>family(p.m).tint||!cast?'':p.cast))for(const l of regions(r.list,p=>[p.x,p.z],p=>p.r.I.length/3,cast?4500:3500,room,cast?WIDE:1e9))stat.add(solidMesh({F:r.F,list:l},cast&&l.some(p=>p.cast)));
   this.many.length=0;const out=new THREE.Group();out.add(stat,this.dynamic);this.root=out;this.collision=mergeGeometries(this.solid,false);const S=this.collision.userData.ghost=new Uint8Array(this.tris);for(const [a,n] of this.ghosts)S.fill(1,a,a+n);this.solid.length=0;this.packMs=performance.now()-t0;return this}}
 const _q=new THREE.Quaternion(),_s=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 function spot(p,M){_q.setFromAxisAngle(UP,p[3]||0);const s=p[4]??1;return M.compose(v.set(p[0],p[1],p[2]),_q,_s.set(s,s,s))}

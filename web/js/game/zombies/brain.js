@@ -2,9 +2,13 @@
 // what that person looks at, so some come from behind. Nobody is safe on a table, a car or a balcony for long: who cannot walk there leaps.
 // Written here for horde.js and the kinds:  z.mode 'rise' (out of the ground) | 'window' (walking to it, tearing boards, arms through) | 'climb' (through it) | 'chase' | 'leap' (in the air) | 'dead';
 //  z.modeT seconds in it (leap: below 0 = crouching for it, z.leapT = seconds in the air; climb takes CLIMB) · z.attack -1 | 0..1 (the blow lands at .45) · z.tear -1 | 0..1 (pulling a board) · z.stun seconds left
+//  z.pose what the body is busy with, z.poseP 0..1 inside one beat of it: 'tear' (hands on a plank, = z.tear) | 'bang' (fists on the wall beside the window) | 'reach' (arms through the gap or at somebody, = z.attack during a blow) | 'push' (shoving from behind) | 'climb' | null; z.lane -1|0|1 = left, middle, right at the window, else null
 //  z.flinch 1 -> 0 and z.hitDir (which way the shot flew) · z.step walk phase in radians, from the ground really covered · z.speed m/s now · z.crawl (legs gone) · z.target · z.lost seconds without any way to anybody
 import {Z,G,bus,RULES,HORDE,team,standing,reachable} from './state.js';import {makeActor} from '../state.js';import {damage,stepBody} from '../combat.js';import {baseStats} from '../stats.js';import {rand,clamp,wrapPi} from '../../util.js';import {KINDS} from './kinds.js';import {Vector3} from 'three';
-export const RISE=1.1,CLIMB=1.2,PULL=1.2;                                              // seconds: out of the ground, through a window, one board
+export const RISE=1.1,CLIMB=1.2,PULL=1.2,                                              // seconds: out of the ground, through a window, one board for one pair of hands
+ NEXT=.6,SIEGE=14;                                                             // seconds between two who climb in; after this many seconds in front of boards the whole window gives way (nailing alone never stops them for good)
+/** The watchdog: seconds without getting anywhere until a zombie is helped, and until it is taken away and comes in somewhere else. */
+export const HELP=6,AWAY=12;                                              // seconds: out of the ground, through a window, one board
 const GAP=.35,                                                                        // the same person is hit at most once in this time, however many stand around
  GRAV=15.7,LEAPG=20,WORK=1200,                                                        // WORK: spots of the distance maps worked out per step, for everybody together
  UP=1.35,DOWN=1.7;                                                                    // how far above and below their own feet arms still reach
@@ -18,29 +22,30 @@ export const cost={ms:0,moves:0};                                               
 export function spawn(kind,at,how='dirt',win=null){const k=KINDS[kind];if(!k)return null;const n=max(1,Z.round),s=k.height/1.65,sp=RULES.SPEED(n);
  const z=makeActor({name:k.name,char:'zombie',team:0x7fae5a,horde:true,side:HORDE,kind:k.id,def:k});
  Object.assign(z,{alive:true,height:k.height,radius:k.radius,scale:s,eye:k.height*.86,look:Math.random()*(k.looks||1)|0,seed:Math.random(),born:G.time,mode:'chase',modeT:0,attack:-1,tear:-1,rest:0,stun:0,slow:0,speed:0,step:rand(0,6.28),crawl:false,target:null,pickT:0,wayT:0,
-  run:Math.random()<sp,pace:Math.random()<sp?.45:rand(0,.18),zest:rand(.92,1.08),flank:Math.random()<.38,turnSide:Math.random()<.5?-1:1,to:new Vector3(),straight:false,noWay:0,lost:0,stuck:0,checkT:rand(0,.5),asideT:0,push:5.5,vx:0,vz:0,hitDir:new Vector3(0,0,1),legs:0,airT:0,cx:0,cz:0,firstBlow:0});
+  run:Math.random()<sp,pace:Math.random()<sp?.45:rand(0,.18),zest:rand(.92,1.08),flank:Math.random()<.38,turnSide:Math.random()<.5?-1:1,to:new Vector3(),straight:false,noWay:0,lost:0,stuck:0,checkT:rand(0,.5),asideT:0,push:5.5,vx:0,vz:0,hitDir:new Vector3(0,0,1),legs:0,airT:0,cx:0,cz:0,firstBlow:0,pose:null,poseP:0,lane:null,idle:0,ix:0,iz:0,helped:false,askT:0,openT:-1,climbT:CLIMB,birth:new Vector3()});
  z.stats=baseStats(null);z.stats.scale=s;z.maxHp=z.hp=z.stats.maxHp=Math.round(RULES.HP(n)*(k.hp||1));z.yaw=rand(0,6.28);
  enter(z,at,how,win);Z.horde.push(z);G.actors.push(z);k.born?.(z);bus.emit('z:spawn',{v:z,how:z.how});return z}
-function enter(z,at,how,win){z.vel.set(0,0,0);z.attack=z.tear=-1;z.modeT=0;z.win=null;z.lost=z.noWay=z.stuck=0;z.target=null;z.pickT=0;z.onGround=true;
+function enter(z,at,how,win){z.vel.set(0,0,0);z.attack=z.tear=-1;z.modeT=0;z.win=null;z.lost=z.noWay=z.stuck=z.idle=0;z.helped=false;z.lane=null;z.openT=-1;z.pose=null;z.target=null;z.pickT=0;z.onGround=true;
  if(how==='window'&&!win)win=nearWindow(at);if(how==='window'&&!win)how='dirt';z.how=how;
  if(how==='window'){z.win=win;const s=sin(win.ry),c=cos(win.ry),o=win.out;let ok=false;                                                                // out of the ground a few steps behind the window
   for(let i=0;i<6&&!ok;i++){const f=rand(.6,3.4),q=rand(-2.6,2.6);A1.set(o.x+s*f+c*q,o.y+1,o.z+c*f-s*q);const y=G.world.ground(A1.x,o.y+.6,A1.z);if(y!==null&&abs(y-o.y)<.6&&G.world.los(A2.set(o.x,o.y+1,o.z),A1)){z.pos.set(A1.x,y,A1.z);ok=true}}
   if(!ok)z.pos.set(o.x,o.y,o.z);z.yaw=win.ry;z.mode='rise'}
+ 
  else if(how==='hatch'){const y=at.y||0,h=G.world.ray(A1.set(at.x,y+.3,at.z),D.set(0,1,0),9);z.pos.set(at.x,y,at.z);if(h&&h.dist>z.height+1){z.pos.y=y+h.dist+.3-z.height;arc(z,A1.set(at.x,y,at.z),0,0)}else z.mode='rise'}
  else{z.pos.set(at.x,at.y||0,at.z);z.mode=how==='gate'?'chase':'rise'}
- sync(z)}
+ z.birth.copy(z.pos);sync(z)}
 const nearWindow=p=>{let b=null,bd=16;for(const w of Z.plan?.windows||[]){const d=min((w.x-p.x)**2+(w.z-p.z)**2,(w.out.x-p.x)**2+(w.out.z-p.z)**2);if(d<bd){bd=d;b=w}}return b};
 /** Bring a lost zombie in again somewhere else; without a place: a hole in an open room, away from everybody. */
 export function relocate(z,at=null,how=null,win=null){if(!z.alive)return false;if(!at){let bs=-1;for(const s of Z.plan?.spawns||[]){if(s.room&&Z.plan.rooms?.length&&!Z.open.has(s.room))continue;let d=1e9;for(const p of list)d=min(d,p.a.pos.distanceTo(s));const v=(d<7?0:60-min(d,60))+rand(0,14);if(v>bs){bs=v;at=s}}if(!at)return false;how||=at.how}
  leaveWindow(z);enter(z,at,how||'dirt',win);return true}
 /** After moving a body by hand: tell the physics that this was meant. */
 function sync(z){const s=z._phys;if(s){s.x=z.pos.x;s.y=z.pos.y;s.z=z.pos.z;s.off=0}z.vx=z.vel.x;z.vz=z.vel.z}
-export function start(){P.clear();list=[];crowd=null}
+export function start(){P.clear();list=[];crowd=null;stats.helped=stats.away=stats.burst=0;for(const w of Z.plan?.windows||[])Object.assign(w,{q:[],hands:0,climbing:0,busy:0,siege:0,at:false,free:0,user:null})}
 
 // ---------------------------------------------------------------- what they know about the people
 function watch(dt){const nav=G.nav,T=team();list.length=0;
- for(const a of T){if(!standing(a))continue;let p=P.get(a);if(!p){p={a,f:null,k:null,load:0,blowT:-9,hitT:-9,leapT:0,airT:0,foot:new Vector3().copy(a.pos),off:false,ft:-9,kt:-9};P.set(a,p)}
-  if(a.onGround){p.airT=0;p.foot.copy(a.pos)}else p.airT+=dt;list.push(p)}
+ for(const a of T){if(!standing(a))continue;let p=P.get(a);if(!p){p={a,f:null,k:null,load:0,blowT:-9,hitT:-9,leapT:0,airT:0,foot:new Vector3().copy(a.pos),hold:new Vector3().copy(a.pos),holdT:0,off:false,ft:-9,kt:-9};P.set(a,p)}
+  if(a.onGround){p.airT=p.holdT=0;p.foot.copy(a.pos)}else{p.airT+=dt;if(p.hold.distanceToSquared(a.pos)>.3){p.hold.copy(a.pos);p.holdT=0}else if((p.holdT+=dt)>.7){p.airT=0;p.foot.copy(a.pos)}}list.push(p)}                      // hanging on a steep roof or hovering on the spot counts as standing there
  if(!nav||!list.length)return;const N=nav.at.length-1;
  if(!crowd||crowd.length!==N){crowd=new Float32Array(N);P.forEach(p=>{p.f=p.k=null})}
  if((crowdT-=dt)<=0){crowdT=.3;crowd.fill(0);for(const z of Z.horde)if(z.alive&&z.mode==='chase'){const n=nav.node(z.pos);if(n>=0)crowd[n]++}for(const p of list)p.load=0;for(const z of Z.horde)if(z.alive&&z.target)P.get(z.target)&&P.get(z.target).load++}
@@ -59,14 +64,25 @@ function choose(z){const n=G.nav?G.nav.node(z.pos):-1,share=Z.horde.length/max(1
 const know=t=>P.get(t);
 
 // ---------------------------------------------------------------- one step
-export function step(dt){const t0=performance.now();clock+=dt;watch(dt);
+export function step(dt){const t0=performance.now();clock+=dt;watch(dt);sieges(dt);
  for(let i=Z.horde.length-1;i>=0;i--){const z=Z.horde[i];if(!z.alive){fallen(z,dt,i);continue}
   shoved(z,dt);stepBody(z,z.stats,dt);if(!z.alive)continue;z.modeT+=dt;z.stun=max(0,z.stun-dt);z.slow=max(0,z.slow-dt);z.rest=max(0,z.rest-dt);
-  const m=z.mode;if(m==='rise'){if(z.modeT>=RISE)mode(z,z.win?'window':'chase')}
+  z.pose=null;const m=z.mode;if(m==='rise'){if(z.win&&z.pos.distanceToSquared(z.birth)>.2){z.pos.copy(z.birth);sync(z)}if(z.modeT>=RISE)mode(z,z.win?'window':'chase')}      // out of the ground where it was put, whoever moved it since: once they all came up inside, staring at the boards from the wrong side
   else if(m==='window')atWindow(z,dt);else if(m==='climb')climb(z,dt);else if(m==='leap')fly(z,dt);
-  else if(!z.def.think?.(z,dt,api))chase(z,dt)}
+  else if(!z.def.think?.(z,dt,api))chase(z,dt);
+  guard(z,dt)}
  cost.ms=performance.now()-t0}
 const mode=(z,m)=>{z.mode=m;z.modeT=0};
+/** The watchdog, for every mode: who does not get anywhere and has nothing to do is helped after HELP seconds, and after AWAY comes in again somewhere else. */
+function guard(z,dt){if(!z.alive)return;const x=z.pos.x-z.ix,q=z.pos.z-z.iz,own=z.def.solo?2:1;
+ if(z.stun>0||(z.status.frost||0)>.4)return;if(x*x+q*q>.4||z.attack>=0||!list.length||z.mode==='chase'&&near(z,z.def.reach+.8)){z.ix=z.pos.x;z.iz=z.pos.z;z.idle=0;z.helped=false;return}
+ z.idle+=dt;if(z.idle>HELP*own&&!z.helped){z.helped=true;stats.helped++;if(z.mode==='window')freer(z,true);else if(z.mode!=='chase'){leaveWindow(z);z.win=null;z.onGround=true;mode(z,'chase')}else{z.wayT=0;z.turnSide*=-1;if(!z.def.solo&&ahead(z,A1,4))leap(z,A1,{up:1,wind:.1,force:true})}}
+ if(z.idle>AWAY*own){puff(z);stats.away++;relocate(z)}}
+export const stats={helped:0,away:0,burst:0};                                          // for tests: how often the watchdog had to help
+/** The spot n steps further along the way, else the nearest piece of floor. */
+function ahead(z,out,n){const N=G.nav,f=know(z.target)?.f;if(!N)return false;const a=N.node(z.pos,2.6);let c=a;for(let i=0;f&&c>=0&&i<n&&f.nx[c]>=0;i++)c=N.L[f.nx[c]].to;if(c>=0&&c!==a){N.spot(N.ns[c],out);return true}const p=N.near(z.pos);if(p)out.copy(p);return!!p}
+const near=(z,r)=>{for(const p of list){const a=p.a.pos;if(hypot(a.x-z.pos.x,a.z-z.pos.z)<r&&abs(a.y-z.pos.y)<2.2)return true}return false};
+const puff=z=>G.fx?.particles?.burst?.({pos:{x:z.pos.x,y:z.pos.y+.8,z:z.pos.z},n:8,colors:[0xbfe3a8,0xe8e2d0],kind:'puff',size:.3,size2:.9,speed:1.6,spread:1,life:.6,drag:2});
 /** Shots push, but only so much per second: a stream of bullets slows nobody to a halt. */
 function shoved(z,dt){if(z.stood&&!z.onGround&&z.vel.y<3.2&&!z.boom){z.onGround=true;z.vel.y=0}z.boom=false;                    // bullets do not lift them off their feet, blasts do
  z.push=min(5.5,z.push+2.4*dt);const x=z.vel.x-z.vx,q=z.vel.z-z.vz,l=hypot(x,q);if(l>.01){const m=min(l,z.push*(z.def.push??1))/l;z.push=max(0,z.push-l*m);z.vel.x=z.vx+x*m;z.vel.z=z.vz+q*m}}
@@ -101,9 +117,9 @@ function chase(z,dt,o=null){z.pickT-=dt;let t=z.target;if(!t||z.pickT<=0||!stand
   if(!z.straight&&G.nav&&p?.f){let f=p.f;z.left=f.way(z.pos,z.to);if(z.flank&&p.k.live&&z.left>6&&z.left<INF){const q=p.k.left(z.pos);if(q<z.left*2.6+14){p.k.way(z.pos,z.to);z.around=true}}}
   else if(z.straight){z.left=flat;z.to.leap=null}}
  let x=dx/flat,q=dz/flat,far=flat;
- if(z.straight){const lead=min(1,flat/7)*(z.seed>.55?.55:.15);const ax=dx+t.vel.x*lead,az=dz+t.vel.z*lead,l=hypot(ax,az)||1;x=ax/l;q=az/l;if(near||flat<(z.radius+t.radius)*1.05){x*=.15;q*=.15}}
+ if(z.straight){const lead=min(1,flat/7)*(z.seed>.55?.55:.15);const ax=dx+t.vel.x*lead,az=dz+t.vel.z*lead,l=hypot(ax,az)||1;x=ax/l;q=az/l;if(near||flat<(z.radius+t.radius)*1.05){const c=z.turnSide*.3,ox=x;x=x*.15-q*c;q=q*.15+ox*c;z.pose='reach';z.poseP=(clock*1.1+z.seed)%1}}                                      // not their turn yet: arms out, sideways around you
  else if(z.left<INF){const wx=z.to.x-z.pos.x,wz=z.to.z-z.pos.z;far=hypot(wx,wz)||.01;x=wx/far;q=wz/far;
-  if(z.to.leap&&far<.45&&z.onGround&&z.stun<=0){const L=z.to.leap;G.nav.spot(L.l,A1);if(leap(z,A1,{up:L.type===3?.12:L.type===4?1.2:.35,wind:L.type===3?0:.16}))return}
+  if(z.to.leap&&far<.45&&z.onGround&&z.stun<=0){const L=z.to.leap;G.nav.spot(L.l,A1);if(leap(z,A1,{up:L.type===3?.12:L.type===4?1.2:.35,wind:L.type===3?0:z.crawl?.5:.16,force:true}))return}
   if(far<.12){x*=.2;q*=.2}}
  // no way there: leap
  const stands=p&&p.airT<.4,no=!near&&stands&&z.onGround&&(z.left===INF||p.off&&z.left<4||flat<2.2&&abs(dy)>.9);
@@ -118,9 +134,9 @@ const over=(z,t)=>G.world.los(A1.set(z.pos.x,max(z.pos.y,t.pos.y)+1.7,z.pos.z),A
 const reaches=(z,flat,dy,more)=>flat<z.def.reach+more&&dy<(z.crawl?.9:UP*max(1,z.scale))&&dy>-DOWN;
 /** Standing still although it wants to walk: step aside, then hop over, in the end come in again where nobody looks. */
 function unstick(z,dt,flat,far,near){if((z.checkT-=dt)>0)return;z.checkT=.5;const m=hypot(z.pos.x-z.cx,z.pos.z-z.cz);z.cx=z.pos.x;z.cz=z.pos.z;if(m>.22*min(2,pace(z))||near||flat<2.4||z.stun>0||(z.status.frost||0)>.4){z.stuck=max(0,z.stuck-1);return}
- z.stuck+=.5;if(z.stuck===1||z.stuck===2){z.turnSide*=-1;z.asideT=.45;z.wayT=0}
- else if(z.stuck>=2.5&&z.left<INF&&G.nav){const f=know(z.target)?.f,n=G.nav.node(z.pos);let c=n;for(let i=0;f&&i<3&&f.nx[c]>=0;i++)c=G.nav.L[f.nx[c]].to;if(c>=0&&c!==n&&z.stuck<6){leap(z,G.nav.spot(G.nav.ns[c],A1),{up:.7,wind:.15});z.cx=1e9}
-  else if(z.stuck>=6&&(z.stuck>=12||!list.some(p=>G.world.los(A1.set(p.a.pos.x,p.a.pos.y+1.4,p.a.pos.z),A2.set(z.pos.x,z.pos.y+1.2,z.pos.z)))))relocate(z)}}
+ z.stuck+=.5;if(z.stuck<=1){z.turnSide*=-1;z.asideT=.45;z.wayT=0}
+ else if(z.stuck<6&&z.left<INF&&G.nav){if(ahead(z,A1,z.stuck<2?3:5)&&leap(z,A1,{up:.7,wind:.15,force:true}))z.cx=1e9}
+ else if(z.stuck>=6&&(z.stuck>=12||!list.some(p=>G.world.los(A1.set(p.a.pos.x,p.a.pos.y+1.4,p.a.pos.z),A2.set(z.pos.x,z.pos.y+1.2,z.pos.z)))))relocate(z)}
 
 // ---------------------------------------------------------------- hitting
 /** Begin an attack, if it is this one's turn. The blow lands at 45% of def.swing, so there is time to dash away. */
@@ -157,23 +173,42 @@ function fly(z,dt){const L=z.lp,t=z.modeT;z.vel.set(0,0,0);z.vx=z.vz=0;
  if(k>=1){z.pos.copy(L.b);z.onGround=true;z.airT=0;const fell=L.vy>5||L.a.y-L.b.y>2;z.stun=fell?.28:.05;mode(z,'chase');z.wayT=0;z.cx=1e9;z.vel.set(0,0,0);if(fell)bus.emit('z:land',{v:z,speed:8});if(z.win)z.mode='window'}sync(z)}
 
 // ---------------------------------------------------------------- windows
-function leaveWindow(z){if(z.win?.user===z)z.win.user=null}
-/** Behind a window: walk up to it, pull the boards off one by one, swipe at people who stand too close, climb in when it is open. */
-function atWindow(z,dt){const w=z.win,s=sin(w.ry),c=cos(w.ry),fx=w.x+s*.8,fz=w.z+c*.8,B=Z.parts?.boards;if(w.user&&(!w.user.alive||w.user.win!==w||w.user.mode!=='window'&&w.user.mode!=='climb'))w.user=null;
- const mine=w.user===z,dx=fx-z.pos.x,dz=fz-z.pos.z,d=hypot(dx,dz);
- if(!mine&&!w.user&&d<3)w.user=z;
- if(!mine&&w.user!==z){const i=(z.seed-.5)*3,tx=w.out.x+c*i-z.pos.x,tz=w.out.z-s*i-z.pos.z,l=hypot(tx,tz)||1;z.tear=-1;go(z,dt,tx/l,tz/l,l<.5?0:pace(z)*.8,l<.5?0:6);if(l<.5)face(z,-s,-c,dt);return}                    // somebody is at it: wait behind them
- if(d>.3){go(z,dt,dx/d,dz/d,min(pace(z),max(1.2,d*4)),6,false);if(z.modeT>9){z.pos.set(fx,w.out.y,fz);sync(z)}return}
- z.vel.x=z.vel.z=z.vx=z.vz=0;z.speed=0;face(z,-s,-c,dt,8);if(z.stun>0)return;
+function leaveWindow(z){if(z.win?.user===z)z.win.user=null;z.lane=null}
+/** Once per step: who is at which window, and for how long the boards have held. */
+function sieges(dt){for(const w of Z.plan?.windows||[]){w.q||=[];w.q.length=0;w.hands=0;w.climbing=0;w.first=null;w.busy=0;w.user=null}
+ for(const z of Z.horde){const w=z.win;if(!w?.q||!z.alive)continue;if(z.mode==='climb'){w.climbing++;w.user=z}else if(z.mode==='window'){if(z.lane!==null){w.busy|=1<<z.lane+1;w.hands++;w.user||=z;if(w.n>0)z.openT=-1;else if(z.openT>=0&&(!w.first||z.openT<w.first.openT))w.first=z}else z.qi=w.q.length;w.q.push(z)}}
+ for(const w of Z.plan?.windows||[]){if(!w.q.length||!(w.n>0))w.siege=0;else if(w.at)w.siege+=dt;w.at=false;
+  if(w.siege>SIEGE){w.siege=0;stats.burst++;const B=Z.parts?.boards;for(let i=0;w.n>0&&i<9;i++)B?.tear?B.tear(w,w.q[0]):w.n--}}}
+/** Is there wall to hammer on beside the window, and room to stand? Worked out once per window: sideways offsets in metres. */
+function walls(w){const s=sin(w.ry),c=cos(w.ry),y=w.out.y+1.1,L=[];for(const l of[-1.6,1.6,-2.45,2.45]){A1.set(w.out.x,y,w.out.z);A2.set(w.x+s*.85+c*l,y,w.z+c*.85-s*l);if(!G.world.los(A1,A2))continue;const h=G.world.ray(A2,D.set(-s,0,-c),1.4);if(h)L.push(l)}return w.walls=L}
+/** Too many here: is another window in plain sight with fewer in front of it? */
+function freer(z,must=false){const w=z.win;let b=null,bs=must?1e9:w.q.length-2.5;for(const o of Z.plan.windows){if(o===w||o.room&&Z.open.size&&!Z.open.has(o.room))continue;const d=hypot(o.out.x-z.pos.x,o.out.z-z.pos.z);if(d>26)continue;const v=(o.q?.length||0)+d*.12+(o.n||0)*.15;if(v>=bs)continue;
+  if(G.world.los(A1.set(z.pos.x,z.pos.y+.5,z.pos.z),A2.set(o.out.x,o.out.y+.5,o.out.z))&&G.world.los(A1.setY(z.pos.y+1.3),A2.setY(o.out.y+1.3))){bs=v;b=o}}
+ if(b){z.lane=null;z.tear=-1;z.win=b;z.modeT=0;return true}if(must){const s=sin(w.ry),c=cos(w.ry);z.pos.set(w.out.x-s*.6,w.out.y,w.out.z-c*.6);sync(z)}return false}
+/** Behind a window. Three abreast pull at the boards, each their own plank; beside them fists on the wall, behind them everybody shoves. Whoever stands too close inside is hit through the gaps. Open: one after the other, quickly. */
+function atWindow(z,dt){const w=z.win,s=sin(w.ry),c=cos(w.ry),B=Z.parts?.boards,v=pace(z),P=z.pos;if(!w.q){z.win=null;return mode(z,'chase')}
+ const ox=P.x-w.x,oz=P.z-w.z,out=ox*s+oz*c,side=ox*c-oz*s;                                                                          // metres in front of the wall and to the side, seen from the window
+ if(out<0){z.win=null;leaveWindow(z);return mode(z,'chase')}                                                                       // already inside
+ if(z.lane===null&&out<4&&abs(side)<4){let b=null,bd=1e9;for(const l of[0,-1,1])if(!(w.busy&1<<l+1)){const d=abs(side-l*.64);if(d<bd){bd=d;b=l}}if(b!==null){z.lane=b;w.busy|=1<<b+1;z.tear=-1}}
+ const beat=(n,p)=>{z.pose=n;z.poseP=p};
+ if(z.lane===null){z.tear=-1;if((z.askT-=dt)<=0){z.askT=rand(.7,1.3);if(w.q.length>4&&freer(z))return}                                          // no room at the boards
+  const W=w.walls||walls(w),i=z.qi||0,bang=i<W.length&&w.n>0,r=i-(w.n>0?W.length:0),u=clock*(3.4+z.seed)+z.seed*9,l=bang?W[i]:((r%3)-1)*.8+(r/3&1)*.4+sin(u*.43)*.3,f=bang?.85:1.55+(r/3|0)*.75+sin(u)*.34,tx=w.x+s*f+c*l-P.x,tz=w.z+c*f-s*l-P.z,d=hypot(tx,tz)||.01;
+  go(z,dt,tx/d,tz/d,d<.08?0:min(v,.5+d*4),0,d>.8);if(d>1.2){face(z,tx,tz,dt);return}face(z,-s,-c,dt,8);
+  if(bang){const h=z.poseP,p=(clock*(1.5+.5*z.seed)+z.seed)%1;beat('bang',p);if(p<h)bus.emit('z:bang',{v:z,win:w})}else beat('push',(u/6.2832)%1);return}
+ const l=z.lane*.64,tx=w.x+s*.8+c*l-P.x,tz=w.z+c*.8-s*l-P.z,d=hypot(tx,tz);
+ if(d>.3){go(z,dt,tx/d,tz/d,min(v,max(1.4,d*5)),6,d>1.6);return}
+ w.at=true;z.vel.x=z.vel.z=z.vx=z.vz=0;z.speed=0;P.x+=tx*min(1,8*dt);P.z+=tz*min(1,8*dt);sync(z);face(z,-s,-c,dt,8);if(z.stun>0)return;
  // arms through the gaps
- let t=null;for(const p of list){const a=p.a,ax=a.pos.x-w.x,az=a.pos.z-w.z,inn=-(ax*s+az*c),side=abs(ax*c-az*s);if(inn>0&&inn<1.75&&side<1.5&&abs(a.pos.y-w.out.y)<1.6){t=a;break}}
- if(z.attack>=0){const h=z.attack;z.attack+=dt/z.def.swing;if(h<.45&&z.attack>=.45&&t)blow(z,t,.7);if(z.attack>=1){z.attack=-1;z.rest=rand(.3,.8)}return}
+ let t=null;for(const p of list){const a=p.a,ax=a.pos.x-w.x,az=a.pos.z-w.z,inn=-(ax*s+az*c),q=abs(ax*c-az*s-l*.6);if(inn>0&&inn<1.75&&q<1.4&&abs(a.pos.y-w.out.y)<1.6){t=a;break}}
+ if(z.attack>=0){const h=z.attack;z.attack+=dt/z.def.swing;beat('reach',min(1,z.attack));if(h<.45&&z.attack>=.45&&t)blow(z,t,.7);if(z.attack>=1){z.attack=-1;z.rest=rand(.3,.8)}return}
  if(t&&(w.n??0)<6&&z.tear<0&&swipe(z,t))return;
- if((w.n??0)>0&&B?.tear){if(z.tear<0)z.tear=0;const h=z.tear;z.tear+=dt/(PULL*(z.run?.75:1));if(h<.6&&z.tear>=.6)B.tear(w,z);if(z.tear>=1)z.tear=-1;return}
- z.tear=-1;const L=z.lp||={a:new Vector3(),b:new Vector3()};L.a.copy(z.pos);L.b.set(w.x-s*1.05,w.y,w.z-c*1.05);const y=G.world.ground(L.b.x,w.out.y+1.2,L.b.z);L.b.y=y===null?w.out.y:y;mode(z,'climb');bus.emit('z:climb',{v:z,win:w})}
-function climb(z,dt){const w=z.win,L=z.lp,k=min(1,z.modeT/CLIMB),e=k<.35?0:k>.8?1:(k-.35)/.45,top=w.y-.05;z.onGround=false;z.vel.set(0,0,0);                                   // up, over the sill, down
+ if((w.n??0)>0&&B?.tear){if(z.tear<0){z.tear=0;z.pull=PULL*(z.run?.75:1)*rand(.85,1.2)/clamp(1+((w.siege||0)-4)*.25,1,3)}                             // the longer it holds, the madder they get
+  const h=z.tear;z.tear+=dt/z.pull;beat('tear',min(1,z.tear));if(h<.25&&z.tear>=.25)B.shake?.(w,.6);if(h<.6&&z.tear>=.6){B.tear(w,z);z.idle=0}if(z.tear>=1)z.tear=-1;return}
+ z.tear=-1;if(z.openT<0)z.openT=clock;if(clock<(w.free||0)||w.first&&w.first!==z){beat('reach',(clock*1.4+z.seed)%1);return}w.free=clock+NEXT;w.first=null;z.openT=-1;                                                // open: the next one goes when the one before is over the sill
+ z.climbT=CLIMB*(z.run?.8:1);const L=z.lp||={a:new Vector3(),b:new Vector3()};L.a.copy(P);const k=z.lane*.42;L.b.set(w.x-s*1.05+c*k,w.y,w.z-c*1.05-s*k);const y=G.world.ground(L.b.x,w.out.y+1.2,L.b.z);L.b.y=y===null?w.out.y:y;L.in=k;mode(z,'climb');bus.emit('z:climb',{v:z,win:w})}
+function climb(z,dt){const w=z.win,L=z.lp,k=min(1,z.modeT/z.climbT),e=k<.35?0:k>.8?1:(k-.35)/.45,top=w.y-.05;z.pose='climb';z.poseP=k;z.onGround=false;z.vel.set(0,0,0);                                   // up, over the sill, down
  z.pos.set(L.a.x+(L.b.x-L.a.x)*e,k<.4?L.a.y+(top-L.a.y)*sin(k/.4*1.571):k<.72?top:top+(L.b.y-top)*((k-.72)/.28)**2,L.a.z+(L.b.z-L.a.z)*e);
- if(k>.7)leaveWindow(z);if(k>=1){z.onGround=true;z.win=null;mode(z,'chase');z.airT=0;z.cx=1e9;z.wayT=0}sync(z)}
+ if(k>.35)z.lane=null;if(k>=1){z.onGround=true;leaveWindow(z);z.win=null;mode(z,'chase');z.airT=0;z.cx=1e9;z.wayT=0}sync(z)}
 
 /** A zombie fell (index.js calls this). */
 export function ko(e){const z=e.v;if(!z?.horde)return;leaveWindow(z);if(z.mode!=='dead')mode(z,'dead');z.def.ko?.(z,e)}
