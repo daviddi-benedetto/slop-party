@@ -55,7 +55,7 @@ function lonely(){let best=up[0],low=1e9;for(const a of up){let n=rand(1.5);for(
 /** One more zombie walks in. */
 function one(){const kind=which();if(!kind)return false;const s=place(R.focus&&standing(R.focus)?R.focus:lonely(),R.behind,false,kind==='pinata');if(!s)return false;const z=bring(kind,s);if(!z)return false;R.todo--;if(R.behind)z.run=true;return true}
 function bring(kind,s){const z=spawn(kind,s,s.how,s.win);if(!z)return null;s.used=G.time;
- if(s.win&&z.mode!=='window'&&z.mode!=='climb'){const w=s.win;z.pos.set(w.x-Math.sin(w.ry)*1.3,s.y,w.z-Math.cos(w.ry)*1.3)}      // a brain that knows no windows: put it inside, or it would stand outside for ever
+ if(s.win&&z.mode!=='window'&&z.mode!=='climb'&&z.mode!=='rise'){const w=s.win;z.pos.set(w.x-Math.sin(w.ry)*1.3,s.y,w.z-Math.cos(w.ry)*1.3)}      // a brain that knows no windows: put it inside, or it would stand outside for ever
  z.mark={x:z.pos.x,z:z.pos.z,t:0};return z}
 /** Which kind now. From round 4 on never one kind only: the second half brings another if chance did not. */
 function which(){const n=Z.round;if(Z.kind==='pinata')return KINDS.pinata?'pinata':KINDS.runner?'runner':pickKind(n)?.id;

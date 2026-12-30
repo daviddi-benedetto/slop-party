@@ -37,5 +37,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7fbdee;color-scheme:l
 /* the way into the menu: the sky lifts, the logo flies to its corner (js/ui/boot.js); until it lands the menu's own logo waits */
 html[data-boot] #ui .mn-logo{visibility:hidden}
 #boot.go{pointer-events:none}#boot.go .bt-sky{opacity:0;transition:opacity .75s ease-in-out .12s}#boot.go .bt-card,#boot.go .bt-load{opacity:0;transform:translate3d(0,3em,0);transition:transform .34s cubic-bezier(.5,0,.9,.5),opacity .3s}
+/* sizes for the sofa (1.4) */
+#boot{font-size:calc(var(--b)*1.5)}.bt-card{width:calc(var(--b)*34)}.bt-card>b{font-size:.84em}.bt-load{width:calc(var(--b)*24)}.bt-load h1{font-size:1.36em}.bt-walk>i{width:2em}
 @media (max-aspect-ratio:1/1){#boot{--b:min(2.1vw,14px)}.bt-card,.bt-load{left:6vw;right:6vw;width:auto}.bt-card{bottom:calc(6vh + 8em)}.bt-c{scale:1.8}}
 @media (prefers-reduced-motion:reduce){.bt-l>i,.bt-walk>i,.bt-load span i,.bt-drop{animation:none}}
