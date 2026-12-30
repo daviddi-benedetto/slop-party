@@ -106,12 +106,12 @@ function drawSparks(dt){for(const s of sparks){if(!s.on)continue;s.t+=dt;if(s.t<
 const nums=[...Array(30)].map(()=>({v:null,s:null,kind:'',total:0,t:9,punch:0,p:new V3(),head:0,ko:false,rise:0,tilt:0,c:new THREE.Color(),side:1})),NC=new THREE.Color();
 const tint=(n)=>n.kind==='burn'?0xff8a2b:n.kind==='poison'?0x9be03c:n.head>0?0xff5236:n.total>=120?0xff8a2b:n.total>=60?0xffc22e:0xfff0cf;
 const group=k=>k==='burn'||k==='poison'?k:'';
-function number(e,s){if(G.settings?.numbers===false)return;const k=group(e.kind);let n=null;for(const q of nums)if(q.v===e.v&&q.s===s&&q.kind===k&&q.t<.85&&!q.ko){n=q;break}
- if(!n){n=nums.reduce((a,b)=>a.t>b.t?a:b);n.v=e.v;n.s=s;n.kind=k;n.total=0;n.head=0;n.ko=false;n.rise=0;n.punch=0;n.side=k==='burn'?-1:k==='poison'?-1:1;n.p.copy(e.v.pos)}
+function number(e,s){if(G.settings?.numbers===false)return;const k=group(e.kind),z=!!e.v.horde;if(z&&k)return;let n=null;for(const q of nums)if(q.v===e.v&&q.s===s&&q.kind===k&&q.t<.85&&!q.ko){n=q;break}
+ if(!n){if(z){let c=0,old=null;for(const q of nums)if(q.s===s&&q.v?.horde&&q.t<.9){c++;if(!old||q.t>old.t)old=q}if(c>=4)n=old}n||=nums.reduce((a,b)=>a.t>b.t?a:b);n.v=e.v;n.s=s;n.kind=k;n.total=0;n.head=0;n.ko=false;n.rise=0;n.punch=0;n.side=k==='burn'?-1:k==='poison'?-1:1;n.p.copy(e.v.pos)}
  n.total+=e.dmg;n.t=0;n.punch=min(1.25,max(n.punch,.45)+clamp(e.dmg/70,.12,.8));n.tilt=rand(-.12,.12);if(e.head)n.head=.9;if(e.killed)n.ko=true}
-function drawNumbers(dt){for(const n of nums){const end=n.ko?1.15:.95;if(n.t>=end+.25){n.v=null;continue}n.t+=dt;n.punch=max(0,n.punch-dt*6.5);n.head-=dt*.4;const v=n.v,s0=n.s;if(!v||!s0?.on)continue;const cam=s0.camera,P=cam.projectionMatrix.elements[5]*sqrt(s0.view.h);eye=G.seats.length>1?s0.i+1:0;   // a small view gets bigger digits
+function drawNumbers(dt){for(const n of nums){const z=n.v?.horde?.62:1,end=(n.ko?1.15:.95)*z;if(n.t>=end+.25){n.v=null;continue}n.t+=dt;n.punch=max(0,n.punch-dt*6.5);n.head-=dt*.4;const v=n.v,s0=n.s;if(!v||!s0?.on)continue;const cam=s0.camera,P=cam.projectionMatrix.elements[5]*sqrt(s0.view.h);eye=G.seats.length>1?s0.i+1:0;   // a small view gets bigger digits
  if(!n.ko&&v.alive)n.p.copy(v.pos);n.rise+=dt*(n.ko?.55:.12);va.copy(n.p);va.y+=(v.height||1.65)*(n.kind?.55:.98);
- const d=max(1.2,va.distanceTo(cam.position)),out=clamp((n.t-end)/.25,0,1),big=n.kind?.62:1+min(.25,n.total/500)+(n.ko?.15:0),h=.135*d/P*(d>9?(9/d)**.28:1)*big*(1+.5*n.punch*n.punch)*(1-out*.75);
+ const d=max(1.2,va.distanceTo(cam.position)),out=clamp((n.t-end)/.25,0,1),big=(n.kind?.62:1+min(.25,n.total/500)+(n.ko?.15:0))*z,h=.135*d/P*(d>9?(9/d)**.28:1)*big*(1+.5*n.punch*n.punch)*(1-out*.75);
  const s=String(max(1,Math.round(n.total)));NC.setHex(tint(n));let w=0;for(const c of s)w+=GW[c]*h;const hd=n.head>0&&!n.kind,sw=hd?h*.62:0;
  const ox=n.side*(.4*(v.scale||1)+d*.012+(w+sw)*.5),oy=n.rise+out*h*.8,al=1-out*out;let x=ox-(w+sw)/2;
  if(hd){col.setHex(0xffc22e);quad(va,'star',x+sw*.42,oy-h*.02,h*.72,h*.69,col,al,n.tilt,true);x+=sw}
@@ -128,13 +128,13 @@ const R=a=>{let r=rec.get(a);if(!r)rec.set(a,r={budget:10,ice:0,bub:0,ember:0,br
 function stepStatus(dt){let ni=0,nf=0;const t=G.time,many=G.seats.length>1;
  for(const a of G.actors){const r=R(a);r.budget=min(12,r.budget+dt*45);r.seen=t;const st=a.status||{},seat=seatOf(a),in_=!!seat&&!seat.rig?.third,own=in_&&!many,far=eyeDist(a.pos);eye=in_&&many?-seat.i-1:0;   // nobody has their own crust or flames in front of their nose
   const f=a.alive&&(st.frost>0||st.frostT>0)?clamp(.35+(st.frost||0),0,1):0;if(!f&&r.ice>.3){shatter(a,own?.3:1);r.ice=0}r.ice=f?min(f,r.ice+dt*3.2):0;
-  if(r.ice>0&&!own&&ni<IN){for(const c of CRUST){const g=clamp((r.ice-c.at*.6)/.4,0,1);if(g<=0||(far>30&&c.at>.6))continue;const s=c.s*easeOutBack(g);mt.multiplyMatrices(frame(a,c.h),c.m).scale(sc.set(s,s*1.05,s));if(ni<IN){iceW.array[ni]=eye;ice.setMatrixAt(ni++,mt)}}
+  if(r.ice>0&&!own&&ni<IN){for(const c of CRUST){const g=clamp((r.ice-c.at*.6)/.4,0,1);if(g<=0||((far>30||a.horde)&&c.at>(a.horde?.3:.6)))continue;const s=c.s*easeOutBack(g);mt.multiplyMatrices(frame(a,c.h),c.m).scale(sc.set(s,s*1.05,s));if(ni<IN){iceW.array[ni]=eye;ice.setMatrixAt(ni++,mt)}}
    if((r.breath-=dt)<0){r.breath=rand(.25,.5);va.setFromMatrixPosition(frame(a,1));pt({pos:va,n:2,colors:[0xeafaff,0xc4ecff],kind:'puff',size:.1,size2:.34,speed:.5,spread:1,life:.8,gravity:-.4,drag:2,jitter:.3})}}
-  if(a.alive&&st.burn>0&&!own){const s=a.scale||1,n=far>30?8:20;for(let k=0;k<n&&nf<FN;k++){const q=t*(1.7+.5*sin(k*7))+k*.377,ph=q%1,c=Math.floor(q),h=sin(c*127.1+k*311.7+a.id*17)*43758.5,u=h-Math.floor(h),an=u*TAU*3,y=.1+((u*7)%1)*1.3,rr=y>.95?.4-.35*max(0,y-1.15):.36;
+  if(a.alive&&st.burn>0&&!own){const s=a.scale||1,n=far>30?a.horde?3:8:a.horde?7:20;for(let k=0;k<n&&nf<FN;k++){const q=t*(1.7+.5*sin(k*7))+k*.377,ph=q%1,c=Math.floor(q),h=sin(c*127.1+k*311.7+a.id*17)*43758.5,u=h-Math.floor(h),an=u*TAU*3,y=.1+((u*7)%1)*1.3,rr=y>.95?.4-.35*max(0,y-1.15):.36;
     const z=(.24+.2*((u*13)%1))*sin(PI*min(1,ph*1.15+.02))**.65*s*(y>1.05?1.3:1);if(z<=.01)continue;const lift=ph*ph*.55;va.set(a.pos.x+cos(an)*rr*s-a.vel.x*ph*.045,a.pos.y+(y+lift)*s,a.pos.z+sin(an)*rr*s-a.vel.z*ph*.045);
     qa.setFromEuler(E.set(-a.vel.z*.04+sin(an)*.25,an,a.vel.x*.04-cos(an)*.25));mt.compose(va,qa,sc.set(z,z*1.5,z));flame.instanceColor.setXYZ(nf,ph,u,0);flameW.array[nf]=eye;flame.setMatrixAt(nf++,mt)}
-   if((r.ember-=dt)<0){r.ember=.09;va.set(a.pos.x,a.pos.y+1.15*s,a.pos.z);pt({pos:va,n:1,colors:[0xffb03a,0xff7a2a],kind:'spark',size:.035,size2:.01,speed:1.6,dir:UP,spread:.6,life:.6,gravity:-1.5,drag:1,jitter:.35,glow:3});if(Math.random()<.35)pt({pos:va.setY(va.y+.5*s),n:1,colors:[0x9a8d8c,0xb5a7a2],kind:'puff',size:.1,size2:.4,speed:1.2,dir:UP,spread:.3,life:.9,gravity:-1.2,drag:1,jitter:.2})}}
-  if(a.alive&&st.poison>0&&!own&&(r.bub-=dt)<0){r.bub=rand(.02,.06)*(far>30?2:1);const s=a.scale||1,an=rand(TAU),y=rand(.25,1.4),q=y>.95?.43-.3*max(0,y-1.15):.4;bubble.add(a.pos.x+cos(an)*q*s,a.pos.y+y*s,a.pos.z+sin(an)*q*s,cos(an)*.35+a.vel.x*.5,rand(.2,.5),sin(an)*.35+a.vel.z*.5,pick([0x6fc91c,0x55b416,0x9be03c]),rand(.08,.23)*s,rand(.55,1.05))}}
+   if((r.ember-=dt)<0){r.ember=a.horde?.4:.09;va.set(a.pos.x,a.pos.y+1.15*s,a.pos.z);pt({pos:va,n:1,colors:[0xffb03a,0xff7a2a],kind:'spark',size:.035,size2:.01,speed:1.6,dir:UP,spread:.6,life:.6,gravity:-1.5,drag:1,jitter:.35,glow:3});if(Math.random()<.35)pt({pos:va.setY(va.y+.5*s),n:1,colors:[0x9a8d8c,0xb5a7a2],kind:'puff',size:.1,size2:.4,speed:1.2,dir:UP,spread:.3,life:.9,gravity:-1.2,drag:1,jitter:.2})}}
+  if(a.alive&&st.poison>0&&!own&&(r.bub-=dt)<0){r.bub=rand(.02,.06)*(far>30?2:1)*(a.horde?5:1);const s=a.scale||1,an=rand(TAU),y=rand(.25,1.4),q=y>.95?.43-.3*max(0,y-1.15):.4;bubble.add(a.pos.x+cos(an)*q*s,a.pos.y+y*s,a.pos.z+sin(an)*q*s,cos(an)*.35+a.vel.x*.5,rand(.2,.5),sin(an)*.35+a.vel.z*.5,pick([0x6fc91c,0x55b416,0x9be03c]),rand(.08,.23)*s,rand(.55,1.05))}}
  if(rec.size>G.actors.length)for(const[a,r]of rec)if(r.seen!==t)rec.delete(a);
  eye=0;flush(ice,ni,iceW);flush(flame,nf,flameW)}
 function shatter(a,k=1){const s=a.scale||1;for(let i=0;i<16*k;i++){const an=rand(TAU),y=rand(.2,1.5);shard.add(a.pos.x+cos(an)*.32*s,a.pos.y+y*s,a.pos.z+sin(an)*.32*s,cos(an)*rand(1.5,4)+a.vel.x*.4,rand(1,4.5),sin(an)*rand(1.5,4)+a.vel.z*.4,pick([0xbfeaff,0xe6f8ff,0x9fdcff]),rand(.08,.2)*s,rand(1.2,2.2))}
@@ -150,7 +150,7 @@ const light=(c,k)=>col.setHex(c).lerp(NC.setHex(0xffffff),k).getHex(),shades=new
 const shade=c=>{let s=shades.get(c);if(!s)shades.set(c,s=[c,c,light(c,.4),col.setHex(c).multiplyScalar(.62).getHex()]);return s};
 const skins=new Map(),skin=v=>{const k=v.char+v.team+(v.look?v.look.skin+v.look.hairColor:'');let s=skins.get(k);if(!s){const f=v.look?[hexOf(v.look,'skin'),hexOf(v.look,'hairColor')]:FUR[v.char]||FUR.Bear;skins.set(k,s={fur:[f[0],f[0],f[1]],felt:[f[0],v.team,v.team,f[1]],btn:[v.team,v.team,0xffb52e,0xfff1d6]})}return s};
 function onHit(e){const v=e.v;if(!v?.pos)return;const kind=e.kind||'',dot=kind==='burn'||kind==='poison'||kind==='frost',by=e.a&&e.a!==v?seatOf(e.a):null;if(by&&e.dmg>0)number(e,by);
- if(e.killed)return;// the knockout does the rest
+ if(e.killed||v.horde&&G.fx.goo)return;// the knockout does the rest; zombies answer in fx/goo.js
  const r=R(v),c=skin(v),vs=seatOf(v),inside=!!vs&&!vs.rig?.third,s=v.scale||1,pw=clamp((e.dmg||8)/45,.2,1.7);from.copy(e.pos||v.pos);if(!e.pos)from.y+=.9*s;
  const far=near(from),me=inside&&G.seats.length<2;if(far>70)return;if(inside&&!me)eye=-vs.i-1;
  try{if(kind==='poison'){if(!me)for(let i=0;i<4;i++)bubble.add(from.x+rand(-.3,.3)*s,from.y+rand(-.3,.4)*s,from.z+rand(-.3,.3)*s,rand(-.6,.6),rand(.4,1),rand(-.6,.6),0x9be03c,rand(.08,.2),rand(.4,.8));return}
@@ -171,7 +171,7 @@ const vb2=new V3();
 function headStars(p,far=0,n=7){const cam=eyeNear(p);if(!cam)return;const X=vR.setFromMatrixColumn(cam.matrixWorld,0),Y=vY.setFromMatrixColumn(cam.matrixWorld,1),o=rand(TAU);for(let i=0;i<n;i++){const a=o+i/n*TAU,v=rand(3.4,4.8),x=cos(a)*v,y=sin(a)*v;starP.add(p.x+X.x*cos(a)*.15,p.y+.1+Y.y*sin(a)*.15,p.z+X.z*cos(a)*.15,X.x*x+Y.x*y,X.y*x+Y.y*y+2.2,X.z*x+Y.z*y,pick(GOLD),rand(.13,.2)*(1+min(.6,far*.015)),rand(.9,1.5))}
  spark(p,1.15,0xffc93a,.3,true)}
 const vR=new V3(),vY=new V3();
-function onKO(e){const v=e.v;if(!v?.pos)return;const s=v.scale||1,c=skin(v),k=shade(e.a?.team??0xffb52e),vs=seatOf(v),inside=!!vs&&!vs.rig?.third,me=inside&&G.seats.length<2;R(v).budget=0;if(R(v).ice>.2){shatter(v);R(v).ice=0}
+function onKO(e){const v=e.v;if(!v?.pos)return;const s=v.scale||1,c=skin(v),k=shade(e.a?.team??0xffb52e),vs=seatOf(v),inside=!!vs&&!vs.rig?.third,me=inside&&G.seats.length<2;R(v).budget=0;if(R(v).ice>.2){shatter(v,v.horde?.5:1);R(v).ice=0}if(v.horde&&G.fx.goo)return;
  from.set(v.pos.x,v.pos.y+.9*s,v.pos.z);if(e.head&&e.pos)from.lerp(e.pos,.6);const far=near(from),lod=far>45?.45:1;if(e.dir)dv.copy(e.dir).multiplyScalar(.45);else dv.set(0,0,0);dv.y+=.2;const z=.35*s;
  fling(fluff,30*lod|0,STUFF,.14*s,.36*s,5.2,3,2.6,5,z);fling(fluff,12*lod|0,c.fur,.09*s,.17*s,5.6,3,2,3.6,z);fling(patch,9*lod|0,c.felt,.17*s,.29*s,5.4,3.6,4,7,z);fling(button,6*lod|0,c.btn,.12*s,.17*s,5.8,4,4.5,7,z);fling(button,2,[0x17151a],.13*s,.15*s,4.6,4.8,5,7,z);// the last two are its eyes
  fling(starP,(e.head?11:6)*lod|0,GOLD,.15,.24,6,3.6,1.8,3,z);dv.multiplyScalar(.5);fling(conf,(me?40:70)*lod|0,[...k,...k,0xfff1d6,0xffc53a],.075,.125,8.5,5.4,2.8,4.6,z);

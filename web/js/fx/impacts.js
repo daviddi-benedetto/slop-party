@@ -1,7 +1,7 @@
 // What shots do to the world: carved decals (one draw call, lit, with parallax depth), chips and dust in the colour of the surface, and small toy fires.
 // Others may call: decal({pos,normal,kind,size,…}), fire({pos,normal,size,life}), surfaceAt(pos,normal) -> {fam,colors,…}.
 import * as THREE from 'three';import {mergeGeometries} from './../../vendor/addons/BufferGeometryUtils.js';import {MeshBVH} from 'three-mesh-bvh';
-import {bus,clamp,rand,pick,TAU,smooth} from '../util.js';import {G} from '../game/state.js';import {eyeDist} from './particles.js';
+import {bus,clamp,rand,pick,TAU,smooth} from '../util.js';import {G} from '../game/state.js';import {eyeDist} from './particles.js';import {wore} from '../level.js';
 const MAX=250,CELL=256,FIRES=40,LIFE=16;
 const V=()=>new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 const burst=o=>G.fx?.particles?.burst?.(o);
@@ -99,7 +99,7 @@ function readLevel(){const L=G.level,root=L?.root?.children?.[0];if(!root||L===r
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));R={bvh:new MeshBVH(g,{maxLeafTris:8,strategy:0}),ix:g.index,ms,from}}
 function probe(o,d,max){if(!R){const h=G.world?.ray?.(o,d,max);if(!h)return null;hit.point.copy(h.point);hit.normal.copy(h.normal);hit.mat=null;return hit}
  ray.origin.copy(o);ray.direction.copy(d);const h=R.bvh.raycastFirst(ray,THREE.FrontSide,0,max);if(!h)return null;hit.point.copy(h.point);hit.normal.copy(h.face.normal);
- const f=R.ix.getX(h.faceIndex*3)/3;let a=0,b=R.from.length-1;while(a<b){const m=a+b+1>>1;R.from[m]<=f?a=m:b=m-1}hit.mat=R.ms[a].material;return hit}
+ const f=R.ix.getX(h.faceIndex*3)/3;let a=0,b=R.from.length-1;while(a<b){const m=a+b+1>>1;R.from[m]<=f?a=m:b=m-1}const w=R.ms[a];hit.mat=(w.geometry.userData.src?wore(w,f-R.from[a]):null)||w.material;return hit}      // packed meshes remember what every triangle wore, so a red sofa gives red dust
 let c1=null;
 function average(tex,out){try{const i=tex?.image;if(!i)return out;c1||=Object.assign(document.createElement('canvas'),{width:4,height:4}).getContext('2d',{willReadFrequently:true});c1.clearRect(0,0,4,4);c1.imageSmoothingQuality='high';c1.drawImage(i,0,0,4,4);const d=c1.getImageData(0,0,4,4).data;let r=0,g=0,b=0;for(let k=0;k<64;k+=4){r+=d[k];g+=d[k+1];b+=d[k+2]}return out.multiply(col2.setRGB(r/4080,g/4080,b/4080,THREE.SRGBColorSpace))}catch{return out}}
 const shades=(c,...k)=>k.map(s=>s>1?new THREE.Color().copy(c).lerp(new THREE.Color(1,1,1),s-1).getHex():new THREE.Color().copy(c).multiplyScalar(s).getHex());
@@ -160,7 +160,7 @@ function onImpact(e){if(!D||!e?.pos)return;const d=e.def||e.a?.weapon?.def,st=e.
  if(e.dir)I.copy(e.dir);else if(e.a?.pos)I.set(pos.x-e.a.pos.x,pos.y-e.a.pos.y-(e.a.eye||1.4),pos.z-e.a.pos.z);else I.copy(N).negate();I.normalize();DIR.copy(I).addScaledVector(N,-2*I.dot(N)).multiplyScalar(.55).add(N).normalize();
  let p=knife?1:clamp(Math.sqrt((d?.damage||22)/24),.72,2)*(pel?.8:1)*(d?.rpm>700?.85:1)*Math.sqrt(st?.size||1);p=clamp(p,.5,2.6);
  load=Math.min(load+1,30);dust.opacity=mine?.6:1;dust.size2=mine?.27:.34;flash.size=mine?.15:.2;   // your own dust sits right on your aim: thinner, so you still see what you shot at
- let n=(mine?1:.7)*(pel?.55:1)*(dist>40?.35:dist>22?.65:1)*(load>12?.5:1);              // fewer bits when far away or very busy
+ let n=(mine?1:.7)*(pel?.55:1)*(dist>40?.35:dist>22?.65:1)*(load>12?.5:1)*(G.Z?.on?.7:1);              // fewer bits when far away or very busy
  const c=d?.proj?.color??0xffb52e,T=tones(c),A=ANSWER[s.fam]||ANSWER.stone,big=!e.melee&&((d?.proj?.explode||0)>.9||st?.explode>.9);
  if(big&&kind!=='goo'){send(chips,pos,4*n,s.colors,p);return}                                                       // the explosion makes its own mark
  switch(kind){
@@ -187,7 +187,7 @@ function onBounce(e){if(!D||!e?.pos)return;N.copy(e.normal||UP).normalize();pos.
 function onExplode(e){const p=e.def?.proj;if(!D||!e?.pos||!e.def||e.wave||(e.r||0)<1.2||p?.frost||p?.pull||p?.sticky||e.kind==='frost')return;
  // a hammer cracks the ground under it; a hot blast leaves a few flames on the ground around it
  if(e.def.cls==='melee'||p?.kind==='melee'){const h=probe(O.copy(e.pos).setY(e.pos.y+.6),Q.set(0,-1,0),2.4);if(h)onSlam({pos:h.point,size:1.5});return}
- const n=Math.min(5,1+(e.r|0)),a0=rand(TAU);for(let i=0;i<n;i++){const a=a0+i/n*TAU+rand(-.4,.4),r=e.r*rand(.2,.5);O.set(e.pos.x+Math.cos(a)*r,e.pos.y+.7,e.pos.z+Math.sin(a)*r);const h=probe(O,Q.set(0,-1,0),2.6);if(h)fire({pos:h.point,normal:h.normal,size:rand(.35,.7),life:rand(1.4,2.2)})}}
+ const n=Math.min(G.Z?.on?2:5,1+(e.r|0)),a0=rand(TAU);for(let i=0;i<n;i++){const a=a0+i/n*TAU+rand(-.4,.4),r=e.r*rand(.2,.5);O.set(e.pos.x+Math.cos(a)*r,e.pos.y+.7,e.pos.z+Math.sin(a)*r);const h=probe(O,Q.set(0,-1,0),2.6);if(h)fire({pos:h.point,normal:h.normal,size:rand(.35,.7),life:rand(1.4,2.2)})}}
 function onSlam(e){const q=e?.pos||e?.a?.pos;if(!D||!q)return;const s=surfaceAt(q,UP,pos.copy(q),N.copy(UP));DIR.copy(UP);decal({pos,normal:N,kind:s.fam==='snow'?'snow':'crater',merge:.7,size:e.size||2,color:s.fresh,light:1.1})}                                              // rocks and dust of the slam: fx/trails.js
 export function clear(){if(!D)return;const a=D.userData.a,f=F.userData.a;for(let i=0;i<MAX;i++){a.setXYZW(i,0,-99,0,1);dk[i]=-1;end[i]=0}for(let i=0;i<FIRES;i++){f.setXYZW(i,-99,1,0,0);fe[i]=0}a.needsUpdate=f.needsUpdate=true}
 export function init(scene){makeDecals(scene);makeFires(scene);bus.on('impact',onImpact);bus.on('bounce',onBounce);bus.on('explode',onExplode);bus.on('slam',onSlam);bus.on('levelready',()=>{clear();readLevel()})}

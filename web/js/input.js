@@ -1,23 +1,24 @@
 // Controls: mouse, keyboard, gamepads and touch. `Input` (G.input) is the front door and hears every device; each person at the screen has their own `Hands`
 // (seat.hands) that turn what THEIR device does into THEIR toy's intent, yaw and pitch; a `Pad` reads one physical gamepad. Nothing personal lives in Input.
 import {Vector3} from 'three';
-import {bus,clamp,lerp,smooth,wrapPi,DEG} from './util.js';import {G} from './game/state.js';import {seats,seatOf,join,leave,MAX} from './game/seats.js';
+import {bus,clamp,lerp,smooth,wrapPi} from './util.js';import {G} from './game/state.js';import {seats,seatOf,join,leave,MAX} from './game/seats.js';
 
 /** Defaults for everything read from G.settings (js/ui/settings.js may leave any of them out). A person may have their own: seat.prefs={invertY:true}. */
 const DEF={sens:1,aimSens:1,padSens:1,touchSens:1,invertY:false,toggleCrouch:false,toggleSprint:false,toggleAim:false,autoSprint:false,aimAssist:1,rumble:true,rawMouse:true,fov:85};
 const opt=(n,s)=>s?.prefs?.[n]??G.settings?.[n]??DEF[n];
 // physical keys (KeyboardEvent.code), so WASD stays in place on AZERTY and Dvorak
 const KEYS={KeyW:'fwd',ArrowUp:'fwd',KeyS:'back',ArrowDown:'back',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'jump',ShiftLeft:'sprint',ShiftRight:'sprint',
- ControlLeft:'crouch',ControlRight:'crouch',KeyC:'crouch',KeyQ:'dash',KeyE:'shield',KeyF:'shield',KeyV:'melee',KeyR:'reload',Tab:'playground'};
+ ControlLeft:'crouch',ControlRight:'crouch',KeyC:'crouch',KeyQ:'dash',KeyE:'shield',KeyF:'use',KeyV:'melee',KeyR:'reload',Tab:'playground'};
 const MOUSE=['fire',null,'ads','dash','dash'];                                    // left, middle, right, back (mouse 4), forward
 const PAD=['jump','crouch','reload','next','shield','dash','ads','fire','playground','pause','sprint','melee','next','next','prev','next'];   // standard mapping order
 const BTN=['a','b','x','y','lb','rb','lt','rt','view','menu','l3','r3','up','down','left','right'];                                           // the same buttons by name: seat.tap
 const MENUPAD=['Enter','Escape','KeyX','Slash','KeyQ','KeyE',null,null,null,'Escape'];
 const PRESS=['jump','fire','reload','dash','shield','melee','use'];              // one-tap wishes
+const TAP=.2;                                                                     // s: Zombies, X on a pad with something in front: let go earlier = reload, hold on = use it
 const LEAVE=.8,GRACE=8;                                                           // s: hold B this long in the menu to leave; a pad that is gone in the menu gives up its place after this
 const NAMES={kb:{jump:'SPACE',fire:'LMB',ads:'RMB',aim:'RMB',reload:'R',dash:'Q',shield:'E',melee:'V',knife:'V',crouch:'C',slide:'C',sprint:'SHIFT',use:'F',playground:'TAB',pause:'ESC',next:'WHEEL',swap:'WHEEL',move:'WASD',look:'MOUSE',select:'ENTER',back:'ESC'},
  pad:{jump:0,crouch:1,slide:1,reload:2,use:2,next:3,swap:3,shield:4,dash:5,ads:6,aim:6,fire:7,playground:8,pause:9,sprint:10,melee:11,knife:11,select:0,back:1,move:'LS',look:'RS'},
- touch:{jump:'JUMP',fire:'FIRE',ads:'AIM',aim:'AIM',reload:'RELOAD',use:'RELOAD',dash:'DASH',shield:'SHIELD',melee:'KNIFE',knife:'KNIFE',crouch:'SLIDE',slide:'SLIDE',sprint:'PUSH',next:'SWAP',swap:'SWAP',playground:'TOYS',pause:'PAUSE',move:'STICK',look:'DRAG',select:'TAP',back:'BACK'}};
+ touch:{jump:'JUMP',fire:'FIRE',ads:'AIM',aim:'AIM',reload:'RELOAD',use:'TAP',dash:'DASH',shield:'SHIELD',melee:'KNIFE',knife:'KNIFE',crouch:'SLIDE',slide:'SLIDE',sprint:'PUSH',next:'SWAP',swap:'SWAP',playground:'TOYS',pause:'PAUSE',move:'STICK',look:'DRAG',select:'TAP',back:'BACK'}};
 const PADNAMES={xbox:['A','B','X','Y','LB','RB','LT','RT','VIEW','MENU','L3','R3'],sony:['CROSS','CIRCLE','SQUARE','TRIANGLE','L1','R1','L2','R2','SHARE','OPTIONS','L3','R3'],nintendo:['B','A','Y','X','L','R','ZL','ZR','MINUS','PLUS','L3','R3']};
 const CODES={jump:'Space',reload:'KeyR',dash:'KeyQ',shield:'KeyE',melee:'KeyV',knife:'KeyV',crouch:'KeyC',slide:'KeyC',use:'KeyF'};
 const FIRSTPERSON=()=>G.phase==='play'||G.phase==='countdown';
@@ -53,7 +54,7 @@ export class Hands{
   this.down={};                        // action -> time it was pressed (0/undefined = up)
   this.queue={};this.seen={};          // taps waiting; taps now standing in the intent
   this.latch={crouch:false,sprint:false,ads:false};this.look={x:0,y:0};     // look = radians turned this frame
-  this.slot=-1;this.slotI=-1;this.slotT=0;this.hold=0;this.stamp=-1;this.rim=0;this.rumT=0;this.rumS=0;this.wasBusy=false;this.wasSlide=false;
+  this.slot=-1;this.slotI=-1;this.slotT=0;this.hold=0;this.x=0;this.xT=0;this.used=false;this.stamp=-1;this.rim=0;this.rumT=0;this.rumS=0;this.wasBusy=false;this.wasSlide=false;
   this.aim={v:null,n:9,yaw:0,ey:0,ep:0,dyaw:0,w:0,sees:false,at:0,snap:0};this.a=new Vector3();this.b=new Vector3()}
  get me(){return this.seat.actor||(this.seat===seats[0]?G.me:null)}
  /** What this person plays with: 'keyboard' | 'pad' | 'touch'. */
@@ -62,12 +63,16 @@ export class Hands{
  /** Is their toy listening? Not in a screen, not paused, not choosing a card or a toy of their own. */
  get active(){return!this.input.menu&&!G.paused&&!this.seat.busy&&!(G.draft&&seats.length<2)&&FIRSTPERSON()}
  get near(){return this.seat.near??(this.seat===seats[0]?G.near:null)}
- clear(){this.down={};this.queue={};this.latch.crouch=this.latch.sprint=this.latch.ads=false;this.hold=0;this.slot=-1}
+ /** Zombies: what stands in front of this person and waits for the button (zombies/tickets.js writes it), or null. */
+ get offer(){return G.mode==='zombies'?this.seat.prompt||null:null}
+ clear(){this.down={};this.queue={};this.x=0;this.latch.crouch=this.latch.sprint=this.latch.ads=false;this.hold=0;this.slot=-1}
 
  press(a){this.down[a]=performance.now();if(!this.active)return;const L=this.latch,dev=this.device,soft=dev!=='keyboard',s=this.seat;
   if(a==='next'||a==='prev')return this.cycle(a==='next'?1:-1);
+  if(a==='use'&&G.mode!=='zombies'&&!this.near)a='shield';                                                 // F: the shield, as ever; in Zombies it buys, opens and helps, and E is the shield
   if(a==='shield'&&this.near)a='use';                                                                     // standing at a mystery box: the shield key takes the toy
   if(a==='reload'&&soft&&this.near)a='use';
+  if(a==='reload'&&dev==='pad'&&G.mode==='zombies'){this.x=this.offer?1:2;this.xT=0;this.used=false;if(this.x===1)return}      // x: 1 = reload or use? wish() and release() decide; 2 = it was a reload
   if(a==='crouch'&&(soft||opt('toggleCrouch',s)))L.crouch=!L.crouch;
   if(a==='sprint'&&(soft||opt('toggleSprint',s))){L.sprint=!L.sprint;L.crouch=false}
   if(a==='ads'&&(dev==='touch'||opt('toggleAim',s)))L.ads=!L.ads;
@@ -75,7 +80,8 @@ export class Hands{
   if(a==='jump')L.crouch=false;
   if(a==='fire')this.hold=.17;
   if(PRESS.includes(a))this.queue[a]=Math.min((this.queue[a]||0)+1,2)}
- release(a){this.down[a]=0}
+ release(a){this.down[a]=0;if(a!=='reload'||!this.x)return;const o=this.offer,need=o?.need||0;                       // let go early: it was a reload after all
+  if(this.x===1&&!this.used&&this.active&&(this.xT<TAP||need<=.3&&this.xT<need))this.queue.reload=Math.min((this.queue.reload||0)+1,2);this.x=0}
  cycle(d){const me=this.me,n=me?.slots?.length||0;if(n<2)return;const now=performance.now();
   const from=this.slotT>now-400&&this.slotI>=0?this.slotI:Math.max(0,me.slots.indexOf(me.weapon?.def?.id));this.pickSlot((from+d+n)%n)}      // quick wheel clicks add up
  pickSlot(i){if(!(i<(this.me?.slots?.length||0)))return;this.slot=this.slotI=i;this.slotT=performance.now()}
@@ -87,10 +93,10 @@ export class Hands{
   if(!on){this.idle(me.intent);return}
   if(me.alive)this.turn(me,dt);else if(this.input.deskHands===this){this.look.x=this.input.mx*-.002;this.look.y=this.input.my*-.002}
   this.wish(me,dt)}
- idle(i){i.x=i.z=0;i.jumpHeld=i.sprint=i.crouch=i.fireHeld=i.ads=false;for(const p of PRESS)i[p]=false;i.slot=-1;this.seen={}}
+ idle(i){i.x=i.z=0;i.jumpHeld=i.sprint=i.crouch=i.fireHeld=i.ads=false;for(const p of PRESS)i[p]=false;i.useHeld=false;i.slot=-1;this.seen={}}
 
  /** Mouse, stick and finger -> yaw and pitch. */
- turn(me,dt){const I=this.input,s=this.seat,ads=me.ads||0,h=opt('fov',s)*DEG/2,z=Math.tan(h*clamp(me.zoomFov||1,.1,1))/Math.tan(h)*lerp(1,opt('aimSens',s),ads);     // same hand movement = same distance on screen
+ turn(me,dt){const I=this.input,s=this.seat,ads=me.ads||0,z=clamp(me.zoomFov||1,.1,1)*lerp(1,opt('aimSens',s),ads);     // same hand movement = same distance on screen: camera.js shrinks the picture by exactly zoomFov
   const desk=I.deskHands===this,dev=this.device,pad=dev==='pad',touch=dev==='touch';let x=0,y=0;
   if(desk){x=-I.mx*.0021*opt('sens',s)*z;y=-I.my*.0021*opt('sens',s)*z;if(I.edge&&!I.locked)x-=I.edge*3.2*dt*z}
   if(pad||touch){const r=s.rs,T=I.t,k=this.assist(me,dt),zs=lerp(1,Math.max(.22,z),ads);let ax=0,ay=0;
@@ -104,7 +110,7 @@ export class Hands{
   this.aim.snap-=dt;if(opt('invertY',s))y=-y;
   const p=clamp(me.pitch+y,-1.54,1.54);this.look.x=x;this.look.y=p-me.pitch;me.yaw+=x;me.pitch=p}
  /** Finds the enemy nearest the crosshair; returns the look speed scale (1 = free, about .5 = on a body). */
- assist(me,dt){const A=this.aim,s=opt('aimAssist',this.seat);A.w=0;A.dyaw=0;if(!s||me.weapon?.def?.cls==='melee'){A.v=null;return 1}
+ assist(me,dt){const A=this.aim,s=opt('aimAssist',this.seat)*(1+(me.stats?.aimHelp||0));A.w=0;A.dyaw=0;if(!s||me.weapon?.def?.cls==='melee'){A.v=null;return 1}
   const e=this.a.set(me.pos.x,me.pos.y+me.eye,me.pos.z),mates=G.mode==='zombies';let best=null,bn=3,by=0,bp=0,bt=0;
   for(const v of G.actors){if(v===me||!v.alive||v.protect>0||me.side&&me.side===v.side||mates&&v.team===me.team||mates&&v.isMe)continue;const dx=v.pos.x-e.x,dy=v.pos.y+v.height*.62-e.y,dz=v.pos.z-e.z,d=Math.hypot(dx,dz);if(d>70||d<.6)continue;
    const ty=Math.atan2(-dx,-dz),ey=wrapPi(ty-me.yaw),ep=Math.atan2(dy,d)-me.pitch,n=Math.hypot(ey/Math.atan((v.radius+.25)/d+.012),ep/Math.atan(v.height*.55/d+.012));if(n<bn){bn=n;best=v;by=ey;bp=ep;bt=ty}}
@@ -116,6 +122,7 @@ export class Hands{
 
  /** Buttons -> intent. */
  wish(me,dt){const i=me.intent,D=this.down,L=this.latch,s=this.seat,T=this.input.t,dev=this.device,soft=dev!=='keyboard',touch=dev==='touch',ls=s.ls;
+  if(this.x){const w=this.xT;this.xT+=dt;if(this.x===1&&this.offer&&w<TAP&&this.xT>=TAP)this.queue.use=1;if(this.x===1&&!this.used&&!this.offer){this.x=2;this.queue.reload=1}}                // X is down and the thing in front is gone (you ran past): reload
   const ran=G.time!==this.stamp;this.stamp=G.time;                                                        // has the game stepped since the last frame? (freeze frames, slow motion)
   for(const p of PRESS){if(this.seen[p]&&!ran)continue;                                                   // not looked at yet: leave it standing
    if(this.queue[p]>0&&me.alive){this.queue[p]--;i[p]=this.seen[p]=true}else{i[p]=this.seen[p]=false;if(!me.alive)this.queue[p]=0}}
@@ -127,6 +134,7 @@ export class Hands{
   i.sprint=!!(L.sprint||(!soft&&!opt('toggleSprint',s)&&D.sprint)||(opt('autoSprint',s)&&z>.6)||(touch&&T.m>.93&&z>.5));
   i.crouch=!!(L.crouch||(!soft&&!opt('toggleCrouch',s)&&D.crouch));
   i.jumpHeld=!!D.jump||i.jump;
+  i.useHeld=!!D.use||this.x===1||this.x===2&&this.offer?.cost===0&&this.offer.ok;                                         // a reload that was already running may turn into helping a friend, never into a purchase
   this.hold=me.alive?this.hold-dt:0;i.fireHeld=!!D.fire||i.fire||this.hold>0;                              // a quick tap stays pressed until the gun has really fired (at most .17 s)
   i.ads=!!(L.ads||(!touch&&!opt('toggleAim',s)&&D.ads))}
 
@@ -236,8 +244,13 @@ export class Input{
 
  // ---------------------------------------------------------------- once per rendered frame
  update(dt){this.poll(dt);this.touch.update();const d=this.deskHands,on=d?.active&&d.me,hideIt=on?!this.locked&&d.device!=='touch':!d&&!this.menu&&!G.paused,cur=hideIt?'none':'';if(this.cur!==cur)this.canvas.style.cursor=this.cur=cur;
+  if(G.phase==='menu'&&seats.length>1)this.tell();
   for(const s of seats)this.of(s).update(dt);
   this.mx=this.my=this.t.lx=this.t.ly=0}
+
+ /** Two people called Marge? The later one becomes Marge 2, so names over heads and in the results say who is who. Their saved look keeps its name. */
+ tell(){for(let i=1;i<seats.length;i++){const s=seats[i];if(!s.name)continue;const taken=n=>{for(let k=0;k<i;k++)if(seats[k].name===n)return true;return false};if(!taken(s.name))continue;
+  const base=s.name.replace(/ \d$/,'');let n=2;while(taken(base+' '+n))n++;s.name=base+' '+n}}
 
  // ---------------------------------------------------------------- gamepads
  ownerOf(i){for(const s of seats)if(s.device.kind==='pad'&&s.device.pad===i&&!s.auto)return s;return seats[0].device.kind==='any'&&this.padI===i?seats[0]:null}
@@ -312,7 +325,8 @@ export class Input{
   on('explode',e=>{for(const s of seats){const m=s.actor;if(!m||!e.pos)continue;const d=Math.hypot(e.pos.x-m.pos.x,e.pos.y-m.pos.y,e.pos.z-m.pos.z),k=1-d/((e.r||3)*3+4);if(k>0)this.of(s).rumble(k,k*.6,140+k*180)}});
   on('land',e=>{if(e.speed>7)h(e.a)?.rumble(clamp(e.speed/26,.15,.9),.1,80)});
   on('dash',e=>h(e.a)?.rumble(.35,.5,110));on('pad',e=>h(e.a)?.rumble(.6,.4,140));on('slam',e=>h(e.a)?.rumble(1,.6,220));
-  on('block',e=>h(e.a)?.rumble(.5,.8,90));on('reloaded',e=>h(e.a)?.rumble(.2,.45,40))}
+  on('block',e=>h(e.a)?.rumble(.5,.8,90));on('reloaded',e=>h(e.a)?.rumble(.2,.45,40));
+  on('z:nope',e=>h(e.a)?.rumble(.12,.3,55));on('z:buy',e=>h(e.a)?.rumble(.3,.5,90));on('z:up',e=>{h(e.a)?.rumble(.4,.6,200);if(e.by!==e.a)h(e.by)?.rumble(.3,.5,120)})}
 }
 /** Two opposite keys: the one pressed last wins, so quick left-right strafes never stall. */
 const axis=(a,b)=>a&&b?(a>b?1:-1):a?1:b?-1:0;
@@ -345,6 +359,7 @@ const CSS=`#touch{--u:clamp(44px,13.4vmin,66px);position:fixed;inset:0;display:n
 #touch .base.on{opacity:1}#touch .base.run{background:radial-gradient(circle,#2e333d30 0 50%,#2e333d5c 62%,#ffb52e 63% 67%,#b06a10 69% 71%,transparent 72%)}
 #touch .knob{position:absolute;left:50%;top:50%;width:calc(1.1*var(--u));height:calc(1.1*var(--u));margin:calc(-.55*var(--u));will-change:transform;opacity:1}
 #touch .knob .cap{background:radial-gradient(circle at 50% 45%,#f3dcb2 0 40%,#fff1d6 58% 74%,#ecd3a4 100%)}
+#touch .use{display:none;position:absolute;border-radius:16px;min-height:56px}#touch .use.on{background:#fff1d633}
 #touch .turn{display:none;position:absolute;inset:0;place-content:center;justify-items:center;gap:14px;background:#8fd0f5;color:#2e333d;font:400 24px "Lilita One",system-ui,sans-serif;text-align:center}
 #touch .turn i{width:96px;height:56px;border-radius:12px;background:#fff1d6;box-shadow:inset 0 0 0 7px #2e333d,0 7px 0 #b8935a;animation:tturn 2.4s infinite cubic-bezier(.5,0,.2,1)}@keyframes tturn{0%,20%{transform:rotate(-90deg)}55%,100%{transform:none}}
 @media (orientation:portrait){#touch .turn{display:grid}}`;
@@ -352,7 +367,7 @@ class TouchPad{
  constructor(input){this.i=input;this.f=new Map();const st=document.createElement('style');st.textContent=CSS;document.head.append(st);
   const b=(n,s='')=>`<div class="b ${n}" data-b="${ACT[n]||n}" style="${s}"><div class="cap">${ICON[n]}</div>${n==='dash'||n==='shield'?'<div class="cd"></div>':''}</div>`;
   const el=this.el=document.createElement('div');el.id='touch';
-  el.innerHTML=`<div class="base"><div class="b knob"><div class="cap"></div></div></div><div class="hub">${Object.entries(SPOTS).map(([n,[x,y,s]])=>b(n,`--x:${x};--y:${y};--s:${s}`)).join('')}</div><div class="top">${b('pause')}${b('playground')}</div><div class="turn"><i></i>Turn your phone sideways</div>`;
+  el.innerHTML=`<div class="base"><div class="b knob"><div class="cap"></div></div></div><div class="hub">${Object.entries(SPOTS).map(([n,[x,y,s]])=>b(n,`--x:${x};--y:${y};--s:${s}`)).join('')}</div><div class="top">${b('pause')}${b('playground')}</div><div class="use" data-b="use"></div><div class="turn"><i></i>Turn your phone sideways</div>`;this.use=el.querySelector('.use');this.useT=0;
   document.body.insertBefore(el,document.getElementById('ui'));this.base=el.querySelector('.base');this.knob=el.querySelector('.knob');this.q={};for(const n of['dash','shield','ads','crouch','playground'])this.q[n]=el.querySelector(`[data-b=${n}]`);
   addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){input.touchAt=performance.now();input.setDevice('touch')}},true);
   addEventListener('pointerup',e=>{if(e.pointerType==='touch'){input.touchAt=performance.now();if(input.deskHands?.active)this.full()}},true);
@@ -376,5 +391,8 @@ class TouchPad{
  update(){const i=this.i,H=i.deskHands,on=!!H&&H.device==='touch'&&H.active;this.set('on',v=>{this.el.classList.toggle('show',v);document.body.classList.toggle('touch',v);if(!v){for(const f of this.f.values())this.drop(f);this.f.clear()}},on);if(!on)return;
   const me=H.me,q=this.q,dial=(n,cd,max)=>this.set(n,v=>{q[n].style.setProperty('--c',v);q[n].classList.toggle('wait',v>0)},Math.ceil(clamp(cd/max,0,1)*40)/40);
   if(me){dial('dash',me.dash?.cd||0,me.stats?.dashCd||3);dial('shield',me.shield?.cd||0,me.stats?.blockCd||4);this.set('ads',v=>q.ads.classList.toggle('latched',v),H.latch.ads);this.set('crouch',v=>q.crouch.classList.toggle('latched',v),H.latch.crouch)}
+  const o=H.offer;this.set('use',v=>{this.use.style.display=v?'block':'none';this.useT=0;if(!v)for(const[id,f]of this.f)if(f.b===this.use){this.f.delete(id);this.drop(f)}},!!o);
+  if(o&&(this.useT-=1)<0){this.useT=12;const r=H.seat.el?.querySelector?.('[data-use]')?.getBoundingClientRect?.(),k=r?.width>0?[r.left-14,r.top-12,r.width+28,r.height+24]:[innerWidth*.5-130,innerHeight*.6,260,72];     // the prompt itself is the button (zhud.js marks it with data-use)
+   this.set('useAt',v=>{this.use.style.cssText+=';'+v},`left:${k[0]|0}px;top:${k[1]|0}px;width:${k[2]|0}px;height:${k[3]|0}px`)}
   this.set('toys',v=>{q.playground.style.display=v?'':'none'},true)}
 }

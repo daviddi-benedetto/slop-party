@@ -84,9 +84,9 @@ export class Blur{
   r.autoClear=false;U.tD.value=depth;U.tC.value=src.texture;U.uR0.value=MAX*W/2;const W4=U.uW.value,any=W4.x+W4.y+W4.z+W4.w>0;
   if(any){U.uPx.value.set(1/W,1/H);this._draw(r,this.down,this.h0);U.uPx.value.set(1/w,1/h);U.tH.value=this.h0.texture;this._draw(r,this.gather,this.h1);U.tH.value=this.h1.texture;this._draw(r,this.fill,this.h2);U.tH.value=this.h2.texture}
   U.uPx.value.set(1/W,1/H);this._draw(r,this.mix,out);r.autoClear=ac}
- /** The menu's toy studio: everything but the toy and its stand. Works in place on the studio's own picture. */
+ /** The menu's toy studio: everything but the toys and their stands (cam.userData.sharp={x,z,r}: where they stand, written by ui/stage.js). Works in place on the studio's own picture. */
  stage(r,rt,cam,tier){if(!TAPS[tier])return;const U=this.u,W=rt.width,H=rt.height;this._eye(cam);
-  const e=cam.matrixWorld.elements,z=e[12]*e[8]+(e[13]-.6)*e[9]+e[14]*e[10];U.uW.value.set(0,0,1,0);U.uFocus.value.set(z+1.3,1/7,.022/MAX);U.uStand.value.set(0,0,1.3,1/3);U.uGun.value.set(0,0,0,0);
+  const e=cam.matrixWorld.elements,p=cam.userData.sharp||{x:0,z:0,r:1.3},z=(e[12]-p.x)*e[8]+(e[13]-.6)*e[9]+(e[14]-p.z)*e[10];U.uW.value.set(0,0,1,0);U.uFocus.value.set(z+p.r,1/7,.022/MAX);U.uStand.value.set(p.x,p.z,p.r,1/3);U.uGun.value.set(0,0,0,0);
   if(!this.st||this.st.width!==W||this.st.height!==H){this.st?.dispose();this.st=new THREE.WebGLRenderTarget(W,H,{type:THREE.HalfFloatType,depthBuffer:false})}
   this.render(r,rt,rt.depthTexture,this.st,tier);this.over(r,this.st,rt)}
  /** Copy a picture onto another target, leaving its depth alone. */

@@ -1,10 +1,11 @@
 // Boot and frame loop: loads everything, wires the modules together, runs the simulation in a fixed order.
 import * as THREE from 'three';
 import {bus,clamp,load} from './util.js';import {G} from './game/state.js';import {startAudio,setListeners} from './audio.js';import {modeOf} from './game/modes.js';import {stats as skies} from './fx/sky.js';
-import {FrameClock,probe} from './bench.js';import {loadWeapons,WEAPONS} from './weapons/index.js';import {loadSurfaces} from './surfaces.js';import {withSeat,home,layout,join} from './game/seats.js';import {Level} from './level.js';
+import {FrameClock,probe} from './bench.js';import {loadWeapons,WEAPONS} from './weapons/index.js';import {loadSurfaces,paintAhead} from './surfaces.js';import {withSeat,home,layout,join} from './game/seats.js';import {Level} from './level.js';
 export const MAPS=['Castle','NeonYard','FrostLine','Suburb','Stadium','SlopPalace'],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
-const params=new URLSearchParams(location.search),opt=(p)=>import(p).catch(e=>(console.error('module '+p,e.message),null));   // a broken part must not stop the game
-const FX=['particles','muzzle','shots','impacts','blast','hits','trails','auras'],UI=['banners','hud','draft','results','playground','settings','menu'],SFX=['sfx/move','sfx/combat','sfx/ui','sfx/ambience','music/player'];
+const params=new URLSearchParams(location.search),opt=(p)=>import(p).catch(e=>{if(!(MAYBE.test(p)&&/fetch|Cannot find module/.test(e.message)))console.error('module '+p,e.message);return null});   // a broken part must not stop the game
+const FX=['particles','muzzle','shots','impacts','blast','hits','trails','auras','goo'],UI=['banners','hud','zhud','draft','results','zend','playground','settings','menu'],SFX=['sfx/move','sfx/combat','sfx/ui','sfx/ambience','sfx/zombies','music/player'],
+ MAYBE=/\/(goo|zhud|zend|zombies)\.js$/;   // parts of Zombies that may not be there yet: a missing file is no error, a broken one is
 G.maps={};G.chars={};
 const M={};
 const real=!navigator.webdriver||params.has('warm');   // test browsers draw in software: getting everything ready costs them minutes and proves nothing, unless asked for with ?warm=1
@@ -48,7 +49,16 @@ async function getReady(){const P=G.bootParts={},lap=stopwatch(P);G.phase='menu'
  const draw=()=>M.stage?.renderStage?.(1/60);say(.42,'Mixing the paint');await tick();await rehearse(draw,(n,of)=>say(.42+.2*n/(of||1),`Mixing the paint, ${n} of ${of} pots`));lap('shaders');
  const ids=Object.keys(WEAPONS);let t=performance.now();for(let i=0;i<ids.length;i++){safe('sew',()=>M.pup?.warm?.([ids[i]]));if(performance.now()-t>40){say(.62+.2*i/ids.length,`Packing toy ${i+1} of ${ids.length}`);await tick();t=performance.now()}}lap('guns');
  say(.83,'Drawing the circles');await tick();safe('spots',()=>M.shr?.prepare?.());lap('spots');
- say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');for(t=performance.now();!skies.menu&&performance.now()-t<4000;)await tick();safe('stage',draw);await shadersReady(null,3000);lap('clouds');say(.97,'Opening the door')}
+ say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');for(t=performance.now();!skies.menu&&performance.now()-t<4000;)await tick();safe('stage',draw);await shadersReady(null,3000);lap('clouds');
+ for(t=performance.now();performance.now()-t<2500&&paintAhead(PAINT);){say(.92,'Painting the walls');await tick()}lap('paint');say(.97,'Opening the door');setTimeout(paintQuietly,3000)}
+/** World textures, the ones most arenas share first: 100 ms each, nearly all of an arena's building time. What the boot picture has no time for (2.5 s) is painted in the menu, one at a time, and only while nobody has touched anything for a while. */
+const PAINT=['stone','grass','planks','plaster','woodboard','metalpanel','concrete','tiles','cobble','rooftile','brick','snow','asphalt','dirt','rubber','grate','ice','sand','hazard','marble','carpet','fabric'];
+let touched=0;for(const e of['pointermove','pointerdown','keydown','wheel'])addEventListener(e,()=>{touched=performance.now()},{capture:true,passive:true});
+const padBusy=()=>{for(const s of G.seats)if(s.tap?.size||Math.hypot(s.ls?.x||0,s.ls?.y||0)>.3)return true;return false};
+function paintQuietly(){if(G.phase==='menu'&&!busy&&(document.hidden||performance.now()-touched>4000&&!padBusy())&&!paintAhead(PAINT))return;setTimeout(paintQuietly,document.hidden?100:1500)}
+/** Dress rehearsal: somebody wears every power-up whose gear is only put together when it is first worn (the jet pack took 40 ms in mid-air). Returns the way back. */
+function tryOn(){const a=G.actors.find(a=>!a.isMe&&a.puppet)||G.me,t=G.fx.trails;if(!a||!t||a.cards.includes('Jetpack'))return()=>{};a.cards.push('Jetpack');safe('try on',()=>t.update(1e-4));a.puppet?.root?.traverse(o=>{if(o.userData.pack)o.traverse(x=>{x.visible=true})});
+ return()=>{const i=a.cards.lastIndexOf('Jetpack');if(i>=0)a.cards.splice(i,1);safe('take off',()=>t.update(1e-4))}}
 const stopwatch=P=>{let t=performance.now();const t0=t;return k=>{const n=performance.now();P[k]=Math.round((P[k]||0)+n-t);P.total=Math.round(n-t0);t=n}};
 let busy=false;   // a match is being set up: nothing moves and nothing is drawn by itself until the loading picture lifts. Drawing in between would make the driver finish one shader after the other while everybody waits
 export async function play(o){if(busy)return;busy=true;G.phase='loading';const ban=M.ui.banners,md=G.maps[o.map]||Object.values(G.maps)[0],night=!!modeOf(o.mode).night;M.stage?.leaveStage?.();const lap=stopwatch(G.loadParts={});await ban?.loading?.(.05,md.name,modeOf(o.mode).name);await picture();
@@ -57,11 +67,11 @@ export async function play(o){if(busy)return;busy=true;G.phase='loading';const b
    const L=new Level();L.night=night;L.sky=(night&&(await opt('./game/zombies/night.js'))?.sky?.(md))||md.sky||{};L.map=md;md.build(L);lap('build');await tick();ban?.loading?.(.35);L.finish();lap('melt');G.level=L;G.map=md;ban?.loading?.(.5);await tick();
    G.world=new M.phys.World(L.collision);lap('walls');ban?.loading?.(.6);await tick();G.nav=M.nav?.buildNav(L,G.world);lap('paths');ban?.loading?.(.66);await tick();G.scene.add(L.root);M.shr?.buildSpots(L);lap('spots');G.engine.setLevel(L);lap('light');G.engine.prewarm([G.scene]);lap('shaders');await tick()}   // the graphics driver starts on the shaders now, side by side with the toys being sewn below
   for(const s of G.seats){s.rig||=new M.cam.CameraRig(s);s.vm||=new M.vm.ViewModel(s);if(!s.camera.parent)G.scene.add(s.camera)}home();
-  G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.7);await tick();bus.emit('levelready',{level:G.level});for(const v of real?G.seats:[])for(let n=-1;v.vm.guns&&v.vm.guns.size>n;){n=v.vm.guns.size;v.vm.warm?.();await tick()}step(1/60);lap('toys');   // every gun of every person: one that is built when you pick it up is a hiccup
+  G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.7);await tick();bus.emit('levelready',{level:G.level});for(const v of real?G.seats:[])for(let n=-1;v.vm.guns&&v.vm.guns.size>n;){n=v.vm.guns.size;v.vm.warm?.();await tick()}step(1/60);const undress=tryOn();lap('toys');   // every gun of every person: one that is built when you pick it up is a hiccup
   const E=G.engine,more=[M.pup?.samples,M.shr?.showcase?.()].filter(Boolean),draw=()=>E.render(1/60),bar=(n,of)=>ban?.loading?.(.7+.22*n/(of||1));E.prewarm([G.scene,...more]);if(real)await rehearse(draw,bar);else await shadersReady();lap('shaders');
-  if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);lap('upload')}
+  if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);lap('upload')}undress();
   for(let t=performance.now();E.skyBusy&&real&&performance.now()-t<9000;)await tick();lap('clouds');   // the clouds are painted behind the loading picture, not during the fight
-  draw();await tick();draw();if(real)await settle(draw);lap('first pictures');
+  draw();await tick();draw();self.gc?.();if(real)await settle(draw);lap('first pictures');   // building an arena leaves up to 170 MB of scraps: swept now where the app allows it (--expose-gc), not in the middle of a fight
   busy=false;ban?.loading?.(1);ban?.loaded?.();
   if(G.phase==='loading')G.phase='play';M.snd['music/player']?.start?.('match');if(!params.has('auto')&&!o.auto)G.input.lock?.()}
  catch(e){busy=false;console.error('play',e.stack||e);toMenu()}}
@@ -92,5 +102,5 @@ function tickFrame(real){_t=performance.now();safe('input',J.input,real);safe('c
  if(!G.paused){for(const a of G.actors)safe('puppet',J.puppet,a,dt);for(const s of G.seats)J.eyes(s,real,dt);for(const f of M.fx)safe('fx',J.update,f,dt)}
  safe('ears',J.ears);mark('toys');
  for(const k in M.ui)safe(k,J.update,M.ui[k],real);mark('ui');safe('render',J.draw,real);mark('draw')}
-self.__frame=tickFrame;self.M_play=play;self.G=G;self.M=M;self.bus=bus;
+self.__frame=tickFrame;self.__jobs=J;self.M_play=play;self.G=G;self.M=M;self.bus=bus;
 boot().catch(e=>{console.error('boot',e.stack||e);self.__why=e;self.__ready=1});

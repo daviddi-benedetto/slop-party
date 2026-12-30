@@ -1,12 +1,14 @@
 // The Playground shelf: every gun and card, one press to hold or stack it. In Rounds and Zombies the same page is a book: read all, touch nothing.
+// In Zombies the book has three more pages: drinks, power-ups, and the zombies you have met so far with how to beat them.
 //   show(seat)  hide(seat?)  isOpen(seat?)     bus 'playground'{seat?} opens or closes it (Tab, View, the pause menu's button)
 // One person: over the picture. Two side by side: inside that person's view, both may shop at once. Three and more: over everything, in that person's colour.
-import {bus,clamp} from '../util.js';
+import {bus,clamp,save,load} from '../util.js';
 import {G,makeActor} from '../game/state.js';
 import {seats,seatOf,layout,join} from '../game/seats.js';
 import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';
 import {h,icon,stepper,focusable,focusScope,setDevice,replay,hex,RARITY_UI,TIER_UI} from './kit.js';
-import {cardImage,weaponImage} from './cardpics.js';
+import {cardImage,weaponImage,ART} from './cardpics.js';
+import * as THREE from 'three';
 const M={};const opt=(k,p)=>import(p).then(m=>M[k]=m).catch(e=>console.warn('playground: '+p,e.message));   // soft: a broken game module must not kill the shelf
 const LEVELS=[['easy','Easy'],['normal','Normal'],['hard','Hard'],['brutal','Brutal']],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
 const snd=(name,o)=>bus.emit('ui',{name,...o}),playing=()=>G.phase==='play'||G.phase==='countdown';
@@ -32,7 +34,30 @@ const stat=(def,c)=>{try{return M.stats.computeStats(def,c)}catch{return null}},
 const word=(v,u,i)=>i===4&&v<.005?'one hit':num(v)+u;
 let best=null;const most=()=>best||=ROWS.map(([,f])=>Math.max(...Object.values(WEAPONS).map(w=>{const s=stat(w,[]),v=s?f(s):0;return Number.isFinite(v)?v:0}),1e-6));
 const without=(L,id)=>{const a=L.slice(),i=a.lastIndexOf(id);if(i>=0)a.splice(i,1);return a};
-const FILTERS={weapons:[['all','All'],...TIER_UI.map((t,i)=>[i,t.name,t.color])],cards:[['all','All'],...['common','rare','epic'].map(r=>[r,RARITY_UI[r].name,RARITY_UI[r].color]),['mine','Mine']]};
+const NONE=[['all','All']],FILTERS={drinks:NONE,drops:NONE,zombies:NONE,weapons:[['all','All'],...TIER_UI.map((t,i)=>[i,t.name,t.color])],cards:[['all','All'],...['common','rare','epic'].map(r=>[r,RARITY_UI[r].name,RARITY_UI[r].color]),['mine','Mine']]};
+
+// ---------------------------------------------------------------- Zombies: the pages of the book. The parts of the mode bring their own lists; a part that is missing leaves its page out
+const part=k=>G.Z?.parts?.[k]||{},listOf=L=>(Array.isArray(L)?L:Object.entries(L||{}).map(([id,x])=>({id,...x}))).filter(x=>x?.id),wordy=x=>x.text||x.line||x.desc||'',tone=(c,d='#3b85de')=>c==null?d:hex(c);
+const shade=c=>{const n=parseInt(c.slice(1),16);return'#'+[16,8,0].map(b=>Math.round((n>>b&255)*.55).toString(16).padStart(2,'0')).join('')};
+/** A model as a toy photo: cardpics.js takes one of anything that stands in ART. No ':' in the key. Zombies face -Z, the camera wants +Z: back = turn it round. */
+const photo=(key,make,back)=>{ART[key]||={rarity:'common',build(k){const o=make(k),g=new THREE.Group();if(back)o.rotation.y+=Math.PI;g.add(o);return g}};return key};
+/** How to beat them: a kind file may bring its own `how`. */
+const HOW={guest:'Slow at first, faster every round. Aim for the head and keep moving. Never let two of them stand on both sides of you.',leftover:'Only the upper half, but quick. It crawls below your eyes: look down now and then. A few hits are enough.',
+ runner:'Full of sugar, faster than your walk. It zigzags at the end, so let it come close and use a shotgun or the knife.',bouncer:'It lowers its head, then charges in a straight line. Step aside. When it stumbles, shoot the open seam on its back: double damage.',
+ gassy:'Shoot it from far away and it takes the others with it. When it swells up next to you, run.',pinata:'They come in a pack and circle you first. Stand with your back to a wall and take them one by one.',boss:'Shoot the cake on its head. Jump over the ring when it stamps. At half health it runs for a few seconds: get out of the way.'};
+const SEEN=()=>G.zseen||=load('zseen',{});let newSeen=false;
+const keepSeen=()=>{if(newSeen){newSeen=false;save('zseen',G.zseen)}};
+bus.on('z:spawn',e=>{const k=e?.v?.kind,S=SEEN();if(k&&!(k in S)){S[k]=0;newSeen=true}});bus.on('ko',e=>{const k=e?.v?.horde&&e.v.kind;if(k&&e.a?.isMe){const S=SEEN();S[k]=(S[k]||0)+1;newSeen=true}});for(const n of['z:clear','z:over','matchend','menu'])bus.on(n,keepSeen);
+const PAGES={weapons:{name:'Weapons'},cards:{name:'Cards'},
+ drinks:{name:'Drinks',list:()=>{const D=part('drinks');return listOf(D.DRINKS).map((x,i)=>({...x,q:i,color:tone(x.color??x.colour),pic:D.model&&photo('drink.'+x.id,k=>D.model(k,x.id))}))}},
+ drops:{name:'Power-ups',list:()=>{const D=part('drops');return listOf(D.DROPS).map((x,i)=>({...x,q:i,color:tone(x.color??x.colour,'#d99a1f'),pic:D.model&&photo('drop.'+x.id,k=>D.model(k,x.id))}))}},
+ zombies:{name:'Zombies',list:()=>listOf(Object.values(G.Z?.kinds||{})).sort((a,b)=>(a.solo?1:0)-(b.solo?1:0)||(a.first||1)-(b.first||1)).map((x,i)=>({...x,q:i,color:'#6f8f5a',met:x.id in SEEN(),pic:photo('zom.'+x.id,k=>x.build(k,0).root,true)}))}};
+const cost=n=>String(n).replace(/\B(?=(\d{3})+$)/g,',');
+/** Facts for the right side: [label, value]. */
+const FACTS={drinks:x=>{const me=G.me,c=typeof x.cost==='function'?x.cost():x.cost??x.price;return[c!=null&&['Price',cost(c)+' tickets'],['You have it',me?.drinks?.includes?.(x.id)?'Yes':'No']]},
+ drops:x=>{const t=x.time??x.secs??x.dur,left=G.Z?.drops?.[x.id];return[t>0&&['Lasts',num(t)+' s'],left>0&&['Running now',Math.ceil(left)+' s left'],['Works for','Everybody']]},
+ zombies:x=>{const R=part_rules(),n=Math.max(1,G.Z?.round||1),v=x.speed||[2,6],w=v[1]>10?'As fast as you run':v[1]>8?'Fast':v[1]>5.5?'Slow, later fast':'Slow';return[['Knocked out by you',cost(SEEN()[x.id]||0)],['Health in round '+n,x.id==='boss'||!R?null:cost(Math.round(R.HP(n)*(x.hp||1)))],['One hit on you',R?Math.round(R.DAMAGE*(x.damage||1))+' of 100':null],['Speed',w],x.first>1&&!x.solo&&['Comes from round',String(x.first)],x.id==='boss'&&['Comes','Every 5th round'],x.id==='pinata'&&['Comes','In special rounds']]}};
+let rules=null;const part_rules=()=>{if(!rules)import('../game/zombies/state.js').then(m=>{rules=m.RULES}).catch(()=>{});return rules};
 
 // ---------------------------------------------------------------- rivals come and go while you watch
 const puff=a=>{try{G.fx.particles?.burst?.({pos:a.pos.clone().setY(a.pos.y+.8),n:16,colors:[a.team,0xfff1d6],kind:'puff',size:.35,size2:.1,speed:3.5,spread:1,life:.5,drag:4,jitter:.3})}catch{}};
@@ -50,7 +75,7 @@ function setLevel(d){if(G.match)G.match.difficulty=d;for(const o of[G.playOpts,G
 // ---------------------------------------------------------------- one shelf for each person who ever opened one
 let root=null;const shelves=new Map(),signs=new Map();
 class Shelf{
- constructor(seat){this.seat=seat;this.open=false;this.tab='weapons';this.want={weapons:'all',cards:'all'};this.at={};this.pages={};this.tiles={weapons:new Map(),cards:new Map()};this.cur=null;this.sig='';this.t=0;this.nav={k:null,t:0};this.build()}
+ constructor(seat){this.seat=seat;this.open=false;this.tab='weapons';this.want={weapons:'all',cards:'all',drinks:'all',drops:'all',zombies:'all'};this.at={};this.pages={};this.tiles={weapons:new Map(),cards:new Map(),drinks:new Map(),drops:new Map(),zombies:new Map()};this.cur=null;this.sig='';this.t=0;this.nav={k:null,t:0};this.build()}
  get me(){return this.seat.actor||(seats.length<2?G.me:null)}
  get cards(){return this.me?.cards||[]}
  get held(){return this.me?.weapon?.def}
@@ -63,7 +88,7 @@ class Shelf{
  build(){const act=(k,f,o={})=>focusable(h('button.pg-b',{type:'button',...o},k),{click:f,sfx:'none'});
   this.title=h('h2');this.tag=h('span.pg-tag');this.again=h('span.pg-again');this.who=h('span.pg-who');
   this.mine=h('div.pg-mine');this.clear=act('Clear all',()=>this.clearAll(),{class:'pg-clear'});
-  this.tabs=['weapons','cards'].map(v=>focusable(h('button.pg-tab',{type:'button',role:'tab'},v==='weapons'?'Weapons':'Cards',h('small')),{click:()=>this.go(v),sfx:'none'}));
+  this.tabs=Object.keys(PAGES).map(v=>{const t=focusable(h('button.pg-tab',{type:'button',role:'tab'},PAGES[v].name,h('small')),{click:()=>this.go(v),sfx:'none'});t._v=v;return t});
   this.find=h('input.pg-find',{type:'text',placeholder:'Search',spellcheck:false,autocomplete:'off',maxLength:24,'aria-label':'Search',oninput:()=>{this.filter();snd('tick')},onkeydown:e=>{if(e.pad){if(this.key(e)){e.preventDefault();e.stopPropagation()}return}e.stopPropagation();if(['Enter','ArrowDown','Tab'].includes(e.key)){e.preventDefault();this.home()}}});
   this.lb=h('span');this.rb=h('span');this.fk=h('span');this.sk=h('span');this.chips=h('div.pg-chips');
   this.body=h('div.pg-body');this.none=h('div.pg-none',{hidden:true});
@@ -78,8 +103,14 @@ class Shelf{
   const t=h('div.pg-t',{class:w?'gun':'card',role:'button','aria-label':name,style:{'--c':q.color,'--d':q.dark}},h('span.pg-pic',w?weaponImage(id,192):cardImage(id,192)),h('span.pg-name',{class:name.length>13?'long':''},name),n,less,w&&h('span.pg-in',icon('check')));
   Object.assign(t,{_id:id,_kind:kind,_n:n});t.addEventListener('contextmenu',e=>{e.preventDefault();if(!w)this.drop(id,t)});t.addEventListener('pointerenter',()=>this.detail(kind,id));
   focusable(t,{click:()=>w?this.take(id,t):this.add(id,t),sfx:'none'});this.tiles[kind].set(id,t);return t}
- page(kind){if(this.pages[kind])return;const P=this.pages[kind]=h('div.pg-grid'),L=kind==='weapons'?WEAPON_IDS.filter(id=>WEAPONS[id]).map(id=>[id,WEAPONS[id].name,TIER_UI[WEAPONS[id].tier||0],WEAPONS[id].tier||0]):(M.stats?.CARDS||[]).map(c=>[c.id,c.name,RARITY_UI[c.rarity],['common','rare','epic'].indexOf(c.rarity)]);
+ /** Which pages are in the book now. */
+ get kinds(){return G.mode==='zombies'&&this.book?Object.keys(PAGES).filter(k=>!PAGES[k].list||PAGES[k].list().length):['weapons','cards']}
+ page(kind){if(PAGES[kind].list)return this.sheet(kind);if(this.pages[kind])return;const P=this.pages[kind]=h('div.pg-grid'),L=kind==='weapons'?WEAPON_IDS.filter(id=>WEAPONS[id]).map(id=>[id,WEAPONS[id].name,TIER_UI[WEAPONS[id].tier||0],WEAPONS[id].tier||0]):(M.stats?.CARDS||[]).map(c=>[c.id,c.name,RARITY_UI[c.rarity],['common','rare','epic'].indexOf(c.rarity)]);
   L.sort((a,b)=>a[3]-b[3]);P.append(...L.map(([id,n,q])=>this.tile(kind,id,n,q)));this.body.append(P)}
+
+ /** A page of the mode: made anew each time it opens, because what you have met changes. */
+ sheet(kind){this.pages[kind]?.remove();const P=this.pages[kind]=h('div.pg-grid.big'),M=this.tiles[kind];M.clear();for(const x of PAGES[kind].list()){const un=x.met===false,name=un?'Not met yet':x.name||x.id,t=h('div.pg-t.info',{class:un?'unmet':'',role:'button','aria-label':name,style:{'--c':x.color,'--d':shade(x.color)}},h('span.pg-pic',x.pic&&cardImage(x.pic,256)),h('span.pg-name',{class:name.length>15?'long':''},name));
+   Object.assign(t,{_id:x.id,_kind:kind,_n:h('b'),_x:x});t.addEventListener('pointerenter',()=>this.detail(kind,x.id));focusable(t,{click:()=>{replay(t,'pg-hit');snd('tick');this.detail(kind,x.id)},sfx:'none'});M.set(x.id,t);P.append(t)}this.body.append(P)}
 
  // ---- doing things: always at once, always answered. In the book nothing can be taken: the tag shakes its head
  locked(t){if(!this.book)return false;snd('error');replay(t,'sp-no');replay(this.tag,'pg-pop');return true}
@@ -95,6 +126,7 @@ class Shelf{
 
  // ---- the right side: what the thing under your finger does, next to what you have
  detail(kind,id,force){if(!force&&this.shown?.[1]===id)return;this.shown=[kind,id];const R=this.right,out=[],mine=this.cards,def=this.held;let q,name,desc,sub,act=null;
+  if(PAGES[kind].list)return this.about(kind,this.tiles[kind].get(id)?._x);
   if(kind==='weapons'){const w=WEAPONS[id],s=stat(w,mine);if(!w||!s)return;q=TIER_UI[w.tier||0];name=w.name;desc=w.desc;const same=def?.id===id,o=!same&&def?stat(def,mine):null,top=most();sub=q.name+' · '+(s.melee?'one swing a press':s.burst>1?s.burst+' shots a press':s.auto?'hold to keep firing':'one shot a press');
    out.push(h('div.pg-r.head',h('span',mine.length?'With your cards':''),h('b','This'),o&&h('i',def.name)));
    ROWS.forEach(([l,f,u,low],i)=>{const v=f(s),y=o?f(o):NaN,ok=Number.isFinite(v),oy=Number.isFinite(y),d=ok&&oy&&num(v)!==num(y)?(low?v<y:v>y)?'up':'down':'',k=x=>Math.sqrt(clamp(x/top[i],0,1))*100+'%';
@@ -110,6 +142,10 @@ class Shelf{
    act=this.book?null:h('span.pg-do',!full&&[this.cap('Enter','jump','A'),own?'One more':'Take it'],own>0&&[this.cap('X','reload','X'),'One less'])}
   R.style.setProperty('--c',q.color);R.style.setProperty('--d',q.dark);R.replaceChildren(h('div.pg-face',h('span.pg-big',{class:kind==='weapons'?'gun':''},kind==='weapons'?weaponImage(id,384):cardImage(id,384))),h('div.pg-txt',h('h3',name),h('small',{class:'pg-sub'},h('i.pg-dot'),sub),h('p',desc),act),h('div.pg-facts',out))}
 
+ /** The right side for a drink, a power-up or a zombie. */
+ about(kind,x){if(!x)return;const R=this.right,un=x.met===false,c=x.color,F=un?[]:FACTS[kind](x).filter(f=>f&&f[1]!=null);R.style.setProperty('--c',c);R.style.setProperty('--d',shade(c));
+  R.replaceChildren(h('div.pg-face.tall',h('span.pg-big',{class:un?'unmet':''},x.pic&&cardImage(x.pic,384))),h('div.pg-txt',h('h3',un?'Not met yet':x.name||x.id),h('p',un?'You will know it when you see it.':kind==='zombies'?x.how||HOW[x.id]||'Aim for the head and keep moving.':wordy(x).replace(/\n/g,' '))),h('div.pg-facts',F.map(([l,v])=>h('div.pg-r.fact',h('span',l),h('b',v)))))}
+
  // ---- keeping the shelf true
  sync(){const g=this.held?.id,L=this.cards,W=this.tiles;this.sig=this.sign();for(const[id,t]of W.weapons)t.classList.toggle('on',id===g);
   for(const[id,t]of W.cards){const n=this.count(id),c=cardInfo(id);t.classList.toggle('on',n>0);t._n.textContent=n?'x'+n:'';t.classList.toggle('full',n>=(c?.max||99))}
@@ -119,14 +155,14 @@ class Shelf{
  sign(){const L=this.cards;return(this.held?.id||'')+'|'+L.length+'|'+L[L.length-1]}
  labels(){this.lb.replaceChildren(this.cap('Q','shield','LB')||'');this.rb.replaceChildren(this.cap('E','dash','RB')||'');this.fk.replaceChildren(this.pad()?this.cap('','next','Y'):'');this.sk.replaceChildren(this.pad()?'':this.cap('F')||'');this.el.classList.toggle('pads',this.pad());this.el.classList.toggle('fingers',this.touch());
   const p=playing()&&!this.book&&!this.touch();this.again.replaceChildren(...(p?[this.cap('Tab','playground','VIEW'),'opens this again']:[]))}
- go(v,quiet){const moved=this.tab!==v;this.tab=v;this.page(v);for(const k in this.pages)this.pages[k].hidden=k!==v;this.tabs.forEach((t,i)=>{const on=(i?'cards':'weapons')===v;t.classList.toggle('on',on);t.setAttribute('aria-selected',on)});
+ go(v,quiet){const moved=this.tab!==v;this.tab=v;this.page(v);for(const k in this.pages)this.pages[k].hidden=k!==v;const K=this.kinds;this.tabs.forEach(t=>{const on=t._v===v;t.hidden=!K.includes(t._v);t.classList.toggle('on',on);t.setAttribute('aria-selected',on)});this.zones[2].hidden=!!PAGES[v].list;
   this.chips.replaceChildren(...FILTERS[v].map(([k,l,c],i)=>{const b=focusable(h('button.pg-f',{type:'button',style:c?{'--c':c}:{}},c&&h('i'),l),{click:()=>this.pick(k),sfx:'none'});b._k=k;return b}));this.filter();this.sync();if(!quiet){snd('click');this.home()}else if(moved)this.home()}
  pick(k,keep){this.want[this.tab]=k;snd('click');this.body.scrollTop=0;this.filter();const b=[...this.chips.children].find(b=>b._k===k);replay(b,'pg-hit');if(!keep)this.focus(b);else this.home(true)}
  filter(){const kind=this.tab,q=this.find.value.trim().toLowerCase().split(/\s+/).filter(Boolean),want=this.want[kind];for(const b of this.chips.children)b.classList.toggle('on',b._k===want);
-  const hay=(k,id)=>{const x=k==='weapons'?WEAPONS[id]:cardInfo(id);return((x?.name||id)+' '+(x?.desc||'')+' '+(k==='weapons'?TIER_UI[x?.tier||0].name+' '+(x?.cls||''):x?.rarity)).toLowerCase()},hit=(k,id)=>q.every(w=>hay(k,id).includes(w)),fits=id=>want==='all'||(want==='mine'?this.count(id)>0:kind==='weapons'?(WEAPONS[id].tier||0)===want:cardInfo(id)?.rarity===want);
+  const hay=(k,id)=>{if(PAGES[k].list){const x=this.tiles[k].get(id)?._x||{};return(x.met===false?'':(x.name||id)+' '+wordy(x)).toLowerCase()}const x=k==='weapons'?WEAPONS[id]:cardInfo(id);return((x?.name||id)+' '+(x?.desc||'')+' '+(k==='weapons'?TIER_UI[x?.tier||0].name+' '+(x?.cls||''):x?.rarity)).toLowerCase()},hit=(k,id)=>q.every(w=>hay(k,id).includes(w)),fits=id=>want==='all'||!!PAGES[kind].list||(want==='mine'?this.count(id)>0:kind==='weapons'?(WEAPONS[id].tier||0)===want:cardInfo(id)?.rarity===want);
   let n=0;for(const[id,t]of this.tiles[kind]){const ok=hit(kind,id)&&fits(id);t.hidden=!ok;n+=ok}
-  const all={weapons:WEAPON_IDS.filter(i=>WEAPONS[i]),cards:(M.stats?.CARDS||[]).map(c=>c.id)};this.tabs.forEach((t,i)=>{const k=i?'cards':'weapons';t.lastChild.textContent=q.length?all[k].filter(id=>hit(k,id)).length:all[k].length});
-  this.none.hidden=n>0;if(!n)this.none.replaceChildren(h('b',want==='mine'&&!q.length?'No cards yet':'Nothing by that name'),h('span',want==='mine'&&!q.length?'The ones you hold show up here':this.tabs[kind==='weapons'?1:0].lastChild.textContent>0&&q.length?'Look under '+(kind==='weapons'?'Cards':'Weapons'):'Try All, or a shorter word'))}
+  const all={drinks:[...this.tiles.drinks.keys()],drops:[...this.tiles.drops.keys()],zombies:[...this.tiles.zombies.keys()],weapons:WEAPON_IDS.filter(i=>WEAPONS[i]),cards:(M.stats?.CARDS||[]).map(c=>c.id)};this.tabs.forEach(t=>{const k=t._v;t.lastChild.textContent=PAGES[k].list?'':q.length?all[k].filter(id=>hit(k,id)).length:all[k].length});
+  this.none.hidden=n>0;if(!n)this.none.replaceChildren(h('b',want==='mine'&&!q.length?'No cards yet':'Nothing by that name'),h('span',want==='mine'&&!q.length?'The ones you hold show up here':!PAGES[kind].list&&this.tabs[kind==='weapons'?1:0].lastChild.textContent>0&&q.length?'Look under '+(kind==='weapons'?'Cards':'Weapons'):'Try All, or a shorter word'))}
 
  // ---- moving about: five rows on top of each other, so every direction always leads somewhere
  items(z){return z&&!z.hidden?[...z.querySelectorAll('[data-f]')].filter(e=>e!==this.find&&e.getClientRects().length):[]}
@@ -144,27 +180,27 @@ class Shelf{
   this.bump(c,0)}
  bump(e){replay(e,'sp-no')}
  press(){const c=this.cur;if(!c||!c.getClientRects().length){this.home();return}c.click()}
- turn(){this.go(this.tab==='weapons'?'cards':'weapons')}
+ turn(d=1){const K=this.kinds,i=K.indexOf(this.tab);this.go(K[(i+d+K.length)%K.length])}
  nextFilter(d=1){const F=FILTERS[this.tab],i=F.findIndex(f=>f[0]===this.want[this.tab]);this.pick(F[(i+d+F.length)%F.length][0],true)}
  less(){const c=this.cur;if(c?._kind==='cards'||c?._chip)this.drop(c._id,c);else snd('error')}
  /** Keys, and a gamepad that arrives as keys (one person, or everybody while paused). true = handled. */
  key(e){if(this.tap)return false;if(e.pad&&e.seat&&e.seat!==this.seat&&!G.paused)return true;const k=e.code,rep=e.repeat,D={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[k];
   if(document.activeElement===this.find&&k==='Escape'&&!e.pad){if(this.find.value){this.find.value='';this.filter()}else this.home();return true}
   setDevice(null,'keys');if(D){this.move(...D);return true}if(rep)return true;
-  if(k==='Enter'||k==='NumpadEnter'||k==='Space')this.press();else if(k==='Escape'||k==='Tab')this.hide();else if(k==='KeyQ'||k==='KeyE')this.turn();
+  if(k==='Enter'||k==='NumpadEnter'||k==='Space')this.press();else if(k==='Escape'||k==='Tab')this.hide();else if(k==='KeyQ'||k==='KeyE')this.turn(k==='KeyQ'?-1:1);
   else if(k==='Slash'&&e.pad)this.nextFilter();else if(k==='Slash'||k==='KeyF'){this.find.focus();this.find.select()}else if(/^Digit[1-6]$/.test(k)){const f=FILTERS[this.tab][+k[5]-1];if(f)this.pick(f[0],true)}
   else if(['Minus','NumpadSubtract','Backspace','Delete','KeyX'].includes(k))this.less();else if(k==='KeyC'&&!e.ctrlKey&&!e.metaKey)this.clearAll();return true}
  /** Several people: this person's own pad, straight from the seat. */
  pads(dt){const s=this.seat,t=s.tap,ls=s.ls,n=this.nav;for(const[b,x,y]of[['up',0,-1],['down',0,1],['left',-1,0],['right',1,0]])if(t.has(b)){this.move(x,y);n.k=null}
   const k=ls.m>.5?(Math.abs(ls.x)>Math.abs(ls.y)?(ls.x>0?'right':'left'):ls.y>0?'down':'up'):null;if(k!==n.k){n.k=k;n.t=.36;if(k&&!n.hold)this.step(k)}else if(k&&!n.hold&&(n.t-=dt)<0){n.t=.11;this.step(k)}if(ls.m<.3)n.hold=false;
-  if(t.has('a'))this.press();if(t.has('x'))this.less();if(t.has('y'))this.nextFilter();if(t.has('lb')||t.has('rb'))this.turn();if(t.has('b')||t.has('view'))this.hide()}
+  if(t.has('a'))this.press();if(t.has('x'))this.less();if(t.has('y'))this.nextFilter();if(t.has('lb')||t.has('rb'))this.turn(t.has('lb')?-1:1);if(t.has('b')||t.has('view'))this.hide()}
  step(k){this.move(k==='left'?-1:k==='right'?1:0,k==='up'?-1:k==='down'?1:0)}
 
  // ---- open and close: one frame each
  show(){if(this.open)return;const s=this.seat,n=seats.length,v=s.view,inside=n>1&&n<3&&!G.paused&&s.el&&v.w*v.h>=.49;if(!inside&&[...shelves.values()].some(o=>o.open&&!o.inside)){snd('error');return}
   this.open=true;this.inside=inside;this.stamp=performance.now();this.book=!(G.mode==='practice'&&playing()&&this.me);this.tap=n>1&&!G.paused&&s.device?.kind==='pad';
   const E=this.el,W=innerWidth*(inside?v.w:1),H=innerHeight*(inside?v.h:1),R=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;E.className='pg'+(W/H<1.25?' narrow':'')+(H/R<40?' short':'')+(inside?' inside':'')+(this.tap?' tap':'')+(this.book?' book':'')+(n>1?' several':'');
-  E.style.setProperty('--seat',hex(this.me?.team??s.team));this.who.textContent=n>1?(this.me?.name||s.name||'Player '+(s.i+1)):'';this.title.textContent=this.book?'Weapons and cards':'Playground';this.tag.textContent=this.book?'Just to read':'';this.tag.hidden=!this.book;
+  E.style.setProperty('--seat',hex(this.me?.team??s.team));this.who.textContent=n>1?(this.me?.name||s.name||'Player '+(s.i+1)):'';const zom=this.book&&G.mode==='zombies';E.classList.toggle('zom',zom);if(!this.kinds.includes(this.tab))this.tab='weapons';this.title.textContent=zom?'Good to know':this.book?'Weapons and cards':'Playground';this.tag.textContent=this.book?'Just to read':'';this.tag.hidden=!this.book;
   (inside?s.el:root).append(E);E.hidden=false;if(inside)s.el.dataset.shelf='1';else root.classList.add('pg-open');
   this.foot.hidden=this.book;if(!this.book){this.bots.setOptions([...Array(9-n).keys()],G.actors.filter(a=>!a.isMe).length);this.skill.set(G.match?.difficulty||'normal')}
   this.find.value='';this.shown=null;this.labels();if(n>1)s.busy=true;if(!G.paused&&playing()&&!this.tap)G.input?.unlock?.(s);if(this.book&&n<2&&playing()&&!G.paused)this.froze=G.paused=true;
@@ -180,7 +216,7 @@ class Shelf{
 const shelf=s=>shelves.get(s)||shelves.set(s,new Shelf(s)).get(s);
 const ask=(a,s)=>{try{return G.input?.prompt?.(a,s)}catch{return null}};
 /** Open it for one person (default: the first). In a running round, alone, the game waits while you read; two people read in their own half; more must pause first. */
-export function show(seat=seats[0]){if(!root||!seat)return false;if(playing()&&!G.paused){if(G.draft||seat.draft)return false;if(G.mode!=='practice'&&seats.length>2){bus.emit('notice',{a:seat.actor,text:'Pause to read about weapons and cards'});return false}}shelf(seat).show();return true}
+export function show(seat=seats[0]){if(!root||!seat)return false;if(playing()&&!G.paused){if(G.draft||seat.draft)return false;if(G.mode!=='practice'&&seats.length>2){bus.emit('notice',{a:seat.actor,text:'Pause to read the book'});return false}}shelf(seat).show();return true}
 export function hide(seat){for(const s of shelves.values())if(!seat||s.seat===seat)s.hide()}
 export const isOpen=seat=>seat?!!shelves.get(seat)?.open:[...shelves.values()].some(s=>s.open);
 const shut=()=>{for(const s of shelves.values())s.hide(true)};
@@ -226,6 +262,9 @@ const CSS=`
 .pg-n,.pg-in{position:absolute;right:-.24rem;top:-.3rem;display:none;place-items:center;min-width:1.5rem;height:1.5rem;padding:0 .36rem;border-radius:.54rem;font:400 .984rem/1 var(--num);color:var(--ink);background:linear-gradient(var(--amber-hi),var(--amber));box-shadow:0 .12rem 0 var(--amber-side)}.pg-t.on .pg-n,.pg-t.on .pg-in{display:grid}.pg-in{font-size:.744rem;padding:0}
 .pg-less{position:absolute;left:-.24rem;top:-.3rem;display:none;place-items:center;width:1.5rem;height:1.5rem;border-radius:.54rem;color:#fff;font-size:.744rem;background:var(--red);box-shadow:0 .12rem 0 var(--red-side)}.pg-less::after{content:"";position:absolute;inset:-.48rem}.pg:not(.book):not(.pads) .pg-t.on .pg-less{display:grid}
 .book .pg-t{cursor:default}
+.zom .pg-search{display:none}.zom .pg-tab{padding:.504rem .84rem!important}.zom .pg-tab small{display:none}
+.pg-grid.big{grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.72rem}.pg-t.info{height:9.6rem}.pg-t.info .pg-pic canvas,.pg-t.info:hover .pg-pic canvas{width:7.2rem;height:7.2rem;margin:-3.6rem}.pg-t.info .pg-name{font-size:.96rem}.pg-t.info .pg-name.long{font-size:.84rem}
+.unmet canvas{filter:brightness(0) opacity(.34)}.pg-t.unmet .pg-name{color:var(--ink-soft)}.pg-face.tall{height:12.6rem}.pg-face.tall .pg-big canvas{width:12rem;height:12rem;margin:-6rem}.pg-face.tall+.pg-txt p{margin-top:.42rem}.pg-r.fact{grid-template-columns:1fr auto}.pg.short .pg-face.tall,.pg.narrow .pg-face.tall{height:6rem}
 [data-nav=keys] .pg [data-f]:focus::after{animation:none;inset:-.288rem;border-width:.204rem;border-color:#2f8bff;border-radius:1.14rem;box-shadow:0 0 0 .084rem #fff}.pg.tap .cur::after{content:"";position:absolute;inset:-.288rem;border:.204rem solid #2f8bff;border-radius:1.14rem;box-shadow:0 0 0 .084rem #fff;pointer-events:none}.pg.tap [data-f]:focus:not(.cur)::after{display:none!important}
 .pg-foot{gap:.72rem;border-top:.108rem solid var(--cream-line);padding-top:.72rem}.pg-foot .sp-row{flex:1;min-height:2.52rem;padding:.12rem .36rem .12rem .84rem;gap:.36rem;border-radius:.84rem}.pg-foot .sp-stepper .sp-row-ctl{width:10.32rem}.pg-foot .sp-step-btn{width:1.92rem;height:1.92rem;font-size:.792rem;border-radius:.6rem;margin-top:-.12rem}.pg-foot .sp-step-val{font-size:1.104rem}.pg-foot .sp-pips{display:none}
 .pg-none{position:absolute;inset:30% 0 auto;display:flex;flex-direction:column;align-items:center;gap:.48rem;color:var(--ink-soft)}.pg-none b{font:400 1.38rem/1 var(--num);color:var(--ink)}
@@ -246,8 +285,9 @@ const CSS=`
 .pg.short .pg-head{position:absolute;right:.9rem;top:.75rem;min-height:2.4rem;z-index:1}.pg.short .pg-head h2,.pg.short .pg-again{display:none}.pg.short .pg-own{margin-right:2.7rem}.pg.short.book .pg-own{margin-right:9.5rem}.pg.short.several .pg-own{margin-right:8rem}
 `;
 
-/** view.html?kind=ui&file=playground&state=weapons|cards|book|search|two|six|auto : fakes a player with four cards. */
+/** view.html?kind=ui&file=playground&state=weapons|cards|book|search|two|six|auto, and in Zombies zombies|drinks|drops|zcards : fakes a player with four cards. */
 export async function preview(state){G.mode='practice';G.phase='play';const box=h('div',{id:'seats',style:{position:'absolute',inset:0,pointerEvents:'none'}});root.append(box);const n=state==='two'?2:state==='six'?6:1;for(let i=1;i<n;i++)join({kind:'pad',pad:i});layout(box);
  for(const s of seats){const a=s.actor=makeActor({isMe:true,name:['Rudy','Mochi','Clover','Ziggy','Gus','Olaf'][s.i],team:s.team});a.alive=true;a.weapon.def=WEAPONS[s.i?'Minigun':'PewPistol'];a.cards=['BiggerMag','BiggerMag','BiggerMag','Beefy','Vampire'];M.stats?.refreshStats(a);G.actors.push(a)}G.me=seats[0].actor;for(let i=0;i<8-n&&i<5;i++)G.actors.push(makeActor({}));
  self.__pg={shelves,seats,show,hide,update,bus,G,M,knockout,rate,ROWS,WEAPONS};if(state==='sign'){update(.01);return}
- if(state==='book'){G.mode='rounds';G.paused=true}show(seats[n===6?3:0]);if(n===2)show(seats[1]);const S=shelf(seats[n===6?3:0]);if(state==='cards'||n===2){S.go('cards');S.detail('cards','HotBarrel')}else if(state==='search'){S.find.value='bounce';S.filter()}else S.detail('weapons','PirateCannon')}
+ const zom=/^(zombies|drinks|drops|zcards)$/.test(state);if(zom){G.mode='zombies';G.paused=true;G.zseen={guest:214,runner:31,gassy:6};const m=async f=>{try{return await import(`../game/zombies/${f}.js`)}catch(e){console.warn('book: '+f,e.message)}},st=await m('state'),kinds=await m('kinds');await kinds?.loaded;Object.assign(G.Z,{round:7,parts:{kinds,drinks:await m('drinks'),drops:await m('drops')}});part_rules();await new Promise(r=>setTimeout(r,60))}
+ if(state==='book'){G.mode='rounds';G.paused=true}show(seats[n===6?3:0]);if(n===2)show(seats[1]);const S=shelf(seats[n===6?3:0]);if(state==='cards'||n===2){S.go('cards');S.detail('cards','HotBarrel')}else if(state==='search'){S.find.value='bounce';S.filter()}else if(zom)S.go(state==='zcards'?'cards':state);else S.detail('weapons','PirateCannon')}

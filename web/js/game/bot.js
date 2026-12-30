@@ -20,9 +20,9 @@ const RANGE={pistol:13,smg:9,rifle:17,sniper:32,shotgun:6,heavy:15,staff:13,mele
 const e1=new Vector3(),e2=new Vector3(),d1=new Vector3(),aim=new Vector3();
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*2;
 const between=r=>rand(r[0],r[1]);
-const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 /** Can this person see this toy on their own part of the screen? */
-function onScreen(o,a){const c=seatOf(o)?.camera,x=a.pos.x-o.pos.x,z=a.pos.z-o.pos.z,half=c?.fov?Math.min(1.1,Math.atan(Math.tan(c.fov*DEG/2)*(c.aspect||1.7))):.8;return Math.abs(wrapPi(Math.atan2(-x,-z)-o.yaw))<half*.95}
+export function onScreen(o,a){const c=seatOf(o)?.camera,x=a.pos.x-o.pos.x,z=a.pos.z-o.pos.z,half=c?.fov?Math.min(1.1,Math.atan(Math.tan(c.fov*DEG/2)*(c.aspect||1.7))):.8;return Math.abs(wrapPi(Math.atan2(-x,-z)-o.yaw))<half*.95}
 let pathT=-1;   // only one bot may ask for a path per frame
 
 export class Bot{

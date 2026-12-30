@@ -2,6 +2,7 @@
 // Rule: a shot really turns the player's aim (recoil() moves actor.yaw/pitch, so bullets always go to the middle of the ring) and then
 // gives 90% of it back. Everything else about a shot (roll, push, field of view, shake) moves only the picture.
 // One rig per person at the screen. Angles are written the way the setting is: degrees across a 16:9 picture; verticalFov() fits them to any view.
+// Zombies (a.low, a.down, a.out, G.Z.lost, all written by zombies/downs.js, all empty in the other modes): lying on your side, watching a friend's back, the ride over the lost map.
 // Several views: half the size, half the shake (view.size), nobody's hit stops the world, everybody sees the same winner.
 import {Vector3,Quaternion,Matrix4} from 'three';
 import {bus,clamp,damp,lerp,smooth,easeOut,wrapPi,Spring,DEG,TAU} from '../util.js';
@@ -19,7 +20,9 @@ const T={
  climbIn:38, climbOut:7, climbKeep:.1, climbMax:7,                     // recoil: how fast it hits, how fast it settles, the part that stays, where a long burst stops climbing (deg)
  shakePitch:.8, shakeRoll:3.6, shakePos:.075, shakeRate:15, shakeFade:1.7,
  koStop:.05, heavyStop:.025, slashStop:.045, slamStop:.06, meleeKoStop:.06, heavyDmg:60,
- deadDist:3.4, winDist:5};
+ deadDist:3.4, winDist:5,
+ lieRoll:13, liePitch:7, lieSway:1.5, lastSeconds:10,                   // on the floor: how far the view leans over, how much sky you see while you drop, breathing (deg), when the heart starts to pound
+ backDist:3, backRise:.2, backSide:.42, rideCut:2.3};                  // a friend's back: distance, angle above, over which shoulder; the ride: seconds near the fallen before the wide shot
 
 /** A spring you kick by the height you want it to reach. w = speed (rad/s), z = damping (1 = no bounce). */
 class Kick extends Spring{
@@ -54,7 +57,8 @@ export function slowmo(scale,sec,ease=.4){first()?.slowmo(scale,sec,ease)}
 export class CameraRig{
  constructor(seat=G.seats[0]){rigs.push(this);this.seat=seat;                  // whose eyes these are
   this.third=false;                                                    // true while we look at our own toy from outside
-  this.mode='eye';this.t=0;                                            // eye | dead | win, and seconds in it
+  this.mode='eye';this.t=0;                                            // eye | dead | win | back (a friend's back) | ride (the night is lost), and seconds in it
+  this.lieSide=1;this.thud=false;this.lieP=0;this.beatT=0;this.friend=null;this.box=null;
   this.trauma=0;this.clock=0;this.speedFov=0;this.roll=0;this.step=0;this.climb=0;this.eye=1.42;this.ads=0;this.show=null;this.side=1;this.slideSide=this.foot=1;this.sinceShot=9;this.shotTime=-1;
   this.kr=new Kick(26,.6,5*DEG);this.kf=new Kick(26,.8,9);this.kb=new Kick(30,.8,.09);   // shots
   this.hb=new Kick(13,.9,.12);           // slow heave of big guns
@@ -79,7 +83,7 @@ export class CameraRig{
  hitstop(sec,scale=.04){if(G.seats.length>1)return;if(this.stop.cool>0&&this.stop.t<=0)return;if(sec>this.stop.t){this.stop.t=sec;this.stop.scale=scale}this.stop.cool=sec+.09}
  slowmo(scale,sec,ease=.4){if(G.seats.length>1)return;Object.assign(this.slo,{t:sec+ease,scale,ease:Math.max(.01,ease),len:sec})}
  /** Forget every kick and start clean in the player's eyes (spawn, new match, teleport). */
- reset(){for(const s of this.springs)s.set(0);Object.assign(this.rc,{up:0,back:0,pend:0,side:0,after:null});this.kickX=this.kickY=0;this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.fresh=true;this.mode='eye';this.t=0;this.third=false}
+ reset(){for(const s of this.springs)s.set(0);Object.assign(this.rc,{up:0,back:0,pend:0,side:0,after:null});this.kickX=this.kickY=0;this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.fresh=true;this.mode='eye';this.t=0;this.third=this.thud=false;this.lieP=0}
 
  // -------------------------------------------------------------- what the world does to the view
  listen(){const me=a=>!!a&&a===this.me,on=(n,f)=>bus.on(n,e=>e&&f(e));
@@ -110,6 +114,7 @@ export class CameraRig{
   on('swing',e=>{if(me(e.a)){const slam=e.def?.melee?.style==='slam';this.kr.to((slam?-.8:1.5)*this.side*this.motion()*DEG);this.kf.to(-1.2);this.side=-this.side}});
   on('block',e=>{if(me(e.a)){this.kb.to(.05);this.shake(.16);this.kr.to(1.2*this.side*DEG)}});
   on('reloaded',e=>{if(me(e.a))this.dip.to(-.012*this.motion())});     // the gun lands back in your paw
+  on('z:down',e=>{if(me(e.a)){this.thud=false;this.lieSide=this.side;this.shake(.5);this.kr.to(3*this.side*this.motion()*DEG)}});
   on('spawn',e=>{if(me(e.a)&&!e.podium&&G.phase!=='over'){this.reset();this.boost.to(-6*this.motion())}});
   on('levelready',()=>{this.reset();this.show=null;this.calm()});on('menu',()=>{this.reset();this.show=null;this.calm()});
   on('finalko',()=>this.slowmo(.2,.85,.5));                             // the winning knockout, enjoyed slowly (alone at the screen)
@@ -152,10 +157,10 @@ export class CameraRig{
   this.trauma=Math.max(0,this.trauma-dt*T.shakeFade*(.35+this.trauma));
   if(a.jet)this.trauma=Math.max(this.trauma,.24);                      // a jetpack rumbles
   if(G.phase!=='over')this.show=null;
-  const mode=this.show?'win':!a.alive&&G.phase!=='countdown'&&G.phase!=='loading'?'dead':'eye';
+  const mode=this.show?'win':G.Z?.lost?'ride':a.out?'back':!a.alive&&G.phase!=='countdown'&&G.phase!=='loading'?'dead':'eye';
   if(mode!==this.mode)this.enter(mode,a,cam);
   cam.rotation.order='YXZ';
-  if(mode==='eye'){this.settle(a,dt);this.eyeView(a,cam,dt)}else this.outside(a,cam,dt);
+  if(mode==='eye'){this.settle(a,dt);this.eyeView(a,cam,dt)}else if(mode==='back')this.back(a,cam,dt);else if(mode==='ride')this.ride(a,cam,dt);else this.outside(a,cam,dt);
   cam.updateMatrixWorld()}
  setFov(cam,f){if(Math.abs(cam.fov-f)>.005||cam.aspect!==this.aspect){cam.fov=f;this.aspect=cam.aspect;cam.updateProjectionMatrix()}}
  /** Shake for this frame: out.x pitch, out.y yaw, out.z roll (radians); this.off = metres in view space. */
@@ -184,16 +189,44 @@ export class CameraRig{
   f=2*Math.atan(Math.tan(f*DEG/2)*zoom)/DEG;this.setFov(cam,f);
   // Direction: the player's aim plus kicks.
   const r=this.rattle(v2,zs*(1-.45*ads)),k=K;
-  const pitch=clamp(a.pitch+this.fp.x*Math.min(1.2,.35+k*.65)+this.dp.x+r.x,-1.565,1.565),rot=this.roll+(this.kr.x+this.fr.x)*k+r.z;
+  const low=a.low||0,lie=low||this.lieP?this.lying(a,low,dt):0;
+  const pitch=clamp(a.pitch+this.fp.x*Math.min(1.2,.35+k*.65)+this.dp.x+r.x+this.lieP,-1.565,1.565),rot=this.roll+(this.kr.x+this.fr.x)*k+r.z+lie;
   cam.rotation.set(pitch,a.yaw+r.y,rot);
   // Position: feet, smoothed eye height, dips, and pushes in view space. The eye never leaves the body or enters a ceiling.
   const px=this.sx.x*k+this.off.x,pz=(this.kb.x+this.hb.x)*this.feel*(1-.4*ads)+this.sz.x*k,lim=(a.radius||.4)*.45;
   v3.set(clamp(px,-lim,lim),this.off.y,clamp(pz,-lim,lim)).applyEuler(cam.rotation);
-  let h=this.eye+this.step+this.dip.x+v3.y;h=clamp(h,Math.min(.45*sc,tight),(a.height||1.65*sc)+.1);
+  let h=this.eye+this.step+this.dip.x+v3.y;h=clamp(h,Math.min((.45-.15*low)*sc,tight-.14*low),(a.height||1.65*sc)+.1);
   if(h>tight+.04&&G.world?.ray){v4.set(a.pos.x,a.pos.y+tight*.8,a.pos.z);const hit=G.world.ray(v4,UP,h-tight*.8+.15);if(hit)h=Math.max(tight,tight*.8+hit.dist-.15)}
   cam.position.set(a.pos.x+v3.x,a.pos.y+h,a.pos.z+v3.z);this.third=false}
 
+ /** On the floor (low 0..1): leaned over to one side, breathing; for a moment you see the ceiling while you drop, and it ends with a thud. In the last seconds the picture beats like a heart. Returns the roll. */
+ lying(a,low,dt){const m=.4+.6*this.motion(),d=a.down,z=1-.6*(a.ads||0);if(d&&!this.thud&&low>.96){this.thud=true;this.shake(.4);this.dip.to(-.1*m);this.fr.to(-2.5*this.lieSide*DEG)}
+  if(!d&&this.thud){this.thud=false;this.boost.to(-3*this.motion())}
+  this.lieP=damp(this.lieP,d&&!this.thud?T.liePitch*DEG*m:0,d&&!this.thud?9:6,dt);if(Math.abs(this.lieP)<1e-5)this.lieP=0;
+  const left=d&&!d.self&&!d.help?clamp(1-d.t/T.lastSeconds,0,1):0;if(left>0&&(this.beatT+=dt*(1+.7*left))>1){this.beatT=0;this.kf.to(-(.8+1.6*left)*this.motion());this.dip.to(-.012*m)}
+  return low*(this.lieSide*T.lieRoll*m+(T.lieSway+2*left)*noise(this.clock*.55,7)*m)*z*DEG}
+
  // -------------------------------------------------------------- outside views
+ /** Out until the round ends: over the shoulder of a friend (a.out.watch; downs.js changes it when you pull the trigger). Never inside a wall. */
+ back(a,cam,dt){const b=a.out?.watch;this.third=true;if(!b){this.setFov(cam,verticalFov(85,cam.aspect));return}
+  const s=b.scale||1,low=b.low||0,top=v4.copy(b.pos).setY(b.pos.y+lerp(1.5,.75,low)*s);if(this.friend!==b){const was=this.friend;this.friend=b;this.yaw=b.yaw;this.pivot.copy(top);this.rise=b.pitch*.5;this.dist=1;if(was)this.t=9}      // the next friend: a clean cut
+  if(this.pivot.distanceToSquared(top)>36)this.pivot.copy(top);else this.pivot.lerp(top,1-Math.exp(-14*dt));
+  this.yaw+=wrapPi(b.yaw-this.yaw)*(1-Math.exp(-7*dt));this.rise=damp(this.rise,clamp(b.pitch*.5,-.45,.4),6,dt);
+  const D=this.dvec||=V(),eye=this.eyeP||=V(),yaw=this.yaw,side=this.dir(yaw+Math.PI/2,0,v1),w=this.free(this.pivot,side,T.backSide*s);eye.copy(this.pivot).addScaledVector(v1.set(Math.cos(yaw),0,-Math.sin(yaw)),w);
+  this.dir(yaw,clamp(T.backRise-this.rise,-.25,.8),D);const open=this.free(eye,D,T.backDist*Math.sqrt(reach(cam.aspect))*s);this.dist=Math.min(open,damp(this.dist,open,4,dt));
+  const f=smooth(this.t/.7);cam.position.copy(eye).addScaledVector(D,this.dist);cam.rotation.set(this.rise-T.backRise*.55,yaw,0);
+  if(f<1){Q.copy(cam.quaternion);cam.quaternion.slerpQuaternions(this.fromQ,Q,f);cam.position.lerpVectors(this.from,v1.copy(cam.position),f)}
+  this.setFov(cam,verticalFov(80,cam.aspect))}
+ /** The night is lost. First slowly up and away from where you fell, then a cut: high above the map, one slow curve. Every person at the screen flies over another side of it. */
+ rideFrom(a){this.lift(this.pivot.copy(a.out?.watch?.pos||a.pos).setY((a.out?.watch?.pos||a.pos).y+.5));this.yaw=this.pickYaw(this.pivot,a.yaw,.35,5);this.dist=0;this.trauma=0;for(const k of this.springs)k.set(0);
+  const L=G.level,R=G.Z?.plan?.rooms,P=R?.length?R.flatMap(r=>[{x:r.x0,z:r.z0},{x:r.x1,z:r.z1}]):L?.spawns?.length?L.spawns:[this.pivot],B=this.box={x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,top:0};
+  for(const p of P){B.x0=Math.min(B.x0,p.x);B.x1=Math.max(B.x1,p.x);B.z0=Math.min(B.z0,p.z);B.z1=Math.max(B.z1,p.z)}
+  if(G.world?.ground)for(let i=0;i<25;i++)B.top=Math.max(B.top,G.world.ground(lerp(B.x0,B.x1,(i%5+.5)/5),70,lerp(B.z0,B.z1,((i/5|0)+.5)/5))||0);this.yaw0=(this.seat.i||0)*Math.PI/2+.7}
+ ride(a,cam,dt){const t=this.t,B=this.box;this.third=true;if(t<T.rideCut||!B){const D=this.dvec||=V();this.yaw+=dt*.13;this.dir(this.yaw,lerp(.3,.75,smooth(t/T.rideCut)),D);const eye=this.eyeP||=V();eye.lerpVectors(this.from,this.pivot,smooth(t/.8));
+   const open=this.free(eye,D,1+3.6*smooth(t/T.rideCut));this.dist=Math.min(open,damp(this.dist,open,5,dt));cam.position.copy(eye).addScaledVector(D,this.dist);M.lookAt(cam.position,this.pivot,UP);Q.setFromRotationMatrix(M);const f=smooth(t/.9);if(f<1)cam.quaternion.slerpQuaternions(this.fromQ,Q,f);else cam.quaternion.copy(Q);
+   this.setFov(cam,lerp(this.fromFov,verticalFov(75,cam.aspect),f));return}
+  const u=t-T.rideCut,cx=(B.x0+B.x1)/2,cz=(B.z0+B.z1)/2,rx=(B.x1-B.x0)/2,rz=(B.z1-B.z0)/2,y=this.yaw0+u*.09,k=.98-u*.03,far=Math.sqrt(reach(cam.aspect));
+  cam.position.set(cx+Math.sin(y)*(rx+9)*k*far,B.top+7+Math.max(rx,rz)*.2*far+u*.5,cz+Math.cos(y)*(rz+9)*k*far);v1.set(cx,B.top*.3,cz);M.lookAt(cam.position,v1,UP);cam.quaternion.setFromRotationMatrix(M);this.setFov(cam,verticalFov(72,cam.aspect))}
  /** How far we can move from p along unit d (up to max) with room for the lens. */
  free(p,d,max){const w=G.world;if(!w?.ray)return max;let best=max+.2;v3.crossVectors(d,UP);if(v3.lengthSq()<1e-4)v3.set(1,0,0);v3.normalize();v4.crossVectors(v3,d).normalize();
   const o=this.probe||=V();for(let i=0;i<5;i++){o.copy(d).multiplyScalar(max);if(i)o.addScaledVector(i<3?v3:v4,i%2?.26:-.26);const h=w.ray(p,o.normalize(),max+.2);if(h&&h.dist<best)best=h.dist}
@@ -205,6 +238,7 @@ export class CameraRig{
  enter(mode,a,cam){this.mode=mode;this.t=0;
   if(mode==='eye'){this.reset();return}
   this.from.copy(cam.position);this.fromQ.copy(cam.quaternion);this.fromFov=cam.fov;
+  if(mode==='back'){this.friend=null;return}if(mode==='ride'){this.rideFrom(a);return}
   const S=this.show,who=this.who=mode==='win'?S.who||a:a;this.stage(who,this.pivot);this.void=false;
   if(mode==='dead'){this.dist=0;this.killer=this.killer&&this.killer!==a?this.killer:a.lastHitBy!==a?a.lastHitBy:null;const w=G.world,kill=G.level?.killY??-12;
    this.void=a.pos.y<kill+2.5||(!!w?.ground&&!a.onGround&&a.pos.y<this.safe.y-6&&w.ground(a.pos.x,a.pos.y,a.pos.z)==null);

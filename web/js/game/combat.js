@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {G,eyePos,lookDir,mates} from './state.js';
 import {bus,clamp,damp,rand,smooth,DEG,TAU} from '../util.js';
 import {WEAPONS} from '../weapons/index.js';
-import {refreshStats,damageMult,haste,isLeader} from './stats.js';
+import {refreshStats,computeStats,damageMult,haste,isLeader} from './stats.js';
 
 const V=()=>new Vector3(),UP=new Vector3(0,1,0);
 const eye=V(),aim=V(),dir=V(),muz=V(),t1=V(),t2=V(),t3=V(),ax=V(),ay=V(),org=V(),end=V(),chest=V(),push=V(),hp0=V(),hp1=V();   // scratch
@@ -261,14 +261,42 @@ function lightning(a,def,s,dmg,from){let best=null,bs=(a.isMe?GRAB:4)*DEG;
  const w=G.world?.ray?.(eye,aim,s.range),to=w?w.point.clone():V().copy(eye).addScaledVector(aim,s.range);bus.emit('tracer',{from:from.clone(),to,def,a,chain:true});if(w)bus.emit('impact',{pos:to,normal:w.normal.clone(),def,a,dir:aim.clone()})}
 
 // ---------------------------------------------------------------- the gun in your hands
-/** Full magazine at once (Fresh Mag, Reload Guard, Bloodthirst). */
-export function refill(a){const w=a.weapon,s=a.stats;if(!w?.def||!s||s.melee)return;const low=w.ammo<s.mag;w.ammo=s.mag;w.reload=-1;if(low)bus.emit('reloaded',{a,instant:true})}
-/** Put a weapon in someone's hands. Rounds: it replaces the gun they had. Practice: it takes the current slot unless they already carry it. */
-export function giveWeapon(a,id){const def=typeof id==='string'?WEAPONS[id]:id;if(!a||!def)return false;const w=a.weapon,slots=a.slots||=[];
- if(!slots.includes(def.id)){const i=w.def?slots.indexOf(w.def.id):-1;if(a.carry>1&&slots.length<a.carry)slots.push(def.id);else if(G.mode==='rounds'){slots.length=0;slots.push(def.id)}else if(i>=0)slots[i]=def.id;else slots.push(def.id)}
- w.def=def;refreshStats(a);Object.assign(w,{ammo:a.stats.mag,reload:-1,cool:0,spin:0,fireT:0,equip:0,bloom:0,shots:0,burstLeft:0,buf:0});a.guard=false;if(a.melee.def)a.melee.t=-1;
+// Bullets that run out (Zombies). A toy with `a.reserve` ({weaponId: rounds left in the bag}) reloads from it, and `a.clip` remembers the magazine of a gun that was put away.
+// Without a.reserve (every other mode) nothing here does anything.
+/** Magazines you can carry besides the one in the gun, by class. */
+export const MAGS={pistol:8,smg:6,rifle:6,sniper:8,shotgun:7,heavy:5,staff:6,thrown:8};
+const ENDLESS=d=>d.id==='PewPistol'||isMelee(d);                 // the gun you start with never leaves you empty-handed
+/** Rounds in a full magazine of any gun this toy might hold, with its cards, drinks and slop. */
+export function magOf(a,def){if(def.id===a.weapon?.def?.id&&a.stats)return Math.max(1,Math.round(a.stats.mag));const s=computeStats(def,a.cards);for(const f of a.mods||[])f(s,def,a);return Math.max(1,Math.round(s.mag))}
+export const reserveMax=(a,def)=>ENDLESS(def)?Infinity:magOf(a,def)*(MAGS[def.cls]||6);
+/** Bullets for the bag: share 1 = everything full, magazines too. id = only this gun, else all you carry. Returns true when something was missing. */
+export function fillAmmo(a,share=1,id=null){if(!a?.reserve)return false;let any=false;const w=a.weapon;
+ for(const k of id?[id]:new Set([...a.slots,w.def?.id])){const d=WEAPONS[k];if(!d)continue;const max=reserveMax(a,d),mag=magOf(a,d),had=a.reserve[k]??0;
+  if(had<max){a.reserve[k]=Math.min(max,had+Math.ceil(max*share));any=true}
+  if(share>=1&&!isMelee(d)){if(k===w.def?.id){if(w.ammo<mag){any=true;refill(a,true)}}else{if((a.clip?.[k]??mag)<mag)any=true;if(a.clip)delete a.clip[k]}}}
+ return any}
+const bagOf=(a,d)=>a.reserve?a.reserve[d.id]??0:Infinity;         // rounds that can still go into this gun
+const loaded=(a,id)=>{const d=WEAPONS[id];return!!d&&(isMelee(d)||(id===a.weapon.def?.id?a.weapon.ammo:a.clip?.[id]??1)>0||bagOf(a,d)>0)};
+/** Click, and a moment later the next gun that still has something in it. */
+function runDry(a,def,dt){const w=a.weapon,I=a.intent;if(w.ammo>0||w.reload>=0||bagOf(a,def)>0){w.dry=0;return}
+ if((w.buf>0||I.fireHeld||w.shots>0)&&!(w.dry>0)&&w.cool<=0&&w.equip>=.85){w.shots=0;w.dry=.32;w.buf=0;w.burstLeft=0;bus.emit('dry',{a,empty:true});return}
+ if(w.dry>0&&(w.dry-=dt)<=0){const n=a.slots.length,at=a.slots.indexOf(def.id);for(let i=1;i<n;i++){const id=a.slots[(at+i+n)%n];if(loaded(a,id)){giveWeapon(a,id);return}}}}
+/** Full magazine at once (Fresh Mag, Reload Guard, Bloodthirst). With a bag the rounds come out of it, unless free. */
+export function refill(a,free){const w=a.weapon,s=a.stats;if(!w?.def||!s||s.melee)return;const low=w.ammo<s.mag;if(a.reserve&&!free)load(a,s);else w.ammo=s.mag;w.reload=-1;if(low)bus.emit('reloaded',{a,instant:true})}
+/** A reload is over: the magazine is full again, or as full as the bag allows. */
+function load(a,s){const w=a.weapon;if(!a.reserve){w.ammo=s.mag;return}const n=Math.max(0,Math.min(s.mag-w.ammo,bagOf(a,w.def)));w.ammo+=n;if(n)a.reserve[w.def.id]-=n}
+/** Put a weapon in someone's hands. Rounds: it replaces the gun they had. Practice: it takes the current slot unless they already carry it. Zombies: it goes into a free place in the bag (a.carry), else it replaces the gun in the hand.
+ *  o.lend (only with a bag of bullets): just for now, the bag stays as it is; give one of a.slots back afterwards. */
+export function giveWeapon(a,id,o){const def=typeof id==='string'?WEAPONS[id]:id;if(!a||!def)return false;const w=a.weapon,slots=a.slots||=[],bag=a.reserve,old=w.def,had=slots.includes(def.id),same=old?.id===def.id,was=!!old&&!same&&slots.includes(old.id);
+ if(bag){a.clip||={};if(was)a.clip[old.id]=w.ammo}
+ if(!had&&!(bag&&o?.lend)){const i=w.def?slots.indexOf(w.def.id):-1;if(a.carry>1&&slots.length<a.carry)slots.push(def.id);else if(G.mode==='rounds'){slots.length=0;slots.push(def.id)}else if(i>=0)slots[i]=def.id;else slots.push(def.id)}
+ if(bag&&old&&!same&&!slots.includes(old.id)){delete bag[old.id];delete a.clip[old.id];if(was&&a.slop)delete a.slop[old.id]}      // swapped away: gone with its bullets and its slop
+ const held=bag&&same&&had?w.ammo:null;w.def=def;refreshStats(a);
+ if(bag&&(!had||bag[def.id]===undefined)){bag[def.id]=reserveMax(a,def);delete a.clip[def.id]}
+ const left=bag?held??a.clip[def.id]:null;if(bag){delete a.clip[def.id];w.dry=0}
+ Object.assign(w,{ammo:left==null?a.stats.mag:Math.min(left,a.stats.mag),reload:-1,cool:0,spin:0,fireT:0,equip:0,bloom:0,shots:0,burstLeft:0,buf:0});a.guard=false;if(a.melee.def)a.melee.t=-1;
  bus.emit('equip',{a,def});return true}
-function startReload(a){const w=a.weapon,s=a.stats;if(w.reload>=0||s.melee||w.ammo>=s.mag&&!endless(a))return;w.reload=0;w.burstLeft=0;bus.emit('reload',{a,time:s.reload})}
+function startReload(a){const w=a.weapon,s=a.stats;if(w.reload>=0||s.melee||w.ammo>=s.mag&&!endless(a)||a.reserve&&bagOf(a,w.def)<=0)return;w.reload=0;w.burstLeft=0;bus.emit('reload',{a,time:s.reload})}
 /** Seconds between two shots (or swings), and the damage that makes up for rate cards beyond the limit. base = rpm of the bare weapon. */
 const beat=(s,iv,rpm,h=1)=>Math.max(iv/h,60/rpm/RUSH),surplus=(iv,rpm)=>Math.max(1,60/rpm/RUSH/iv);
 const KNIFE=120;                                                 // the pocket knife: swings a minute
@@ -289,10 +317,11 @@ function fireShot(a,def,s){const w=a.weapon,free=endless(a);
 function stepGun(a,def,s,dt){const w=a.weapon,I=a.intent;
  if(a.bot&&!def.auto&&w.reload<0){w.tap=(w.tap||0)-dt;if(I.fireHeld&&!I.fire&&w.tap<=0&&w.cool<=.03){I.fire=true;w.tap=rand(.13,.26)}}   // bots have fingers too: one press per shot, five or six a second at best
  const hold=!!def.auto&&!!(I.fireHeld||I.fire);                                  // ONE PULL, ONE SHOT: only a weapon that is automatic by itself listens to a held trigger, no card changes that
- w.cool-=dt;w.fireT=Math.max(0,w.fireT-dt/.15);w.bloom=damp(w.bloom,0,w.cool>-.05?2.5:9,dt);if(w.equip<1)w.equip=Math.min(1,w.equip+dt/Math.max(.05,def.equip||.25));
+ w.cool-=dt;w.fireT=Math.max(0,w.fireT-dt/.15);w.bloom=damp(w.bloom,0,w.cool>-.05?2.5:9,dt);if(w.equip<1)w.equip=Math.min(1,w.equip+dt*(s.swap||1)/Math.max(.05,def.equip||.25));
  if(I.fire){w.buf=BUFFER;I.fire=false;if(w.reload>=0){if(w.ammo>0&&!a.bot&&w.reload<.8)w.reload=-1;else if(w.ammo<=0)bus.emit('dry',{a})}}else w.buf=Math.max(0,(w.buf||0)-dt);   // a fresh press cuts a reload short
  if(I.reload){I.reload=false;startReload(a)}
- if(w.reload>=0){w.reload+=dt/s.reload;if(w.reload>=1){w.reload=-1;w.ammo=s.mag;bus.emit('reloaded',{a})}}
+ if(w.reload>=0){w.reload+=dt/s.reload;if(w.reload>=1){w.reload=-1;load(a,s);bus.emit('reloaded',{a})}}
+ if(a.reserve){runDry(a,def,dt);if(w.def!==def)return}
  const free=w.reload<0&&w.equip>=.85&&a.melee.t<0&&playing()&&!(a.stagger>0&&a.bot),want=free&&(hold||w.buf>0||w.burstLeft>0);
  if(s.spinup>0){w.spin=clamp(w.spin+(want||a.ads>.5&&free?dt/s.spinup:-dt/.7),0,1)}else w.spin=damp(w.spin,want?1:0,want?16:7,dt);
  if(want&&(s.spinup<=0||w.spin>=1)){const step=beat(s,s.interval,def.rpm||300,haste(a));

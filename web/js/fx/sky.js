@@ -14,12 +14,12 @@ export const LOOKS={
  menu:{hor:[1,.92,.78],top:[.05,.30,.76],amount:.8,high:.3,lit:[1.36,1.26,1.08],shade:[.60,.70,.90],seed:2}};
 const col=(v,d)=>Array.isArray(v)?new THREE.Color(...v):new THREE.Color(v??d);
 /** A map's sky block with its painted colours laid over it. */
-export function lookOf(id,s={}){const L=LOOKS[id];if(!L)return s;const hor=col(L.hor);return{...s,look:L,id,top:col(L.top),horizon:hor,fog:{...s.fog,color:col(s.fog?.color,0xffe3c4).lerp(hor,.5)}}}
+export function lookOf(id,s={}){if(s.night)return s;const L=LOOKS[id];if(!L)return s;const hor=col(L.hor);return{...s,look:L,id,top:col(L.top),horizon:hor,fog:{...s.fog,color:col(s.fog?.color,0xffe3c4).lerp(hor,.5)}}}
 
 /* ---------- drawing it ---------- */
 export const SKY_GLSL=`uniform vec3 uTop,uHor,uGround,uSunCol,uSunDir;
 vec3 skyColor(vec3 d){float h=max(d.y,0.),s=max(dot(d,uSunDir),0.);vec2 a=d.xz/max(length(d.xz),.001),b=uSunDir.xz/max(length(uSunDir.xz),.001);
- vec3 H=mix(uHor,mix(uHor,uTop,.38)+.05,smoothstep(.2,-1.,dot(a,b))*.75);                   // the side away from the sun is cooler
+ vec3 H=mix(uHor,mix(uHor,uTop,.38)+min(vec3(.05),uHor*.4),smoothstep(.2,-1.,dot(a,b))*.75);                   // the side away from the sun is cooler
  vec3 c=mix(H,uTop,1.-exp(-h*2.7-h*h*2.5));c=mix(c,H*1.05+uSunCol*.05,exp(-h*13.)*.45);      // pale band of haze on the horizon
  c+=uSunCol*(pow(s,5.)*.13+pow(s,40.)*.16+pow(s,420.)*.5);                                   // warm glow round the sun
  return mix(c,uGround,smoothstep(0.,-.32,d.y)*.85);}
@@ -29,13 +29,25 @@ vec4 cloudAt(vec3 d){float e=asin(clamp(d.y,0.,1.))/1.5707963;vec4 c=texture2D(u
 vec3 cloudColor(vec4 c,vec3 d){float m=dot(d,uSunDir),hg=.4816/pow(1.5184-1.44*m,1.5);        // light comes through the edges toward the sun: the silver lining
  return uLit*(c.r*(.40+.2*min(hg,14.))+c.g)+uShade*c.b;}
 `;
-export const skyUniforms=()=>{const c=()=>({value:new THREE.Color()});return{uTop:c(),uHor:c(),uGround:c(),uSunCol:c(),uSunDir:{value:new THREE.Vector3(0,1,0)},uPano:{value:null},uLit:c(),uShade:c(),uDrift:{value:new THREE.Vector2(0,0)}}};
+export const skyUniforms=()=>{const c=()=>({value:new THREE.Color()});return{uTop:c(),uHor:c(),uGround:c(),uSunCol:c(),uSunDir:{value:new THREE.Vector3(0,1,0)},uPano:{value:null},uLit:c(),uShade:c(),uDrift:{value:new THREE.Vector2(0,0)},uNight:{value:new THREE.Vector4(0,0,0,1)}}};
+/** Stars and the moon. uNight: how many stars, how big the moon (radians, 0 = there is a sun), seconds, strength of the soft lights that only reflections see. */
+const NIGHT_GLSL=`uniform vec4 uNight;
+vec3 stars(vec3 d){vec3 a=abs(d);vec2 q;float f;if(a.y>=a.x&&a.y>=a.z){q=d.xz/a.y;f=1.;}else if(a.x>a.z){q=d.yz/a.x;f=d.x>0.?2.:3.;}else{q=d.xy/a.z;f=d.z>0.?4.:5.;}
+ q*=30.;vec2 i=floor(q);vec3 p=vec3(i,f*17.),h=fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))))*43758.5453);
+ float m=h.z*h.z;m*=m*m;float r=length(q-i-.5-(h.xy-.5)*.7)/30.,s=smoothstep(.0011+.0021*m,.0003,r)*(.16+.5*h.z*h.z+2.4*m)*(.8+.2*sin(uNight.z*(1.5+h.x*3.)+h.y*50.));
+ float band=dot(d,vec3(.52,.31,-.79));return mix(vec3(.72,.84,1.),vec3(1.,.86,.66),step(.72,h.x))*s+vec3(.030,.036,.075)*exp(-band*band*14.);}                      // a pale band across the sky
+float dent(vec2 p,vec2 c,float r){float q=length(p-c)/r;return -.15*smoothstep(1.,.65,q)+.06*smoothstep(.3,0.,abs(q-1.06));}
+/** A big clay moon with soft dents and a warm cheek. */
+vec4 moon(vec3 d){vec3 X=normalize(cross(vec3(0.,1.,0.),uSunDir)),Y=cross(uSunDir,X);vec2 p=vec2(dot(d,X),dot(d,Y))/uNight.y;float r=length(p);if(r>1.05||dot(d,uSunDir)<0.)return vec4(0.);
+ float l=clamp(dot(vec3(p,sqrt(max(0.,1.-r*r))),normalize(vec3(-.42,.5,.76))),0.,1.),k=1.+dent(p,vec2(-.34,.28),.23)+dent(p,vec2(.33,.36),.17)+dent(p,vec2(.12,-.34),.31)+dent(p,vec2(-.5,-.3),.14)+dent(p,vec2(.62,-.12),.13)+dent(p,vec2(-.08,.68),.12)+dent(p,vec2(-.17,-.72),.1);
+ return vec4(mix(vec3(.40,.46,.74),vec3(1.32,1.24,1.02),smoothstep(.0,.8,l))*k,smoothstep(1.,.965,r));}
+`;
 const domeMat=(U,env=0,extra='')=>new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,toneMapped:false,uniforms:{...U,uEnv:{value:env}},
  vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:SKY_GLSL+CLOUD_GLSL+`uniform float uEnv;varying vec3 vD;void main(){vec3 d=normalize(vD),q=d;${extra}vec3 c=skyColor(q);float s=dot(d,uSunDir);vec4 k=cloudAt(d);
-  if(uEnv<.5)c+=uSunCol*7.*smoothstep(.99925,.99955,s);c=c*(1.-k.a)+cloudColor(k,d);
+ fragmentShader:SKY_GLSL+CLOUD_GLSL+NIGHT_GLSL+`uniform float uEnv;varying vec3 vD;void main(){vec3 d=normalize(vD),q=d;${extra}vec3 c=skyColor(q);float s=dot(d,uSunDir);vec4 k=cloudAt(d);
+  if(uEnv<.5){if(uNight.y>0.){if(d.y>0.)c+=stars(d)*uNight.x*smoothstep(.02,.3,d.y);vec4 m=moon(d);c=mix(c,m.rgb,m.a);}else c+=uSunCol*7.*smoothstep(.99925,.99955,s);}c=c*(1.-k.a)+cloudColor(k,d);
   if(uEnv>.5){c+=uSunCol*2.6*smoothstep(.8,.97,s);                                         // softboxes that only reflections see: they give plastic its shine
-   c+=(uTop*.4+.6)*1.1*smoothstep(.86,.95,dot(d,normalize(vec3(-uSunDir.x,.75,-uSunDir.z))));
+   c+=(uTop*.4+.6)*1.1*uNight.w*smoothstep(.86,.95,dot(d,normalize(vec3(-uSunDir.x,.75,-uSunDir.z))));
    c=mix(c,uGround*(.35+uSunCol*.32),smoothstep(.02,-.2,d.y));}
   gl_FragColor=vec4(c,1.);}`});
 
@@ -44,12 +56,12 @@ export class Sky{
   const g=new THREE.SphereGeometry(500,32,20),dome=this.dome=new THREE.Mesh(g,domeMat(U));dome.renderOrder=-100;dome.frustumCulled=false;this.group.add(dome);
   this.envScene=new THREE.Scene();const e=new THREE.Mesh(g,domeMat(U,1));e.frustumCulled=false;this.envScene.add(e);this.t=0;this.in=1}
  /** Colours at once; the clouds as soon as they are baked (onready), or at once when this sky was baked before. */
- set(s,sunDir,onready){const U=this.u,L=s.look||{};U.uTop.value.copy(col(s.top,0x4fa8ea));U.uHor.value.copy(col(s.horizon,0xcfe6f5));U.uGround.value.copy(col(s.ground,0x9c9468));U.uSunCol.value.copy(col(s.sun?.color,0xffe6c4));U.uSunDir.value.copy(sunDir);
+ set(s,sunDir,onready){const U=this.u,L=s.look||{};U.uTop.value.copy(col(s.top,0x4fa8ea));U.uHor.value.copy(col(s.horizon,0xcfe6f5));U.uGround.value.copy(col(s.ground,0x9c9468));U.uSunCol.value.copy(col(s.sun?.color,0xffe6c4)).multiplyScalar(s.night?.4:1);U.uSunDir.value.copy(sunDir);U.uNight.value.set(s.stars||0,s.night?s.moon??.075:0,0,s.night?.4:1);
   U.uLit.value.copy(L.lit?col(L.lit):col(s.sun?.color,0xffe6c4).lerp(new THREE.Color(1,1,1),.6).multiplyScalar(1.25));U.uShade.value.copy(L.shade?col(L.shade):U.uTop.value.clone().lerp(U.uHor.value,.45).multiplyScalar(.75));
   this.t=0;U.uDrift.value.set(0,0);const me=this.want={};if(!s.look&&!s.sun)return;                                                  // the empty sky of the very first frame needs no clouds
   bakeClouds(s.id||JSON.stringify([s.clouds,s.sun?.az,s.sun?.el]),{amount:L.amount??s.clouds??.5,high:L.high??.4,seed:L.seed??7,sun:sunDir},tex=>{if(this.want!==me)return;U.uPano.value=tex;this.in=G.phase==='play'?0:1;U.uDrift.value.y=this.in;onready?.()})}
  /** Clouds drift slowly out and back (about 3 degrees a minute): far enough to be alive, never so far that their sunny side is on the wrong side. */
- update(cam,dt){this.group.position.setFromMatrixPosition(cam.matrixWorld);this.t+=dt;const d=this.u.uDrift.value;d.x=.055*Math.sin(this.t*.0026);if(this.in<1){this.in=Math.min(1,this.in+dt/1.5);d.y=this.in}}
+ update(cam,dt){this.group.position.setFromMatrixPosition(cam.matrixWorld);this.t+=dt;this.u.uNight.value.z=this.t;const d=this.u.uDrift.value;d.x=.055*Math.sin(this.t*.0026);if(this.in<1){this.in=Math.min(1,this.in+dt/1.5);d.y=this.in}}
 }
 /** The menu's toy theatre gets the same clouds: a dome for its own small stage. The narrow lens there sees only the lowest strip of sky, so it shows a little more of it and turns blue sooner. */
 export function menuSky(radius=60){const U=skyUniforms(),L=LOOKS.menu,sun=new THREE.Vector3(.55,.62,.35).normalize();U.uPano.value=blank();U.uTop.value.copy(col(L.top));U.uHor.value.copy(col(L.hor));U.uGround.value.set(0xc7dd8c);U.uSunCol.value.set(0xffe2b0);U.uSunDir.value.copy(sun);U.uLit.value.copy(col(L.lit));U.uShade.value.copy(col(L.shade));

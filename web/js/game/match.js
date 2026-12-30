@@ -216,7 +216,7 @@ function fall(a){const m=a._m,by=m.hitBy&&m.hitBy!==a&&G.time-m.hitT<T.CREDIT?m.
  if(!Number.isFinite(a.pos.y))a.pos.set(0,0,0);
  a.fun.falls++;a._m.fell=true;
  if(M.combat?.kill)try{M.combat.kill(a,{a:by,kind:'fall'})}catch(e){console.error('kill',e)}
- if(a._m.dead>=0)return;                                               // no combat module, or something saved it: count the fall here
+ if(a._m.dead>=0||a.alive)return;                                               // no combat module, or something saved it: count the fall here
  a.hp=0;a.alive=false;bus.emit('ko',{a:by,v:a,def:by?.weapon?.def||null,pos:a.pos.clone(),dir:new Vector3(0,-1,0),head:false,melee:false,fall:true})}
 
 function onKo(e){const mt=G.match,v=e?.v,m=v?._m;if(!mt||!v)return;const a=e.a&&e.a!==v?e.a:null;
