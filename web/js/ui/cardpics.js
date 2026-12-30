@@ -44,10 +44,10 @@ function shoot(key){const r=G.renderer;if(!studio||studio.r!==r)studio=build(r);
 function paint(el,src){const g=el.getContext('2d');g.imageSmoothingQuality='high';g.clearRect(0,0,el.width,el.height);g.drawImage(src,0,0,el.width,el.height);el.classList.add('ready')}
 async function develop(key){let c=null;try{c=await shoot(key)}catch(e){console.warn('photo '+key,e.message);if(key[0]==='c'&&ART[key.slice(2)]){delete ART[key.slice(2)];try{c=await shoot(key)}catch{}}}   // a broken model falls back to its token
  if(!c)return;pics.set(key,c);for(const el of wait.get(key)||[])paint(el,c);wait.delete(key)}
-// One photo a frame when somebody is waiting for it; otherwise only while nobody is fighting, so a match never pays.
-function pump(){if(!queue.length){running=false;return}requestAnimationFrame(pump);if(!G.renderer)return;const urgent=wait.has(queue[0]),calm=G.phase==='menu'||G.phase==='loading'||G.paused;
- if(!urgent&&(!calm||++skip%3))return;const key=queue.shift();if(!pics.has(key))develop(key)}
-function want(key,now){const i=queue.indexOf(key);if(now){if(i>=0){if(wait.get(key)?.length>1)return;queue.splice(i,1)}let n=0;while(n<queue.length&&wait.has(queue[n]))n++;queue.splice(n,0,key)}else if(i<0)queue.push(key);if(!running){running=true;requestAnimationFrame(pump)}}
+// One photo a frame when somebody is waiting for it; the rest only in the menu, never while a match loads. In a fight they come slowly: a card every 2nd frame, a gun every 10th.
+function pump(){if(!queue.length){running=false;return}requestAnimationFrame(pump);if(!G.renderer)return;const urgent=wait.has(queue[0]),calm=G.phase==='menu'||G.paused,gun=queue[0][0]==='w';
+ if(calm?!urgent&&++skip%3:!urgent||G.phase!=='loading'&&++skip%(gun?10:2))return;const key=queue.shift();if(!pics.has(key))develop(key)}
+function want(key,now){const i=queue.indexOf(key);if(now){if(i>=0){if(wait.get(key)?.length>1)return;queue.splice(i,1)}let n=0;while(n<queue.length&&wait.has(queue[n])&&(key[0]==='w'||queue[n][0]==='c'))n++;queue.splice(n,0,key)}else if(i<0)queue.push(key);if(!running){running=true;requestAnimationFrame(pump)}}
 function image(key,px){const el=document.createElement('canvas');el.width=el.height=Math.min(px||OUT,OUT);el.className='toypic';const c=pics.get(key);if(c)paint(el,c);else{(wait.get(key)||wait.set(key,[]).get(key)).push(el);key[0]==='c'?loadArt().then(()=>want(key,true)):want(key,true)}return el}
 export const cardImage=(id,px)=>image('c:'+id,px),weaponImage=(id,px)=>image('w:'+id,px);
 /** Photograph everything ahead of time, a little at a time, while the player is in the menu. */

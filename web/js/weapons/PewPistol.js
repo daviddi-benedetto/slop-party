@@ -11,7 +11,7 @@ export default {id:'PewPistol',name:'Pew Pistol',desc:'Trusty ray gun\nfast red 
  proj:{kind:'bolt',color:HOT,speed:90,radius:.06,length:1,life:2,trail:{color:0xff5a30,width:.06,life:.13},
   build(k){const {lathe,torus,mesh,mat,glow,group}=k,r=mat(0x8a0a04,{emissive:0xff1a08,glow:1.7}),t=p=>lathe(p,14).rotateX(-Math.PI/2);                // a white-hot dart in a red teardrop, pushing one ring
    return group(mesh(t([[.001,.3],[.015,.24],[.02,.12],[.013,-.05],[.001,-.2]]),glow(0xffd8b4,3)),mesh(t([[.0195,.15],[.043,.04],[.046,-.04],[.033,-.2],[.001,-.5]]),r),mesh(torus(.072,.013,18),r,0,0,.02))}},
- hip:[.148,-.15,-.325],hipRot:[.045,.075,.02],adsDist:.35,zoom:.85,kick:.95,
+ hip:[.168,-.18,-.4],hipRot:[.045,.075,.02],adsDist:.46,zoom:.85,kick:.95,
  build(k){const {C,THREE,cylZ,ball,mesh,group,plastic,mat,glass,bake}=k,V=THREE.Vector3,PI=Math.PI;
   const rbox=(w,h,d,r)=>k.rbox(w,h,d,r,2),torus=(R,r,n=30)=>new THREE.TorusGeometry(R,r,6,n),cap=(r,l,n=8)=>new THREE.CapsuleGeometry(r,l,3,n),tube=(p,r,n=24)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(a=>new V(...a))),n,r,5);
   const turn=(p,n=26)=>k.lathe(p,n).rotateX(-PI/2),side=(s,d,b)=>{if(Array.isArray(s))return k.extrude(s,d,b,2).rotateY(PI/2);const e=new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:b,bevelThickness:b,bevelSegments:3,curveSegments:4});return e.translate(0,0,-d/2).rotateY(PI/2)};   // turn: [radius, forward]; side: [forward, up]

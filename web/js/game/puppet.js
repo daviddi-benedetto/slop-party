@@ -52,8 +52,12 @@ function animal(id,team){const key=id+team;let A=animals.get(key);if(A)return A;
  const rm=[];root.traverse(o=>o.isMesh&&rm.push(o));for(const o of rm)o.removeFromParent();const tag=o=>{for(const ch of[...o.children]){tag(ch);if(!ch.children.length&&!index.has(ch)&&ch!==p.hand)ch.removeFromParent()}};tag(root);root.traverse(o=>{o.userData={}});bones.forEach((b,i)=>b.userData.bone=i);for(const k in named)if(named[k])(named[k].userData.part||=[]).push(k);
  const sum=new Map();for(const b of soup)if(b.kind==='fur')for(let i=0;i<b.T.length;i+=30){const h=v.fromArray(b.T,i),x=new THREE.Color(h.x,h.y,h.z).getHex();sum.set(x,(sum.get(x)||0)+1)}
  A={root,parts,inv,n:bones.length,jig:(p.jiggle||[]).length,colors:[...sum].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]),team};animals.set(key,A);if(animals.size>24){const[k0,o]=animals.entries().next().value;animals.delete(k0);for(const x of o.parts){x.near.dispose();x.far.dispose()}}return A}
+/** One tiny stand-in per kind of surface on every gun. main.js lets the graphics card prepare these while loading, so a gun that first appears in the middle of a fight costs nothing. */
+export const samples=new THREE.Group();const sampled=new Set();
+function sample(g){g.traverse(o=>{const m=o.material;if(!o.isMesh||Array.isArray(m))return;const A=o.geometry.attributes,k=m.uuid+Object.keys(A).sort().join()+(A.color?.itemSize||'')+!!o.isInstancedMesh+!!o.instanceColor;if(sampled.has(k))return;sampled.add(k);
+ const t=new THREE.BufferGeometry();for(const n in A)t.setAttribute(n,new THREE.BufferAttribute(new Float32Array(A[n].itemSize*3),A[n].itemSize));const x=o.isInstancedMesh?new THREE.InstancedMesh(t,m,1):new THREE.Mesh(t,m);if(o.instanceColor)x.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(3),3);x.receiveShadow=o.receiveShadow;samples.add(x)})}
 /** One weapon melted to one or two meshes, big enough to recognise across the map. */
-function gunOf(def){let T=guns.get(def.id);if(T)return T;T={parts:[],muzzle:new V3(0,.04,-.3),back:0,len:.4};try{const g=def.build(kit);def.anim?.(g,{t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0},.016);if(g.userData.muzzle)T.muzzle.copy(g.userData.muzzle);T.muzzle.multiplyScalar(GUN);g.scale.setScalar(1);
+function gunOf(def){let T=guns.get(def.id);if(T)return T;T={parts:[],muzzle:new V3(0,.04,-.3),back:0,len:.4};try{const g=def.build(kit);sample(g);def.anim?.(g,{t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0},.016);if(g.userData.muzzle)T.muzzle.copy(g.userData.muzzle);T.muzzle.multiplyScalar(GUN);g.scale.setScalar(1);
   const w=new THREE.Group();g.scale.setScalar(GUN);w.add(g);const soup=collect(w,()=>0,o=>!o.visible);let z0=9,z1=-9;for(const b of soup)for(let i=2;i<b.P.length;i+=3){z0=min(z0,b.P[i]);z1=max(z1,b.P[i])}T.len=-z0;T.back=z1;
   T.parts=soup.map(b=>({near:weld(b,0),far:weld(b,.022),shadow:b.shadow,mat:b.kind==='solid'?gunMat||=toyMat('solid',null,NOFLASH):b.mat}))}catch(err){console.warn('puppet gun '+def.id,err)}guns.set(def.id,T);return T}
 let gunMat,starMesh,knifeTpl;
@@ -72,11 +76,16 @@ class Rig{
  /** 'open' | 'shut' | 'ko' */
  face(f){if(f===this.f)return;this.f=f;const p=this.p,s=(o,on)=>o&&o.scale.setScalar(on?1:1e-4);if(p.eyeOpen)p.eyeOpen.visible=true;s(p.eyeOpen,f!=='ko');s(p.eyeKo,f==='ko');s(p.eyeLid,f==='shut')}
  setGun(def){const T=def?gunOf(def):null;if(T===this.gunT)return;this.gunT=T;for(const m of this.gunM)m.removeFromParent();this.gunM=T?T.parts.map(x=>{const m=new THREE.Mesh(this.far?x.far:x.near,x.mat);m.castShadow=x.shadow;m.receiveShadow=true;this.gun.add(m);return m}):[]}
- lod(far){if(far===this.far)return;this.far=far;const k=far?'far':'near';this.skins.forEach((m,i)=>m.geometry=this.A.parts[i][k]);this.gunM.forEach((m,i)=>m.geometry=this.gunT.parts[i][k])}
+ lod(far){if(far===this.far)return;this.far=far;this.wear(far)}
+ wear(far){const k=far?'far':'near';this.skins.forEach((m,i)=>m.geometry=this.A.parts[i][k]);this.gunM.forEach((m,i)=>m.geometry=this.gunT.parts[i][k])}
  /** Swing a limb from its joint so its end reaches (x,y,z) in body space. Plush arms may slide out of the shoulder a little and stretch. */
  arm(k,t){const o=this.p[k],r=this.rest[k];d3.set(t.x-r.x,t.y-r.y,t.z-r.z);let l=d3.length()||1e-3;const slip=clamp(l-REST,0,.11);d3.multiplyScalar(1/l);o.position.set(r.x+d3.x*slip,r.y+d3.y*slip,r.z+d3.z*slip);l=clamp((l-slip)/REST,.82,1.34);o.quaternion.setFromUnitVectors(DOWN,d3);const w=1/sqrt(l);o.scale.set(w,l,w)}
  free(){this.root.removeFromParent();this.gun.removeFromParent();for(const m of this.skins)m.material.dispose();this.sk.dispose()}
 }
+
+// Shadows are drawn from the far-away version of every toy and gun: a shadow map dot is 2.5 cm, nobody can see the difference, and it saves most of the triangles of that pass.
+const rigsOf=(f)=>{for(const a of G.actors){const R=a.puppet?.rigs;if(R)for(let i=0;i<R.length;i++)if(!R[i].far&&R[i].root.visible)R[i].wear(f)}};
+function thinShadows(){const S=G.renderer?.shadowMap;if(!S||S.thin)return;S.thin=true;const draw=S.render;S.render=function(list,scene,cam){if(scene!==G.scene||!list.length)return draw.call(this,list,scene,cam);rigsOf(true);try{draw.call(this,list,scene,cam)}finally{rigsOf(false)}}}
 
 // ---- rag doll ----------------------------------------------------------------------------------------------------------
 // Eight soft balls joined by sticks: hip, head, shoulders, paws, feet. Enough to land on its face, roll down stairs and flop over an edge.
@@ -129,7 +138,7 @@ const HOLD={pistol:{at:[.15,.03,-.42],sup:.0,twist:-.12,up:0},smg:{at:[.17,.0,-.
 // springs, by slot: position then speed
 const SQ=0,RX=1,RZ=2,HX=3,HZ=4,KZ=5,KP=6,EX=7,EZ=8,TX=9,TZ=10,LX=11,LY=12,LZ=13,AX=14,AY=15,AZ=16,SC=17,NS=18;
 export class Puppet{
- constructor(actor,scene){this.a=actor;this.scene=scene||G.scene;this.center=new V3();this.root=new THREE.Group();this.root.name='puppet';this.scene?.add(this.root);this.sx=new Float32Array(NS);this.sv=new Float32Array(NS);this.t=random()*9;this.seed=random()*9;this.ph=0;this.blink=1+random()*3;this.shut=0;this.off=0;this.air=this.run=this.cr=this.sl=this.wr=0;this.wall=1;this.pv=new V3();this.ac=new V3();this.gunP=new V3(0,.2,-.4);this.flipT=9;this.flipAx=0;this.sw=null;this.spawnT=9;this.hurt=0;this.doll=new Doll();this.build()}
+ constructor(actor,scene){this.a=actor;this.scene=scene||G.scene;this.center=new V3();this.root=new THREE.Group();this.root.name='puppet';this.scene?.add(this.root);this.sx=new Float32Array(NS);this.sv=new Float32Array(NS);this.t=random()*9;this.seed=random()*9;this.ph=0;this.blink=1+random()*3;this.shut=0;this.off=0;this.air=this.run=this.cr=this.sl=this.wr=0;this.wall=1;this.pv=new V3();this.ac=new V3();this.gunP=new V3(0,.2,-.4);this.flipT=9;this.flipAx=0;this.sw=null;this.spawnT=9;this.hurt=0;this.doll=new Doll();this.build();thinShadows()}
  build(){const a=this.a,A=animal(a.char,a.team);this.key=a.char+a.team;if(!A)return;for(const r of this.rigs||[])r.free();this.rigs=[new Rig(A),new Rig(A)];for(const r of this.rigs){r.root.visible=false;this.root.add(r.root)}this.rig=this.rigs[0];this.parts=this.rig.p;this.reset()}
  /** The moving body (scaled, feet at its origin). `center` is its middle, also while it tumbles; `parts` are its joints. */
  get body(){return this.rig?.root}

@@ -7,7 +7,6 @@ const LOCK=1000;                                                     // ms: the 
 let hud={},stats={},pics={},root,el=null,scope=null,timers=[],counts=[],age=0,open=false,left=false;
 const mix=(c,t,k)=>{const n=typeof c==='number'?c:parseInt(c.slice(1),16);return'#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*(1-k)+t*k).toString(16).padStart(2,'0')).join('')};
 const later=(ms,f)=>timers.push(setTimeout(f,ms)),ui=(name,o)=>bus.emit('ui',{name,...o});
-const place=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th'),clock=s=>(s/60|0)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
 // ---------------------------------------------------------------- looks
 const SCALLOP=(()=>{let d='';const n=14;for(let i=0;i<=n;i++){const a=i*2*Math.PI/n,x=(50+42*Math.cos(a)).toFixed(1),y=(50+42*Math.sin(a)).toFixed(1);d+=i?`A9.6 9.6 0 0 1 ${x} ${y}`:`M${x} ${y}`}return d+'z'})();
@@ -16,17 +15,17 @@ const CSS=`
 .rs canvas.rs-conf{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .rs-face{position:relative;display:block;border-radius:50%;padding:.17em .12em .07em;background:radial-gradient(circle at 34% 22%,#fff8,transparent 46%),var(--t);box-shadow:inset 0 -.14em .16em rgba(0,0,0,.28),0 0 0 .1em var(--td);flex:none}
 /* ribbon */
-.rs-top{position:absolute;left:0;right:0;top:2.5rem;display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.rs-rib{position:relative;display:flex;align-items:center;gap:1.1rem;height:5.6rem;padding:0 2.6rem 0 1.2rem;border-radius:1.5rem;background:linear-gradient(var(--tl),var(--t) 36%,var(--t) 70%,var(--tm));box-shadow:inset 0 .2rem 0 rgba(255,255,255,.55),inset 0 -.24rem .1rem rgba(0,0,0,.18),0 .55rem 0 var(--td),0 .68rem 0 rgba(30,16,4,.45),0 1.5rem 2rem rgba(40,22,4,.4);animation:rs-slam .5s cubic-bezier(.3,1.5,.5,1) backwards}
+.rs-top{position:absolute;left:0;right:0;top:2.1rem;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.rs-rib{position:relative;display:flex;align-items:center;gap:1.1rem;height:4.6rem;padding:0 2.2rem 0 1rem;border-radius:1.35rem;background:linear-gradient(var(--tl),var(--t) 36%,var(--t) 70%,var(--tm));box-shadow:inset 0 .2rem 0 rgba(255,255,255,.55),inset 0 -.24rem .1rem rgba(0,0,0,.18),0 .55rem 0 var(--td),0 .68rem 0 rgba(30,16,4,.45),0 1.5rem 2rem rgba(40,22,4,.4);animation:rs-slam .5s cubic-bezier(.3,1.5,.5,1) backwards}
 .rs-rib:before{content:"";position:absolute;inset:.5rem;border-radius:1.05rem;border:.12rem dashed rgba(255,255,255,.55);pointer-events:none}
-.rs-tail{position:absolute;top:1.5rem;width:6.4rem;height:4.9rem;z-index:-1;background:linear-gradient(var(--tm),var(--td));animation:rs-tail .4s .3s var(--pop) backwards}
+.rs-tail{position:absolute;top:1.2rem;width:5.4rem;height:4.1rem;z-index:-1;background:linear-gradient(var(--tm),var(--td));animation:rs-tail .4s .3s var(--pop) backwards}
 .rs-tail.l{right:calc(100% - 2.6rem);clip-path:polygon(0 0,100% 0,100% 100%,0 100%,24% 50%);transform-origin:100% 50%}.rs-tail.r{left:calc(100% - 2.6rem);clip-path:polygon(0 0,100% 0,76% 50%,100% 100%,0 100%);transform-origin:0 50%}
-.rs-win{position:relative;font-size:7.4rem;width:1em;margin:-1.1rem 0 -1rem -.4rem;animation:rs-hop 1.1s .7s ease-in-out infinite}
+.rs-win{position:relative;font-size:5.9rem;width:1em;margin:-.8rem 0 -.75rem -.4rem;animation:rs-hop 1.1s .7s ease-in-out infinite}
 .rs-win .rs-face{padding:.12em .09em .05em;box-shadow:inset 0 -.06em .08em rgba(0,0,0,.25),0 0 0 .05em #fff1d6,0 .09em 0 .045em #cfa86c,0 .16em .14em rgba(30,16,4,.4);background:radial-gradient(circle at 34% 22%,#fff8,transparent 46%),var(--tm)}
 .rs-crown{position:absolute;left:50%;top:-.25em;width:.5em;translate:-50% 0;rotate:-9deg;filter:drop-shadow(0 .03em 0 #9a640c) drop-shadow(0 .05em .03em rgba(0,0,0,.4));animation:rs-crown .45s .55s var(--pop) backwards}.rs-crown .sp-ico{display:block;width:100%;height:100%}
-.rs-title{display:flex;font:400 4.4rem/1 var(--num);color:#fffaf0;text-shadow:var(--edge),0 .2em .12em rgba(30,16,4,.45);white-space:pre;letter-spacing:.02em}
+.rs-title{display:flex;font:400 3.5rem/1 var(--num);color:#fffaf0;text-shadow:var(--edge),0 .2em .12em rgba(30,16,4,.45);white-space:pre;letter-spacing:.02em}
 .rs-title span{display:block;animation:rs-let .38s var(--pop) backwards}
-.rs-sub{margin-top:1.25rem;font-size:1.05rem;animation:sp-in .3s .75s var(--pop) backwards}.rs-sub .sp-ico{color:var(--amber)}
+
 /* columns */
 .rs-l,.rs-r{position:absolute;top:8.8rem;bottom:1.7rem;display:flex;flex-direction:column;justify-content:center;pointer-events:none}.rs-l>*,.rs-r>*{pointer-events:auto}
 .rs-l{left:1.6rem;width:25rem}.rs-r{right:1.6rem;width:22.5rem;gap:1.7rem}
@@ -62,10 +61,10 @@ const CSS=`
 @keyframes rs-slam{from{transform:translateY(-9rem) scale(1.25) rotate(-3deg);opacity:0}70%{opacity:1}}@keyframes rs-tail{from{transform:scaleX(0)}}@keyframes rs-hop{0%,55%,100%{transform:none}14%{transform:scale(1.07,.93)}30%{transform:translateY(-.09em) scale(.97,1.04) rotate(-4deg)}44%{transform:scale(1.05,.95)}}
 @keyframes rs-crown{from{transform:translateY(-1.2em) rotate(40deg);opacity:0}}@keyframes rs-let{from{transform:translateY(-.8em) scale(1.5) rotate(12deg);opacity:0}}@keyframes rs-row{from{transform:translateX(-7rem);opacity:0}}@keyframes rs-ros{from{transform:scale(2.1) rotate(-70deg);opacity:0}}@keyframes rs-deal{from{transform:translateY(12em) rotate(24deg);opacity:0}}
 .rs-pop{animation:rs-bump .26s var(--pop)!important}@keyframes rs-bump{40%{transform:scale(1.35)}}
-@media(max-height:520px){.rs-hd i{display:none}.rs-top{top:1.25rem}.rs-title.long{font-size:2.05rem}.rs-rib{height:3.7rem;border-radius:1.1rem;padding:0 1.6rem 0 1rem}.rs-rib:before{inset:.32rem;border-radius:.8rem}.rs-title{font-size:2.7rem}.rs-win{font-size:4.7rem;margin:-.7rem 0 -.6rem -.5rem}.rs-tail{top:1rem;height:3.2rem;width:4.4rem}.rs-sub{margin-top:.95rem;font-size:.9rem;padding:.2rem .7rem}
+@media(max-height:520px){.rs-hd span:nth-child(2){visibility:hidden}.rs-top{top:1.35rem}.rs-title.long{font-size:2.05rem}.rs-rib{height:3.7rem;border-radius:1.1rem;padding:0 1.6rem 0 1rem}.rs-rib:before{inset:.32rem;border-radius:.8rem}.rs-title{font-size:2.4rem}.rs-win{font-size:4.2rem;margin:-.45rem 0 -.4rem -.4rem}.rs-tail{top:1rem;height:3.2rem;width:4.4rem}
  .rs-l,.rs-r{top:1.6rem;bottom:.9rem}.rs-l{left:.9rem;width:19rem}.rs-r{right:.9rem;width:18rem;gap:1rem;top:1.6rem}.rs .sp-panel{padding:1.65rem .75rem 1.15rem}.rs .sp-panel-body{gap:.22rem}.rs .sp-plate{font-size:1.15rem;top:-.8rem}
  .rs-tr,.rs-tr.win{height:2.45rem;grid-template-columns:1.6rem 2rem 1fr 2.9rem 2.2rem 1.7rem;gap:.35rem}.rs-tr>.rs-face{font-size:2rem}.rs-pos{width:1.6rem;height:1.6rem;font-size:.95rem}.rs-name{font-size:1.1rem}.rs-gun{width:2.9rem;height:2.2rem}.rs-gun canvas{width:2.7rem;height:2.7rem}.rs-hd{grid-template-columns:1fr 4.4rem 2rem 1.9rem;gap:.2rem;margin-top:-.7rem;font-size:.78rem}.rs-n{font-size:1.3rem}.rs-n.d{font-size:1.05rem}
- .rs-aw{min-height:3.7rem;grid-template-columns:3.1rem 1fr;gap:.5rem;padding:.2rem .5rem .2rem .3rem}.rs-ros{width:3.2rem;height:3.2rem}.rs-ros .rs-face{font-size:1.9rem}.rs-aw b{font-size:1.1rem}.rs-aw p{font-size:.86rem;line-height:1.1;margin-top:.1rem}
+ .rs-aw{min-height:3.7rem;grid-template-columns:3.1rem 1fr;gap:.5rem;padding:.2rem .5rem .2rem .3rem}.rs-ros{width:3.2rem;height:3.2rem}.rs-ros .rs-face{font-size:1.9rem}.rs-aw b{font-size:1.02rem}.rs-who{font-size:.72rem;margin-left:.3rem;padding:.08rem .4rem .12rem}.rs-aw p{font-size:.86rem;line-height:1.1;margin-top:.1rem}
  .rs-btns .sp-key{display:none}.rs-btns .sp-cap{font-size:1.4rem!important;min-height:3rem!important;padding:.3rem .9rem!important}.rs-cards{left:20.4rem;right:19.4rem;bottom:.9rem}.rs-hand{font-size:.6rem}}
 .touch .rs-btns .sp-key{display:none}
 @media(prefers-reduced-motion:reduce){.rs *{animation-duration:.01s!important;animation-iteration-count:1!important}}`;
@@ -91,13 +90,13 @@ function hand(me,tell){const n=new Map();for(const id of me.cards||[])n.set(id,(
 // ---------------------------------------------------------------- show and hide
 export function show(e){hide();const tab=e?.table||[];if(!tab.length)return;
  const win=e.winner||tab[0].a,wr=tab.find(r=>r.a===win)||tab[0],me=tab.find(r=>r.isMe),mine=wr===me,text=mine?'YOU WIN!':wr.name.toUpperCase()+' WINS!';
- open=true;left=false;age=0;counts=[];
+ open=true;left=false;age=0;counts=[];hero=win;
  const go=again=>{if(left||!open||age*1000<LOCK*.9)return;left=true;const o=G.playOpts||G.match?.opts||{mode:G.mode};hide();again?bus.emit('play',o):bus.emit('menu')};
  const re=button({label:'Rematch',icon:'restart',kind:'primary',size:'lg',key:{kb:'R',pad:'A'},onClick:()=>go(true)}),menu=button({label:'Menu',kind:'dark',size:'lg',sfx:'back',key:{kb:'Esc',pad:'B'},onClick:()=>go(false)}),btns=h('div.rs-btns.lock',menu,re);
  const rib=tint(h('div.rs-rib',h('i.rs-tail.l'),h('i.rs-tail.r'),h('div.rs-win.mood-happy',badge(wr),h('span.rs-crown',icon('crown',{color:'#ffc53a',outline:true}))),h('div.rs-title'+(text.length>10?'.long':''),[...text].map((c,i)=>h('span',{style:{animationDelay:.22+i*.03+'s'}},c)))),wr.team);
- const aw=e.awards||[],label=h('span',''),say=(n,d)=>label.replaceChildren(...n?[h('b',n),d||'']:['What you built']),cards=me?hand(me,say):[],kos=n=>n+(n===1?' knockout':' knockouts');
+ const aw=e.awards||[],label=h('span',''),say=(n,d)=>label.replaceChildren(...n?[h('b',n),d||'']:['What you built']),cards=me?hand(me,say):[];
  el=h('div.rs',{onpointerdown:v=>{if(v.target===el)pop(v.clientX,v.clientY,colors(wr.team),46)}},conf.c,
-  h('div.rs-top',rib,h('div.sp-chip.rs-sub',icon('clock'),h('span',`${kos(wr.kos)} in ${clock(e.time||0)}`+(!mine&&me?`. You came ${place(me.rank)}`:'')))),
+  h('div.rs-top',rib),
   h('div.rs-l',panel({title:'Final score',icon:'trophy',screws:false},h('div.rs-hd',h('span'),h('span',h('i','Best '),'gun'),h('span','KOs'),h('span','Out')),tab.map((r,i)=>row(r,i,tab.length,wr.a)))),
   h('div.rs-r',aw.length?panel({title:'Silly awards',icon:'star',screws:false},aw.map(award)):null,btns),
   me&&h('div.rs-cards',h('div.sp-chip.rs-tell',cards.length?label:'No cards: you were never knocked out'),cards.length?h('div.rs-hand',{onpointerleave:()=>say()},cards):null));
@@ -105,7 +104,7 @@ export function show(e){hide();const tab=e?.table||[];if(!tab.length)return;
  scope=focusScope(el,{back:()=>go(false),key:v=>{if(age*1000<LOCK)return true;if(v.code==='KeyR'){if(!v.repeat){ui('confirm');go(true)}return true}}});
  later(LOCK,()=>{btns.classList.remove('lock');scope?.focus(re)});
  later(260,()=>{const c=colors(wr.team);pop(W*.31,H*1.02,c,60,-1.25);pop(W*.69,H*1.02,c,60,-1.89)});later(1500,()=>{const c=colors(wr.team);pop(W*.5,H*.2,c,40)});rain={c:colors(wr.team),t:mine?14:7,n:0}}
-export function hide(){timers.forEach(clearTimeout);timers=[];if(!el)return;open=false;scope?.release();scope=null;el.remove();el=null;rain=null;for(const p of P)p.life=0}
+export function hide(){timers.forEach(clearTimeout);timers=[];if(!el)return;open=false;lens(false);scope?.release();scope=null;el.remove();el=null;rain=null;for(const p of P)p.life=0}
 function cheerFor(e,r,v){if(!open)return;const b=e.getBoundingClientRect();replay(e.querySelector('.rs-face'),'rs-pop');mood(e,'mood-happy');pop(v?.clientX||b.right,v?.clientY||b.top,colors(r.team),22);later(1100,()=>e.classList.contains('win')||mood(e))}
 
 // ---------------------------------------------------------------- confetti: one canvas, a fixed pool of paper
@@ -120,7 +119,10 @@ function paper(dt){const g=conf.g;if(!g)return;if(rain&&rain.t>0){rain.t-=dt;rai
  for(const p of P){if(p.life<=0)continue;any=true;p.life-=dt;const d=Math.exp(-2.6*dt);p.vx*=d;p.vy=p.vy*d+H*.62*dt;p.x+=(p.vx+Math.sin(p.f*.5)*H*.05)*dt;p.y+=p.vy*dt;p.r+=p.vr*dt;p.f+=p.vf*dt;if(p.y>H+30){p.life=0;continue}
   const c=Math.cos(p.f),s=p.s,cr=Math.cos(p.r),sr=Math.sin(p.r);g.globalAlpha=clamp(p.life*2,0,1);g.setTransform(cr,sr,-sr*c,cr*c,p.x,p.y);g.fillStyle=c>0?p.a:p.b;if(p.k===0){g.beginPath();g.arc(0,0,s*.62,0,6.3);g.fill()}else g.fillRect(-s*.5,-s*(p.k===1?1.1:.6),s,s*(p.k===1?2.2:1.2))}
  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;dirty=any}
-export function update(dt){if(!open)return;age+=dt;paper(dt);
+/** The 3D picture under the panels: a little wider and lower for head room, and it tilts up after the winner's jumps so the face never hides behind the ribbon. */
+let air=0,hero=null;
+function lens(on,dt=0){const c=G.camera;if(!c?.setViewOffset)return;if(on){const k=1.16,w=innerWidth,h=innerHeight,up=hero?.pos?clamp(hero.pos.y-(G.match?.podium?.pos?.y??hero.pos.y),0,4):0;air+=(up-air)*(1-Math.exp(-14*dt));c.setViewOffset(w,h,-w*(k-1)/2,-h*(.185+.215*air),w*k,h*k)}else{air=0;if(c.view?.enabled)c.clearViewOffset()}}
+export function update(dt){if(!open)return;age+=dt;paper(dt);lens(true,dt);
  for(const c of counts){const v=Math.min(c.to,Math.floor(clamp((age-c.at)/.55,0,1)*c.to+.001));if(v!==c.shown){c.shown=v;c.e.textContent=v;if(v===c.to)replay(c.e,'rs-pop')}}}
 export async function init(r){root=r;document.head.append(h('style',CSS));[hud,stats,pics]=await Promise.all([soft('./hud.js'),soft('../game/stats.js'),soft('./cardpics.js')]);
  bus.on('matchend',show);for(const n of['menu','play','levelready'])bus.on(n,()=>hide());addEventListener('resize',()=>open&&resize())}

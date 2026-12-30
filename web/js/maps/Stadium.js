@@ -22,7 +22,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Hear 
   const pillar=(x,z,r,h)=>L._col(new THREE.CylinderGeometry(r,r,h,12),new THREE.Matrix4().makeTranslation(x,h/2,z));   // solid but unseen: the shape you see is drawn separately
   const deco=(o,x,y,z,ry=0,s)=>L.add(o,x,y,z,{ry,s});
   // ---- pitch: mown stripes of painted boards, thick cream lines
-  for(let i=0;i<10;i++)L.floor(-IX+(i+.5)*3.7,0,0,3.7,IZ*2,S('planks',i%2?0x7fcc5c:0xa2e274),{shadow:false});
+  for(let i=0;i<10;i++)L.floor(-IX+(i+.5)*3.7,0,0,3.7,IZ*2,S('carpet',i%2?0x74bf50:0x97da66),{shadow:false});
   both(s=>L.floor(s*(IX+2.25),0,0,4.5,IZ*2,deckD,{shadow:false}));
   const ln=(x,z,w,d)=>L.box(x,0,z,w,.022,d,line,{r:0,collide:false,shadow:false});
   ln(0,0,.2,27);both(s=>{ln(0,s*13.5,34,.2);ln(s*17,0,.2,27);ln(s*13.4,5.4,.2,.2);for(const q of[-1,1])ln(s*15.1,q*5.4,3.8,.2);ln(s*13.2,0,.2,11)});
@@ -82,7 +82,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Hear 
    L.stairs(s*-2,0,s*-1.6,2.4,6,R,paint(C.amber),{ry:s>0?PI/2:-PI/2});
    L.box(fx,R-.3,s*-12,2.8,.3,8.1,deckD,{r:.04});for(const q of[-1,1])deco(mesh(new THREE.CapsuleGeometry(.13,7.7,4,12).rotateX(PI/2),plastic(C.amber)),fx+q*1.38,R-.06,s*-12);
    // free-standing wall-run board: with the ring front it makes a canyon to bounce along
-   run(s*-8,0,s*10.5,12,4.3,.5,0,s>0?C.teal:C.violet,0xfff1d6);for(const x of[-13.6,-8,-2.4])L.box(s*x,0,s*10.5,.5,.35,1.5,dark,{r:.12});
+   run(s*-8,0,s*10.5,12,4.3,.5,0,s>0?C.teal:C.coral,0xfff1d6);for(const x of[-13.6,-8,-2.4])L.box(s*x,0,s*10.5,.5,.35,1.5,dark,{r:.12});
    // high board on the ring
    run(s*-15.4,R,s*-20.3,13,4.4,.4,0,main,0xfff1d6);
    // ---- cover

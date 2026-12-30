@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {EffectComposer,RenderPass,EffectPass,Effect,EffectAttribute,BlendFunction,BloomEffect,SMAAEffect,SMAAPreset,EdgeDetectionMode,FXAAEffect} from 'postprocessing';
 import {N8AOPostPass} from 'n8ao';
-import {G} from './game/state.js';import {bus,clamp,damp,rng,DEG} from './util.js';
+import {G} from './game/state.js';import {bus,clamp,damp,rng,DEG} from './util.js';import {Blur} from './fx/blur.js';
 
 /* ---------- 1. Sun rig shader: switched on only in scenes with exactly three shadow lights (ours); menus and card pictures keep stock lighting ---------- */
 const RIG='defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3',SC=THREE.ShaderChunk;
@@ -160,7 +160,9 @@ export class Engine{
   this.haze=new HazeEffect(this.sky);this.film=new FilmEffect();this.lens=new LensEffect();
   this.bloom=new BloomEffect({blendFunction:BlendFunction.ADD,mipmapBlur:true,intensity:.75,radius:.72,levels:6});
   this.bloom.luminanceMaterial.fragmentShader=`uniform sampler2D inputBuffer;varying vec2 vUv;void main(){vec3 c=texture2D(inputBuffer,vUv).rgb;float m=max(c.r,max(c.g,c.b));if(!(m<1e5)){c=vec3(0.);m=0.;}gl_FragColor=vec4(c*min(1.,9./max(m,.001))*smoothstep(1.55,2.6,m),1.);}`;   // strongest channel, not brightness: a pure blue glow counts too, sunlit white does not
-  this.mainPass=new EffectPass(this.camera,this.haze,this.bloom,this.film);C.addPass(this.mainPass);this.mid=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});   // the depth texture hangs on the first buffer, so the pass that reads it must write elsewhere
+  this.mainPass=new EffectPass(this.camera,this.haze,this.bloom,this.film);C.addPass(this.mainPass);
+  this.blur=new Blur();this.hazePass=new EffectPass(this.camera,this.haze);this.gradePass=new EffectPass(this.camera,this.bloom,this.film);C.addPass(this.hazePass);C.addPass(this.gradePass);this._studio();   // depth of field sits between haze and glow, so blurred lights glow as discs
+  this.mid=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});   // the depth texture hangs on the first buffer, so the pass that reads it must write elsewhere
   this.aaPasses={};this.lensPass=new EffectPass(this.camera,this.lens);C.addPass(this.lensPass);
   r.autoClear=true;                    // the composer turns this off; the menu stage needs it
   G.renderer=r;G.scene=S;G.camera=this.camera;G.engine=this;
@@ -186,7 +188,11 @@ export class Engine{
   const b=this.area=new THREE.Box3();for(const p of[...L.spawns||[],...L.pads||[],...L.shrines||[],...L.healths||[]])b.expandByPoint(X.set(p.x,p.y,p.z));if(b.isEmpty())b.set(X.set(-22,0,-22),Y.set(22,6,22));
   b.min.x-=8;b.min.z-=8;b.max.x+=8;b.max.z+=8;b.min.y-=1.5;b.max.y=Math.max(b.max.y+7,12);
   this._statics.length=0;const base=L.root?.children[0];base?.traverse(m=>{if(m.isMesh&&m.castShadow)this._statics.push(m)});for(const m of L.dynamic?.children||[])if(m.isInstancedMesh&&m.castShadow)this._statics.push(m);
-  this._bakeSun();this._bakeHeight()}
+  this._bakeSun();this._bakeHeight();this.blur.setLevel(L,G.nav,this.area)}
+ /** The menu's toy studio draws itself (ui/stage.js) into its own picture, then grades it. Slip in between the two: give that picture a depth map and blur its background. */
+ _studio(){const r=this.renderer,draw=r.render;r.render=(s,c)=>{const t=G.phase==='menu'&&c.isPerspectiveCamera&&G.settings?.dof!==false?r.getRenderTarget():null,on=t&&t.samples>0&&t.texture.generateMipmaps;
+   if(on&&!t.depthTexture){t.dispose();t.depthTexture=new THREE.DepthTexture(t.width,t.height,THREE.UnsignedIntType);r.setRenderTarget(t)}
+   draw.call(r,s,c);if(on){try{this.blur.stage(r,t,c,this.tier)}catch(e){if(!this._bad){this._bad=1;console.error('menu blur',e)}}r.setRenderTarget(t)}}}
  _aim(l,center,half,depth){const s=l.shadow,c=s.camera;l.target.position.copy(center);l.position.copy(center).addScaledVector(this.sunDir,depth*.6);l.updateMatrixWorld();l.target.updateMatrixWorld();c.left=c.bottom=-half;c.right=c.top=half;c.near=.5;c.far=depth;c.updateProjectionMatrix();
   const W=half*2,D=depth-.5,soft=TIERS[this.tier||'high'].soft;s.radius=soft?(l===this.sun?.34:.2)/W:0;s.intensity=.05*D/W;s.bias=.02/D;s.normalBias=.035}      // for our shader: radius = widest blur, intensity = blur per depth
  /** Draw the arena's shadow map once. Afterwards its meshes stop casting, so per-frame shadow work is toys only. */
@@ -227,14 +233,21 @@ export class Engine{
   *  Same target and tone mapping as the real picture, or three.js would build a different shader and compile again later. */
  prewarm(list){const r=this.renderer,tm=r.toneMapping,rt=r.getRenderTarget();r.toneMapping=THREE.NoToneMapping;r.setRenderTarget(this.composer.inputBuffer);
   for(const o of list||[])try{r.compile(o,this.camera,this.scene)}catch(e){console.warn('prewarm',e.message)}r.setRenderTarget(rt);r.toneMapping=tm}
- /** Holds the frame rate: first fewer pixels, then a lower tier; climbs back carefully. */
- _pace(){const t=performance.now(),ms=t-this._t;this._t=t;if(ms>250||document.hidden){this._slow=this._good=0;return}this.fps=damp(this.fps,1000/Math.max(ms,1),1.5,ms/1000);if(!this.autoScale||G.phase!=='play')return;
-  const s=ms/1000;this._hold-=s;if(this._hold>0)return;
+ /** Holds the frame rate. A little slow: fewer pixels. Very slow (under 38): a whole tier at once. If three steps down change nothing (slow display, busy processor)
+  *  the nice picture comes back and stays. Climbs only in pixels, never in tiers, so the look cannot flicker. */
+ _pace(){const t=performance.now(),ms=t-this._t;this._t=t;if(document.hidden||ms>1500){this._slow=this._good=this._lag=0;return}
+  if(ms>250){if((this._lag=(this._lag||0)+1)<4)return}else this._lag=0;                                  // one long frame is a hiccup, four in a row is a slow machine
+  this.fps=damp(this.fps,1000/Math.max(ms,1),1.5,ms/1000);if(!this.autoScale||G.phase!=='play')return;
+  const s=Math.min(ms/1000,.5);this._hold-=s;if(this._hold>0)return;
   if(this.fps<54){this._slow+=s;this._good=0}else{this._slow=Math.max(0,this._slow-s*2);this._good+=s}
-  if(this._try){const o=this._try;this._try=null;if(this.fps<o.fps*1.04){this.scale=o.scale;this._drop=o.drop;this._apply();this.resize();this._hold=40;this._slow=0;return}}   // fewer pixels did not help (slow display or busy processor): keep the nice picture
-  if(this._slow>1){this._slow=0;this._hold=2.5;this._try={fps:this.fps,scale:this.scale,drop:this._drop};if(this._good0)this._wait=Math.min(this._wait*2,120);this._good0=false;
-   if(this.scale>.62){this.scale=Math.max(.6,this.scale*.86);this.resize()}else if(this._drop<ORDER.indexOf(this.wanted)){this._drop++;this.scale=.86;this._apply();this.resize()}}
+  if(this._try){const o=this._try;if(this.fps>Math.min(o.fps*1.04,54))this._try=null;else if(++o.n<3&&this._lower()){this._hold=2;return}
+   else{this._try=null;this.scale=o.scale;this._drop=o.drop;this._apply();this.resize();this._rest=Math.min((this._rest||15)*4,900);this._hold=this._rest;this._slow=0;return}}
+  if(this._slow>(this.fps<38?.4:1)){this._slow=0;const o={fps:this.fps,scale:this.scale,drop:this._drop,n:0};if(this._good0)this._wait=Math.min(this._wait*4,900);this._good0=false;if(this._lower()){this._try=o;this._hold=2.2}else this._hold=10}
   else if(this._good>this._wait&&this.scale<1){this._good=0;this._good0=true;this._hold=2;this.scale=Math.min(1,this.scale*1.12);this.resize()}}
+ _lower(){const bad=this.fps<38;if(this._drop<ORDER.indexOf(this.wanted)&&(bad||this.scale<=.62)){this._drop++;if(!bad)this.scale=.86;this._apply();this.resize();return true}
+  if(this.scale>.62){this.scale=Math.max(.6,this.scale*(bad?.75:.86));this.resize();return true}return false}
+ /** Glows, smoke, tracers and shields leave no depth, so over a blurred sky they would melt with it: they get their own layer and are drawn after the blur. */
+ _sortFx(){const L=this._fx||=[];L.length=0;for(const c of this.scene.children)if(c!==this.camera&&c!==this.sky.group)c.traverse(o=>{if(o.isLight){o.layers.enable(1);return}const m=o.material;if(o.isMesh&&m&&m.transparent&&!m.depthWrite&&!m.polygonOffset&&(m.isShaderMaterial||m.isMeshBasicMaterial)){o.layers.set(1);L.push(o)}})}
  render(dt=1/60){const r=this.renderer,cam=this.camera,S=this.scene,me=G.me;this._pace();this._n++;
   // feedback the picture itself gives
   const k=Math.min(dt,.05);this.hurt=Math.max(0,this.hurt-k*2.2);this.dash=Math.max(0,this.dash-k*4);this.pop=Math.max(0,this.pop-k*3.5);
@@ -246,7 +259,10 @@ export class Engine{
    const e=cam.matrixWorld.elements;c0.set(-e[8],0,-e[10]).normalize().multiplyScalar(LIVE*.55);c0.x+=e[12];c0.y=e[13]-1;c0.z+=e[14];X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);const tx=LIVE*2/this.q.live;
    const a=Math.round(c0.dot(X)/tx)*tx,b=Math.round(c0.dot(Y)/tx)*tx,d=c0.dot(this.sunDir);c0.copy(X).multiplyScalar(a).addScaledVector(Y,b).addScaledVector(this.sunDir,d);this._aim(this.sunLive,c0,LIVE,110);this.sunLive.shadow.needsUpdate=true}
   const tm=r.toneMapping,ac=r.autoClear;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;r.info.reset();
-  try{const A=this.composer.inputBuffer,B=this.composer.outputBuffer,M=this.mid;let src=A;
+  try{const A=this.composer.inputBuffer,B=this.composer.outputBuffer,M=this.mid;let src=A;const dof=this.blur.aim(cam,k,this.tier,A.height,A.width),late=dof&&!this.blur.w.all;if(late&&this._n%40===1||!this._fx)this._sortFx();cam.layers.mask=late?1:3;
    this.renderPass.render(r,A,B,k);if(this.ao.enabled){this.ao.render(r,A,B,k);src=B}
-   this.mainPass.render(r,src,M,k);src=M;if(this.aa){this.aa.render(r,M,B,k);src=B}this.lensPass.render(r,src,null,k)}finally{r.toneMapping=tm;r.autoClear=ac;r.info.autoReset=true;r.setRenderTarget(null)}}
+   if(dof){this.hazePass.render(r,src,M,k);this.blur.render(r,M,this.composer.depthTexture,B,this.tier);src=B;
+    if(late&&this._fx.some(o=>o.visible)){this.blur.over(r,B,A);cam.layers.mask=2;S.matrixWorldAutoUpdate=false;r.autoClear=false;r.setRenderTarget(A);r.render(S,cam);r.autoClear=ac;src=A}
+    this.gradePass.render(r,src,M,k)}
+   else this.mainPass.render(r,src,M,k);src=M;if(this.aa){this.aa.render(r,M,B,k);src=B}this.lensPass.render(r,src,null,k)}finally{S.matrixWorldAutoUpdate=true;cam.layers.mask=3;r.toneMapping=tm;r.autoClear=ac;r.info.autoReset=true;r.setRenderTarget(null)}}
 }

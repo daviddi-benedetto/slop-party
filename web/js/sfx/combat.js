@@ -156,8 +156,10 @@ function confirm({v,dmg,head,killed}){const t=now();run=t-lastHit<.45?Math.min(r
  carve((head?1:.75)*m);go('conf',S.hit,{arg:{n,head,k:clamp(dmg/70,0,1)},vol:head?.82:.74,p:rand(.992,1.008),must:1,life:.5,gap:['hit',.028]})}
 function impact({e,n}){const own=mine(e.a),d=e.def,x=ear(e.pos);if(!own&&x.d>28)return;if(d?.proj?.explode&&!e.melee)return;                       // blasts speak for themselves
  const k=clamp(((d?.damage||20)*Math.sqrt(n))/75,.12,1);go('world',S.impact,{pos:e.pos,arg:{mat:e.mat||e.surface||surfaceAt(e.pos,e.normal)||'stone',k},vol:own?.95:.5,layers:own?9:3,p:rand(.94,1.06),life:.6,gap:own?['imp',.04]:['impO',.08]});}
+/** Volume per gun, from rendering all 28 and measuring them: light and fast ones were lost, the ship's cannon drowned everything. */
+const LEVEL={PirateCannon:.74,Cluster:.9,Magnum:.92,Longshot:.86,Flamethrower:.8,GumballCannon:.95,RocketLauncher:1.12,BananaBlaster:1.05,PopcornSMG:1.5,Zapper:1.45,ThrowingKnives:1.5,Twins:1.3,Tripler:1.4,Minigun:1.2,AssaultRifle:1.1,StormStaff:1.4,FrostStaff:1.25,WarHammer:1.6,Spear:1.2,LaserKatana:1.2};
 const fired=new WeakMap();
-function gun(e,vol=1){const d=e.def,a=e.a;if(!d?.fire||!a)return;const own=mine(a),t=now();if(t-(fired.get(a)||-9)<(own?.03:.075))return;fired.set(a,t);const w=weight(d);
+function gun(e,vol=1){const d=e.def,a=e.a;if(!d?.fire||!a)return;const own=mine(a),t=now();if(t-(fired.get(a)||-9)<(own?.03:.075))return;fired.set(a,t);const w=weight(d);vol*=LEVEL[d.id]||1;
  if(own){if(toss){hush(toss);toss=null}if(e.last||e.empower)go('own',S.charged,{vol:.75,must:1,life:.6});go('own',d.fire,{vol,p:rand(.975,1.025),send:.05+.16*w,must:1,life:1.8});return}
  const p=e.muzzle||e.pos||a.pos,x=ear(p);if(x.d>75)return;const near=x.d<14;if(!near&&live>30)return;                         // in a crowd the near guns win
  go('world',d.fire,{pos:p,vol:.78*vol,p:rand(.95,1.05),layers:near?6:x.d<32?4:2,send:near?0:.12+.1*w,life:1.4,delay:Math.min(x.d/340,.12)})}

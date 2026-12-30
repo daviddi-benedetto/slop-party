@@ -17,7 +17,7 @@ export default {id:'Sticky',name:'Sticky',desc:'Goo bombs cling to anything\nthe
   build(k){const geo=k.ball(.13,26),p=geo.attributes.position,v=new k.THREE.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).normalize();const n=Math.sin(v.x*3.3+1)+Math.sin(v.y*3.9+2.2)+Math.sin(v.z*3.6+.5);v.multiplyScalar(.12*(1+.085*n));p.setXYZ(i,v.x,v.y,v.z)}geo.computeVertexNormals();
    const g=new k.THREE.Group(),m=goo(k),brass=k.metal(k.C.gold),coal=k.plastic(k.C.charcoal);g.add(k.mesh(geo,m),k.mesh(k.ball(.05,16),m,.085,.06,.02),k.mesh(k.ball(.042,14),m,-.085,-.045,-.045),k.mesh(k.ball(.045,14),m,-.025,.09,-.045));
    g.add(k.mesh(prof(k,[[.05,.095],[.056,.108],[.053,.124],[.04,.132],[0,.132]],24),coal),k.mesh(prof(k,[[.03,.12],[.031,.14],[.024,.15],[0,.153]],20),brass));return k.bake(g)}},
- hip:[.225,-.268,-.375],hipRot:[.02,.1,0],adsDist:.38,zoom:.85,kick:2,
+ hip:[.225,-.268,-.375],hipRot:[.02,.1,0],adsDist:.54,zoom:.85,kick:2,
  build(k){const {C,THREE,mesh,cyl,cylZ,ball,plastic,metal,extrude,tube,bake}=k,g=new THREE.Group(),b=new THREE.Group(),P=Math.PI,u=g.userData,rbox=(w,h,d,r,q=2)=>k.rbox(w,h,d,r,q),torus=(R,r,n=20)=>new THREE.TorusGeometry(R,r,8,n),add=(...m)=>b.add(...m),
    olive=plastic(OLIVE),coal=plastic(C.charcoal),cream=plastic(C.cream),brass=metal(C.gold),slime=goo(k);
   // --- barrel: short and wide, moulded ribs, a rolled brass mouth with a dark bore

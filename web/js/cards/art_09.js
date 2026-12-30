@@ -34,8 +34,8 @@ function shockGuard(){const g=group(mesh(loft(shield(1),RIM),brass()),mesh(loft(
  const spk=group(mesh(lathe([[.5,-.2],[.52,.1],[.48,.15],[.43,.15],[.41,.1]],56),metal(0xdfe6ee)),mesh(lathe([[.42,.1],[.39,.16],[.35,.16],[.32,.09]],56),mat(C.charcoal,{rough:.6})),mesh(lathe([[.33,.1],[.27,.03],[.14,-.03],[0,-.04]],48),mat(0x4a5160,{rough:.55})),mesh(ball(.17,28),gloss(C.amber),0,0,0,0,0,0,[1,.75,1]),many(8,i=>mesh(cyl(.022,.022,.03,10),mat(C.charcoal),Math.cos(i*PI/4)*.465,.155,Math.sin(i*PI/4)*.465)));
  spk.rotation.x=H;spk.position.set(0,.06,.17);g.add(spk);
  // wave fronts: fat rings with a sharp leading lip, growing as they leave the shield
- const wave=(R,w,z,m)=>{const o=[];for(let i=0;i<=20;i++){const a=-i/20*2*PI,c=Math.cos(a);o.push([R+w*(c>0?c*1.25:c),w*Math.sin(a)*(c>0?1-.55*c:1)+(c>0?c*w*.9:0)])}return mesh(lathe(o.reverse(),80),m,-z*.42,.04,z,H)};
- g.add(wave(.42,.07,.62,gloss(C.cream)),wave(.62,.09,1.02,gloss(C.yellow)),wave(.84,.11,1.46,gloss(C.orange)));g.rotation.set(.08,-.22,.04);return bake(group(g))}
+ const wave=(R,w,z,m)=>{const o=[];for(let i=0;i<=20;i++){const a=-i/20*2*PI,c=Math.cos(a);o.push([R+w*(c>0?c*1.25:c),w*Math.sin(a)*(c>0?1-.55*c:1)+(c>0?c*w*.9:0)])}return mesh(lathe(o.reverse(),80),m,0,-.02,z,H)};
+ g.add(wave(1.02,.085,-.12,gloss(C.cream)),wave(1.26,.1,-.2,gloss(C.yellow)));g.rotation.set(-.2,.3,.04);return bake(group(g))}
 
 // ---- Thick Skin: a fat quilted vest; the bullet that hit it is squashed flat
 function thickSkin(){const hide=mat(0xf58a34,{rough:.55,clear:.3}),dark=mat(C.charcoal,{rough:.55}),line=matte(C.cream);

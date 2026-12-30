@@ -45,7 +45,7 @@ export function miniBanana(k){const {mesh,plastic,C,group,cylZ}=k,q=.135,a=.8;
 export default {id:'BananaBlaster',name:'Banana Blaster',desc:'Lobs bouncy bananas\nharder hits after each bounce',tier:0,cls:'pistol',
  auto:false,rpm:300,damage:34,head:1.6,mag:8,reload:1.3,equip:.3,spread:.5,pellets:1,knock:1.2,range:90,
  proj:{kind:'ball',color:0xffb80a,speed:34,gravity:9,radius:.09,bounces:2,bounceDmg:.35,life:3,spin:15,trail:{color:0xffd84a,width:.07,life:.16},build:miniBanana},
- hip:[.185,-.125,-.385],hipRot:[.035,.13,-.05],adsDist:.36,kick:1.1,
+ hip:[.185,-.125,-.385],hipRot:[.035,.13,-.05],adsDist:.5,kick:1.1,
  build(k){const {C,rbox,cylZ,cyl,torus,mesh,plastic,metal,matte,ball,lathe,extrude,tube,group,bake}=k,g=new THREE.Group(),S=new THREE.Group();
   const brass=metal(0xd99a3c),dark=metal(0x8a5a24),choc=plastic(0x4b2a1a),skin=peel(k),hole=matte(C.black),side=(p,d,b)=>extrude(p,d,b,2).rotateY(-PI/2);   // side(): outline in [z,y]
   // the closed front of the banana, and the lower shell the fruit lies in

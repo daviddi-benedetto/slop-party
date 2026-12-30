@@ -1,0 +1,4 @@
+import {start} from './lib.mjs';
+const g=await start(`index.html?auto=Stadium&mode=rounds&bots=5&diff=hard`);const p=g.p;
+for(let k=0;k<9;k++)console.log(await p.evaluate(async k=>{await M_play({mode:k%2?'practice':'rounds',map:'Stadium',bots:5,difficulty:'hard',target:5,char:'Bear',team:0});const me=G.me,brain=new M.bot.Bot(me,'hard');run(60,1/30,i=>{if(G.phase==='play'&&me.alive&&!me.bot)me.bot=brain;if(G.match?.draft&&me._m.hand)M.mat.pickCard(me,me._m.hand[0]);if(i%60===0)__R(1/60);return !G.match?._done});shot();gc();await new Promise(r=>setTimeout(r,300));gc();const i=G.renderer.info;let kids=0;G.scene.traverse(()=>kids++);return `${k} geo ${i.memory.geometries} tex ${i.memory.textures} prog ${i.programs.length} objs ${kids} dom ${document.getElementsByTagName('*').length} heap ${(performance.memory.usedJSHeapSize/1e6).toFixed(1)}MB`},k));
+console.log(g.flush().filter(l=>!/404|Failed to (fetch|load)/.test(l)));await g.b.close();

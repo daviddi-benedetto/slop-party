@@ -101,7 +101,8 @@ const BURST=(()=>{let d='';for(let i=0;i<28;i++){const r=i%2?39:48,a=i*Math.PI/1
 const MEDAL=`<svg viewBox="0 0 100 100"><g stroke-linejoin="round"><path d="${BURST}" transform="translate(0 7)" fill="#8f2416" stroke="#1d2129" stroke-width="9"/><path d="${BURST}" fill="#ef4b3f" stroke="#1d2129" stroke-width="9"/><path d="${BURST}" fill="#ef4b3f" stroke="#ff8d7c" stroke-width="2.500"/><circle cx="50" cy="50" r="31" fill="#c9372b"/><circle cx="50" cy="51.500" r="31" fill="none" stroke="#ff9d8d" stroke-width="2"/></g></svg>`;
 function stamp(e,n){const c=cause(e),v=e.v;let verbs=VERB[c[2]]||VERB.any,verb=pick(verbs);if(verb===M.lastV)verb=verbs[(verbs.indexOf(verb)+1)%verbs.length];M.lastV=verb;
  E.ko.replaceChildren();drop(M.koT);const medal=h('div.bn-medal',{html:MEDAL},toy('KO','#fff1d6')),name=toy(v.name,v.team),pic=picture(c);
- const who=h('div.bn-who',h('em',verb),name,h('em',c[0]?'with '+gun(WEAPONS[c[0]].name):c[2]==='melee'?'with a knife':c[2]==='fall'?'off the map':'')),row=h('div.bn-row',medal,who,pic);
+ const held=c[0]&&c[0]===e.a?.weapon?.def?.id;                       // the gun in your hands needs no caption
+ const how=held?'':c[0]?'with '+gun(WEAPONS[c[0]].name):c[2]==='melee'?'with a knife':c[2]==='fall'?'off the map':'',who=h('div.bn-who',h('em',verb),name,how&&h('em',how)),row=h('div.bn-row',medal,who,!held&&pic);
  if(n>=2){const k=Math.min(n,8),st=toy(STREAK[k]+(n>8?' x'+n:'')+'!',HUE[k],'st');st.style.setProperty('--sz',2.7+.28*k+'em');E.ko.append(st);letters(st,20,260,2.6)}
  E.ko.append(row);slam(medal,210,2.9);an(who,[{transform:'translateX(-3em) scaleX(.5)',opacity:0},{transform:'translateX(.35em) scaleX(1.05)',opacity:1,offset:.6},{transform:'none',opacity:1}],{duration:230,delay:70});
  an(pic,[{transform:'translateX(-4em) rotate(-60deg) scale(.3)',opacity:0},{transform:'rotate(12deg) scale(1.2)',opacity:1,offset:.6},{transform:'none',opacity:1}],{duration:280,delay:110});

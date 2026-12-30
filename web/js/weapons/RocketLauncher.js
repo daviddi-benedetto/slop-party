@@ -18,7 +18,7 @@ function rocket(k,s=1,fins=true){const {C,mesh,plastic,metal,rbox,torus}=k,g=new
 export default {id:'RocketLauncher',name:'Rocket Launcher',desc:'Three straight-flying rockets\nbiggest blast in the game',tier:3,cls:'heavy',
  auto:false,rpm:60,damage:135,head:1,mag:3,reload:2.6,equip:.6,spread:.5,pellets:1,knock:3,range:110,move:.88,
  proj:{kind:'rocket',color:0xff7a2a,speed:38,gravity:.4,radius:.1,life:3.5,explode:4,spin:7,trail:{color:0xfff1d6,width:.16,life:.7},build:k=>rocket(k,1.3)},
- hip:[.255,-.3,-.35],hipRot:[0,-.02,0],adsDist:.36,zoom:.8,kick:2.7,
+ hip:[.262,-.31,-.42],hipRot:[0,-.02,0],adsDist:.46,zoom:.8,kick:2.7,
  build(k){const {C,THREE,mesh,rbox,cyl,cylZ,ball,torus,plastic,matte,metal,extrude,tube,star}=k,g=new THREE.Group(),b=new THREE.Group(),P=Math.PI,
    olive=plastic(OLIVE),cream=plastic(C.cream),coal=plastic(C.charcoal),brass=metal(C.gold),hide=matte(LEATHER);
   const T=new THREE.Group();T.position.y=TY;b.add(T);                                                   // everything on the tube's axis

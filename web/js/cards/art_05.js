@@ -39,19 +39,20 @@ SpringLegs:{rarity:'common',build(){const boot=mat(0xffa51c,{rough:.3,clear:.8})
  for(const [y,s] of [[.98,.42],[.68,.3]])g.add(mesh(soft(poly([[0,.5],[-.6,-.08],[-.6,-.42],[0,.12],[.6,-.42],[.6,-.08]].map(p=>[p[0]*s,p[1]*s])),.07,.035),plastic(C.white),.47,y,.02));
  g.rotation.z=.1;return bake(group(g))}},
 
-QuickJab:{rarity:'common',build(){const red=mat(C.red,{rough:.3,clear:.8}),cream=plastic(C.cream),g=group();
+QuickJab:{rarity:'common',build(){const cream=plastic(C.cream),all=group();
+ for(const two of[0,1]){const red=two?mat(0xffa800,{rough:.3,clear:.8}):mat(0xc80f08,{rough:.28,clear:.9}),g=group();   // one, two
  g.add(mesh(loft([[-.4,0,.21,.2,-90],[-.24,0,.235,.225,-90],[-.05,.03,.33,.29,-90],[.2,.06,.41,.35,-90],[.42,.05,.4,.35,-90],[.6,.02,.3,.28,-90],[.69,.01,.15,.15,-90],[.705,.01,.01,.01,-90]],44),red));
  g.add(mesh(loft([[-.02,-.17,.02,.02,-90,.05],[.02,-.18,.13,.2,-90,.06],[.2,-.22,.2,.3,-90,.07],[.42,-.2,.2,.3,-90,.07],[.56,-.14,.13,.2,-90,.06],[.6,-.12,.01,.01,-90,.05]],36),red)); // curled fingers
  g.add(mesh(loft([[-.2,.1,.02,.02,-90,.2],[-.16,.11,.1,.09,-90,.22],[0,.15,.135,.125,-90,.31],[.2,.17,.145,.135,-90,.38],[.36,.14,.125,.12,-90,.39],[.44,.12,.07,.07,-90,.385],[.46,.115,.005,.005,-90,.38]],28),red)); // thumb
  g.add(mesh(lathe([[.24,-.42],[.31,-.43],[.35,-.38],[.345,-.2],[.325,0],[.31,.12],[.29,.19],[.25,.22],[.2,.2]],48),cream,-.5,0,0,0,0,-PI/2),mesh(torus(.335,.04,44),red,-.84,0,0,0,PI/2),mesh(torus(.3,.03,44),red,-.36,0,0,0,PI/2),mesh(cyl(.27,.27,.02,36),matte(C.charcoal),-.925,0,0,0,0,PI/2));
- const w=group(mesh(lathe([[0,-.07],[.27,-.07],[.32,-.04],[.33,.02],[.31,.07],[.27,.085],[.262,.05],[0,.05]],52),brass(),0,0,0,PI/2),mesh(cyl(.265,.265,.02,44),plastic(C.white),0,0,.05,PI/2));  // the stopwatch
+ if(!two){const w=group(mesh(lathe([[0,-.07],[.27,-.07],[.32,-.04],[.33,.02],[.31,.07],[.27,.085],[.262,.05],[0,.05]],52),brass(),0,0,0,PI/2),mesh(cyl(.265,.265,.02,44),plastic(C.white),0,0,.05,PI/2));  // the stopwatch
  for(let i=0;i<12;i++){const a=i*PI/6;w.add(mesh(rbox(i%3?.018:.034,i%3?.035:.06,.02,.006),matte(C.charcoal),sin(a)*.215,cos(a)*.215,.065,0,0,-a))}
  const slice=shape(s=>{s.moveTo(0,0);s.absarc(0,0,.165,PI/2,PI/2-2.1,true);s.closePath()});
  w.add(mesh(extrude(slice,.012,.002),plastic(C.lime),0,0,.066),mesh(rbox(.036,.19,.02,.01),plastic(C.red),.078,-.045,.088,0,0,-2.1),mesh(cyl(.035,.035,.04,20),brass(),0,0,.088,PI/2));
  w.add(mesh(cyl(.05,.05,.09,20),brass(),0,.36,0),mesh(cyl(.085,.085,.08,24),plastic(C.red),0,.43,0),mesh(cap(.035,.06,12),brass(),.24,.29,0,0,0,-.72));
- put(w,-.6,0,.37,0,0,-.2,.78);g.add(w);
- for(const [x,y,l,r] of [[-1.27,.27,.24,.06],[-1.36,0,.4,.07],[-1.27,-.27,.24,.06]])g.add(mesh(cap(r,l,14),plastic(C.white),x,y,0,0,0,PI/2));
- g.rotation.set(0,.1,.5);return bake(group(g))}},
+ put(w,-.6,0,.4,0,0,-.2,.98);g.add(w)}
+ for(const [x,y,l,r] of two?[[-1.3,.16,.3,.075],[-1.3,-.16,.3,.075]]:[[-1.3,.24,.3,.075],[-1.42,0,.5,.09],[-1.3,-.24,.3,.075]])g.add(mesh(cap(r,l,14),plastic(C.white),x,y,0,0,0,PI/2));
+ g.rotation.set(0,.1,.42);if(two){g.position.set(-.42,.86,-.7);g.scale.setScalar(.86)}else g.position.set(.12,-.12,.1);all.add(g)}return bake(all)}},
 
 FrostRounds:{rarity:'rare',build(){const ice=mat(0xc4f1ff,{rough:.1,clear:1,flat:true,emissive:0x4fc4f5,glow:.28}),deep=mat(0x7fd8fa,{rough:.12,clear:1,flat:true,emissive:0x2f9fe0,glow:.3}),snow=matte(0xf7fcff),g=group(),b=group(casing(.36,.98));
  const spike=(r,h,m)=>mesh(lathe([[r*.8,0],[r,h*.22],[r*.8,h*.62],[0,h]],6),m);

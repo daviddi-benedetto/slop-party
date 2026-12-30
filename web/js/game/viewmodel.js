@@ -72,14 +72,14 @@ export class ViewModel{
   this.springs=[this.kz,this.ky,this.krx,this.kry,this.krz,this.sy,this.sp,this.ix,this.iy,this.iz,this.ir,this.dy,this.dr,this.dz,this.sq,this.sb];
   this.sprint=this.slide=this.wall=this.air=this.tuck=this.crouch=this.bobA=0;this.phase=0;this.fire=0;this.swing=null;this.combo=0;this.kcombo=0;this.reT=1;this.reU=-1;this.tossed={x:0,y:0,z:0,rx:0,rz:0,roll:0,st:0};
   this.throwT=9;this.throwD=.25;this.idle=0;this.fidget=-1;this.fidgetKind=0;this.nextFidget=5;this.lastShot=-1;this.yaw=0;this.pitch=0;this.ratio=1;this.shrink=1;
-  this.s={t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0};this.mz=new V(0,-.1,-.8);this.ej=new V(.2,-.1,-.45);this.camOff=new V();this.stamp=-1;this.A={p:new V(),q:new Q()};this.B={p:new V(),q:new Q()};this.from={p:new V(),q:new Q()};this.last={p:new V(),q:new Q()};
+  this.s={t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0};this.mz=new V(0,-.1,-.8);this.mz2=new V(0,-.1,-.8);this.ej=new V(.2,-.1,-.45);this.camOff=new V();this.stamp=-1;this.A={p:new V(),q:new Q()};this.B={p:new V(),q:new Q()};this.from={p:new V(),q:new Q()};this.last={p:new V(),q:new Q()};
   this.makeSwoosh();this.listen();this.warm()}
  /** Nothing on screen casts shadows (the shadow map is far too coarse for it) and nothing is culled. */
  dress(o){o.traverse(m=>{if(m.isMesh){m.castShadow=false;m.frustumCulled=false}});return o}
  get(def){let e=this.guns.get(def);if(e)return e;let g;try{g=def.build(kit)}catch(err){console.error('viewmodel build '+def.id,err);g=new THREE.Group()}
   this.dress(g);const b=new THREE.Box3().setFromObject(g);if(b.isEmpty())b.set(new V(-.03,-.05,-.3),new V(.03,.06,.1));const u=g.userData;
   const muzzle=u.muzzle?.clone()||new V(0,(b.min.y+b.max.y)/2,b.min.z),sight=u.sight?.clone()||new V(0,b.max.y+.012,0),S=SIZE[def.cls]||1;
-  e={g,muzzle,sight,S,eject:new V(b.max.x*.8,muzzle.y+.01,Math.min(-.03,muzzle.z*.3)),axis:new V((b.min.x+b.max.x)/2,lerp(muzzle.y,(b.min.y+b.max.y)/2,.45),(b.min.z+b.max.z)/2),len:Math.max(.3,-b.min.z),back:Math.max(0,b.max.z),   // axis = what it rolls about
+  e={g,muzzle,muzzle2:u.muzzle2?.clone()||null,sight,S,eject:new V(b.max.x*.8,muzzle.y+.01,Math.min(-.03,muzzle.z*.3)),axis:new V((b.min.x+b.max.x)/2,lerp(muzzle.y,(b.min.y+b.max.y)/2,.45),(b.min.z+b.max.z)/2),len:Math.max(.3,-b.min.z),back:Math.max(0,b.max.z),   // axis = what it rolls about
    hip:new V(...(def.hip||[.2,-.2,-.42])),hq:new Q().setFromEuler(new THREE.Euler(...(def.hipRot||[0,0,0]))),ads:new V(-sight.x,-sight.y,-(def.adsDist||.32)-sight.z),
    style:def.melee?.style||'slash',melee:def.cls==='melee'||!!def.melee,kick:def.kick??1,tip:new V(0,muzzle.y,b.min.z),base:new V(0,muzzle.y,lerp(0,b.min.z,def.melee?.style==='slash'?.3:.72))};
   g.visible=false;this.inner.add(g);this.guns.set(def,e);return e}
@@ -113,7 +113,7 @@ export class ViewModel{
  shoot(e){this.calm();const d=e.def||this.def,g=this.gun;if(!g||this.lastShot===G.time)return;this.lastShot=G.time;this.fire=1;if(d?.cls==='melee')return;
   if(this.swapT<9&&this.swapT<.075)this.swapT=.075;                                                                    // never fire a gun that is still hidden
   if(d?.cls==='thrown'){this.throwT=0;this.throwD=clamp(60/(d.rpm||200)*.92,.16,.34);return}
-  const K=g.kick,ads=G.me.ads||0,gap=60/(d?.rpm||400),share=clamp(gap/.13,.38,1),back=(.022+.034*K)*share*lerp(1,.62,ads),up=(6.5+8*K)*DEG*share*lerp(1,.3,ads);
+  const K=g.kick,ads=G.me.ads||0,gap=60/(d?.rpm||400),share=clamp(gap/.13,.38,1),back=(.022+.034*K)*share*lerp(1,.62,ads)*clamp(.45+.55*g.S,.7,1),up=(6.5+8*K)*DEG*share*lerp(1,.3,ads);
   const w=lerp(400,150,clamp(K/3,0,1));for(const s of[this.kz,this.ky,this.krx]){s.k=w;s.c=2*.5*Math.sqrt(w)}         // big guns come home slower; all of them overshoot
   if(d?.cls==='staff'){this.kz.kick(-back*14);this.krx.x-=up*.7;this.krx.kick(-up*11);this.ky.kick(.3*K);this.krz.kick(rand(-2,2));this.sq.kick(1.5);return}   // staffs are thrust at the target
   this.kz.x+=back*.7;this.kz.kick(back*10);this.ky.kick(lerp(back*3,0,ads));this.krx.x+=up*.6;this.krx.kick(up*13);
@@ -207,7 +207,7 @@ export class ViewModel{
   str=clamp(str,-.2,.25);const I=this.inner,wd=1-str*.45,cr=Math.cos(roll),sr=Math.sin(roll),A=e.axis;I.scale.set(wd,wd,1+str);I.rotation.set(0,0,roll);I.position.set(A.x-(cr*A.x-sr*A.y)*wd,A.y-(sr*A.x+cr*A.y)*wd,0);
 
   // --- the toy's own moving parts
-  this.fire=Math.max(0,this.fire-dt/.15);const s=this.s,mag=a.stats?.mag||def.mag||1;s.t=t;s.fire=dropping?0:this.fire;s.spin=wp.spin||0;s.reload=re;s.ammo=clamp((wp.ammo??mag)/mag,0,1);s.charge=wp.charge??s.spin;
+  this.fire=Math.max(0,this.fire-dt/.15);const s=this.s,mag=a.stats?.mag||def.mag||1;s.t=t;s.fire=dropping?0:this.fire;s.spin=wp.spin||0;s.reload=re;s.shots=wp.shots||0;s.ammo=clamp((wp.ammo??mag)/mag,0,1);s.charge=wp.charge??s.spin;
   try{(dropping?null:def)?.anim?.(e.g,s,dt)}catch(err){if(!e.bad){e.bad=1;console.error('anim '+def.id,err)}}
 
   // --- knife, shield, blade trail
@@ -219,6 +219,7 @@ export class ViewModel{
   const len=kn?.75:Math.max(.62,-_minZ(this.pose,e)),ratio=tan(c.fov||60)/(c.zoom||1)/tan(lerp(LENS_HIP,LENS_ADS,gunAds)),near=c.near||.03,sk=Math.max(Math.min(1,REACH/len),Math.min(.8,near*8));
   this.ratio=ratio;this.shrink=sk;this.root.scale.set(ratio*sk,ratio*sk,sk);
   _w.copy(e.muzzle).applyMatrix4(I.matrix.compose(I.position,I.quaternion,I.scale)).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.mz.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.2));
+  this.twin=!!e.muzzle2;if(this.twin){_w.copy(e.muzzle2).applyMatrix4(I.matrix).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.mz2.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.2))}
   _w.copy(e.eject).applyMatrix4(I.matrix).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.ej.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.15));
   c.updateMatrixWorld();this.camOff.copy(c.position).sub(eyePos(a,_eye));this.stamp=G.time}
  muzzleWorld(o){return muzzleWorld(o)}
@@ -241,5 +242,5 @@ function toWorld(p,o){const a=G.me,c=G.camera;if(!a||!c)return o.set(0,0,0);if(V
  if(VM.stamp===G.time)o.copy(p).applyQuaternion(c.quaternion).add(_eye.copy(c.position));
  else{_e.set(a.pitch,a.yaw,0);eyePos(a,_eye).add(VM.camOff);o.copy(p).applyQuaternion(_inv.setFromEuler(_e)).add(_eye)}
  const d=_m.copy(o).sub(_eye),n=d.length();if(n>.05&&G.world?.ray){const h=G.world.ray(_eye,d.divideScalar(n),n);if(h)o.copy(_eye).addScaledVector(d,Math.max(.15,h.dist-.06))}return o}
-/** World position of your barrel tip exactly where it is seen on screen, at its natural distance. */
-export function muzzleWorld(o=new V()){if(!VM)return G.me?eyePos(G.me,o):o.set(0,0,0);return toWorld(VM.mz,o)}
+/** World position of your barrel tip exactly where it is seen on screen, at its natural distance. Guns with two barrels take turns: next = the one about to fire, else the one that fired last. */
+export function muzzleWorld(o=new V(),next=false){if(!VM)return G.me?eyePos(G.me,o):o.set(0,0,0);const n=G.me?.weapon?.shots||0;return toWorld(VM.twin&&(next?n%2===1:n>0&&n%2===0)?VM.mz2:VM.mz,o)}

@@ -26,7 +26,9 @@ export const glass=(c=C.sky,op=.35)=>mat(c,{rough:.05,opacity:op});
 export function mesh(geo,material,x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);
  Array.isArray(s)?m.scale.set(...s):m.scale.setScalar(s);m.castShadow=m.receiveShadow=true;return m}
 /** Rounded box (w,h,d, radius). Rounded edges are what makes it a toy: use this instead of BoxGeometry. */
-export const rbox=(w,h,d,r=.02,seg=3)=>new RoundedBoxGeometry(w,h,d,seg,Math.min(r,w/2.01,h/2.01,d/2.01));
+export const rbox=(w,h,d,r=.02,seg=3)=>{r=Math.min(r,w/2.01,h/2.01,d/2.01);const k=[w,h,d,r,seg].join();let g=boxes.get(k);if(!g){if(boxes.size>900)boxes.clear();boxes.set(k,g=new RoundedBoxGeometry(w,h,d,seg,r))}   // the same box is asked for hundreds of times and is slow to make: hand out copies
+ const o=new THREE.BufferGeometry();for(const n of['position','normal','uv'])o.setAttribute(n,new THREE.BufferAttribute(g.attributes[n].array.slice(),g.attributes[n].itemSize));return o};
+const boxes=new Map();
 export const cyl=(r1,r2,h,n=24)=>new THREE.CylinderGeometry(r1,r2,h,n);         // along Y
 export const cylZ=(r1,r2,l,n=24)=>new THREE.CylinderGeometry(r1,r2,l,n).rotateX(-Math.PI/2);  // along Z; r1 is the front (-Z) end
 export const ball=(r,n=24)=>new THREE.SphereGeometry(r,n,Math.max(8,n*.6|0));
@@ -42,6 +44,15 @@ export function extrude(pts,depth=.05,bevel=.01,seg=3){const s=pts instanceof TH
 export const tube=(pts,r=.01,n=24)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),n,r,10);
 export function star(R,r,n=5){const s=new THREE.Shape();for(let i=0;i<n*2;i++){const a=i/n*Math.PI+Math.PI/2,q=i%2?r:R;s[i?'lineTo':'moveTo'](Math.cos(a)*q,Math.sin(a)*q)}s.closePath();return s}
 export function group(...kids){const g=new THREE.Group();for(const k of kids.flat())if(k)g.add(k);return g}
+/** Share corners that are bit for bit the same between triangles. The picture is identical, the graphics card works out 3 to 5 times fewer corners. */
+export function weld(g){if(!g||g.index)return g;const A=Object.values(g.attributes),n=g.attributes.position.count;if(n<9||A.some(a=>!(a.array instanceof Float32Array)))return g;
+ let W=0;for(const a of A)W+=a.itemSize;const B=A.map(a=>new Int32Array(a.array.buffer,a.array.byteOffset,a.array.length)),Z=A.map(a=>a.itemSize),size=2**Math.ceil(Math.log2(n*1.5)),tab=new Int32Array(size).fill(-1),first=new Int32Array(n),I=new Uint32Array(n),nA=A.length;let m=0;
+ for(let i=0;i<n;i++){let h=2166136261;for(let a=0;a<nA;a++){const b=B[a],z=Z[a],o=i*z;for(let j=0;j<z;j++)h=Math.imul(h^b[o+j]^b[o+j]>>>15,16777619)}h=(h^h>>>13)&size-1;
+  for(;;){const t=tab[h];if(t<0){tab[h]=m;first[m]=i;I[i]=m++;break}
+   let same=true;const f=first[t];for(let a=0;a<nA&&same;a++){const b=B[a],z=Z[a];for(let j=0;j<z;j++)if(b[f*z+j]!==b[i*z+j]){same=false;break}}
+   if(same){I[i]=t;break}h=h+1&size-1}}
+ if(m>n*.8)return g;const o=new THREE.BufferGeometry();for(const k in g.attributes){const a=g.attributes[k],z=a.itemSize,s=a.array,d=new Float32Array(m*z);for(let i=0;i<m;i++)for(let j=0;j<z;j++)d[i*z+j]=s[first[i]*z+j];o.setAttribute(k,new THREE.BufferAttribute(d,z,a.normalized))}
+ o.setIndex(new THREE.BufferAttribute(m<65535?Uint16Array.from(I):I,1));return o}
 /** Bake a static group down to one mesh per material (fewer draw calls). Children marked userData.keep stay separate. */
 export function bake(root){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),by=new Map(),out=new THREE.Group(),keep=[];
  const walk=o=>{if(o.userData.keep){keep.push(o);return}if(!o.visible)return;if(o.isMesh&&!o.isInstancedMesh&&!Array.isArray(o.material)){let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
@@ -50,7 +61,7 @@ export function bake(root){root.updateMatrixWorld(true);const inv=root.matrixWor
   g.applyMatrix4(inv.clone().multiply(o.matrixWorld));if(o.matrixWorld.determinant()<0){for(const a of Object.values(g.attributes)){const s=a.itemSize,b=a.array;for(let i=0;i<a.count;i+=3)for(let k=0;k<s;k++){const x=(i+1)*s+k,y=(i+2)*s+k,t=b[x];b[x]=b[y];b[y]=t}}}
   const key=o.material.uuid+(g.attributes.color?'c':'')+o.castShadow;(by.get(key)||by.set(key,{m:o.material,c:o.castShadow,g:[]}).get(key)).g.push(g)}else if(o.isInstancedMesh||o.isLight||o.isPoints||o.isSprite){keep.push(o);return}
   o.children.forEach(walk)};root.children.forEach(walk);
- for(const {m,c,g} of by.values()){const M=new THREE.Mesh(mergeGeometries(g,false),m);M.castShadow=c;M.receiveShadow=true;out.add(M)}
+ for(const {m,c,g} of by.values()){const M=new THREE.Mesh(weld(mergeGeometries(g,false)),m);M.castShadow=c;M.receiveShadow=true;out.add(M)}
  for(const k of keep){const w=k.matrixWorld.clone();out.add(k);inv.clone().multiply(w).decompose(k.position,k.quaternion,k.scale)}
  out.userData={...root.userData};out.name=root.name;return out}
 /** Canvas texture: canvasTex(256,256,(g,w,h)=>{…draw…},{repeat:[4,4]}) */

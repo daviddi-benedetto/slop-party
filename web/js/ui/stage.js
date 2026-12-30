@@ -6,7 +6,7 @@ import {WEAPONS} from '../weapons/index.js';import {playFn} from '../audio.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),{sin,cos,PI,abs,max,min}=Math,FLOOR=-.52;
 let S=null,on=false,toy=null,next=null,want={char:'Bear',team:0xef4b3f},rt=null,scale=1,slow=0,T=0,old=null;
 const mouse={x:0,y:0,at:0},drag={on:false,x:0,v:0,yaw:0,moved:0},act={name:'',t:0,d:1},squash=new Spring(260,13,1),kick=new Spring(240,15),drop={y:0,v:0,fall:false};
-let waveIn=1.2,blinkIn=2,shut=0,lastGun='',clicks=0,focusX=.69,focusY=.5,view=3.12;
+let waveIn=1.2,blinkIn=2,shut=0,lastGun='',clicks=0,focusX=.69,focusY=.5,view=3.12,rise=0,hop=false;
 
 // ---- the set ------------------------------------------------------------------------------------------------------
 /** Long soft wood grain, tinted by the material. */
@@ -81,24 +81,24 @@ const CLS={pistol:[.82,'up'],smg:[.92,'up'],thrown:[.75,'up'],rifle:[1,'cross'],
 function arm(t){const ids=Object.keys(WEAPONS).filter(i=>i!==lastGun||Object.keys(WEAPONS).length<2);if(!ids.length)return;const id=pick(ids),def=WEAPONS[id];let g;try{g=def.build(kit)}catch(e){console.warn('stage weapon '+id,e.message);return}lastGun=id;
  const b=new THREE.Box3().setFromObject(g),s=b.getSize(V()),[len,pose]=CLS[def.cls]||CLS.rifle,k=min(len/max(.05,s.z),.62/max(.05,s.y),.75/max(.05,s.x));t.gun?.removeFromParent();g.scale.setScalar(k);g.traverse(o=>{if(o.isMesh)o.castShadow=true});const w=new THREE.Group();w.add(g);t.parts.body.add(w);
  Object.assign(t,{gun:w,gm:g,def,pose,gs:{t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0},half:-b.min.z*k,grow:0})}
-function make(){const c=G.chars?.[want.char]||Object.values(G.chars||{})[0];if(!c)return null;const b=c.build({team:want.team,kit});b.root.traverse(o=>{if(o.isMesh)o.castShadow=true});b.root.rotation.y=0;const t={id:want.char,team:want.team,root:b.root,parts:b.parts,name:c.name};
+function make(){const c=G.chars?.[want.char]||Object.values(G.chars||{})[0];if(!c)return null;const b=c.build({team:want.team,kit});b.root.traverse(o=>{if(o.isMesh)o.castShadow=true});b.root.rotation.y=0;const t={id:want.char,team:want.team,root:b.root,parts:b.parts,name:c.name,top:new THREE.Box3().setFromObject(b.root).max.y};
  t.rest={};for(const k of['armL','armR','head','body','hips','tail','earL','earR'])if(b.parts[k])t.rest[k]={q:b.parts[k].quaternion.clone(),r:b.parts[k].rotation.clone(),p:b.parts[k].position.clone()};return t}
 function plate(name){const g=S.pc.getContext('2d'),w=512,h=150;g.clearRect(0,0,w,h);g.textAlign='center';g.textBaseline='middle';const s=(name||'').toUpperCase();let f=112;do{g.font=`${f}px "Lilita One",sans-serif`;f-=6}while(g.measureText(s).width>460&&f>30);g.fillStyle='rgba(255,240,190,.9)';g.fillText(s,w/2,h/2+8);g.fillStyle='#5a3310';g.fillText(s,w/2,h/2+4);S.pt.needsUpdate=true}
 const drop_=o=>{o.removeFromParent();o.traverse(m=>m.isMesh&&m.geometry.dispose())};// shared geometry simply uploads again if somebody still uses it
 function swap(){const t=make();if(!t)return;const keep=toy&&toy.id===t.id&&toy.def,was=toy;was?.root.removeFromParent();if(keep){toy.gun.removeFromParent();t.parts.body.add(toy.gun);for(const k of['gun','gm','def','pose','gs','half'])t[k]=toy[k];t.grow=1}else arm(t);if(was)drop_(was.root);toy=t;S.hold.add(t.root);S.team.color.set(want.team);S.felt.color.set(want.team).lerp(col.set(0xffffff),.12);plate(t.name);
- if(keep){squash.kick(-5);drag.v+=16;puff(1,9,P.set(0,.9,.3),{speed:2.6,up:.7,g:6,size:.07,life:.9,colors:[want.team,0xffe08a]})}else{drop.y=1.5;drop.v=0;drop.fall=true;shut=.25;drag.yaw=drag.v=0;do_('')}}
+ if(keep){squash.kick(-5);drag.v+=16;puff(1,9,P.set(0,.9,.3),{speed:2.6,up:.7,g:6,size:.07,life:.9,colors:[want.team,0xffe08a]})}else{drop.y=1.5;drop.v=0;drop.fall=true;hop=false;shut=.25;drag.yaw=drag.v=0;do_('')}}
 /** Choose the toy on the stand. Same animal in another colour spins round; another animal drops in from above. */
 export function setToy(char,team){if(want.char===char&&want.team===team&&toy)return;want={char,team};if(on)next=.001}
 const do_=(n,d=1)=>{act.name=n;act.t=0;act.d=d};
 export function wave(){do_('wave',1.7)}
 /** Leaving for a match: one proud jump. */
-export function cheer(){do_('cheer',.9);drop.v=3.6;drop.y=max(drop.y,.001);drop.fall=true;squash.kick(4)}
+export function cheer(){do_('cheer',.9);hop=true;drop.v=3.6;drop.y=max(drop.y,.001);drop.fall=true;squash.kick(4)}
 function shoot(){const t=toy;if(!t?.gm)return;t.gs.fire=1;t.gs.spin=1;kick.kick(5+4*(t.def.kick||1));squash.kick(-2.5);playFn(t.def.fire?v=>t.def.fire(v):v=>v.thump?.(.5),{vol:.5,bus:'ui'});const m=t.gm.userData.muzzle;if(m&&t.def.cls!=='melee'&&t.def.cls!=='thrown'){t.gm.localToWorld(P.copy(m));puff(0,7,P,{speed:1.3,up:.5,size:.1,life:.45,colors:[0xffffff,0xffe6c0]});puff(1,5,P,{speed:2.6,up:.9,g:5,size:.06,life:.8,colors:[t.def.proj?.color||0xffc53a,0xffe08a]})}else drag.v+=18}
 /** A click on the stand: the gun fires, the toy gets booped, spins or hops. */
 function poke(x,y){if(!toy)return;const r=new THREE.Raycaster();r.setFromCamera({x,y},S.cam);const h=r.intersectObject(toy.root,true)[0];if(!h){if(r.intersectObject(S.turn,true)[0]){drag.v+=10;bus.emit('ui',{name:'tick'})}return}
  let o=h.object,gun=false;while(o){if(o===toy.gun)gun=true;o=o.parent}if(gun){do_('aim',.7);shoot();return}
  bus.emit('ui',{name:'boop'});const n=clicks++%4;playFn(v=>v.tone({type:'triangle',f:[620,740,880,1040][n],f2:[980,1180,1400,1600][n],t:.11,g:.22}),{bus:'ui'});puff(0,4,h.point,{speed:.9,size:.05,life:.4});
- if(n===0){do_('giggle',.95);shut=.8;squash.kick(-6)}else if(n===1){do_('hop',.9);drop.v=3.5;drop.y=.001;drop.fall=true}else if(n===2){do_('spin',.8);drag.v+=22;squash.kick(3);puff(1,8,P.set(0,1.2,.2),{speed:2.4,g:6,size:.07,life:.9,colors:[0xffe08a,want.team]})}else{do_('aim',.9);shoot()}}
+ if(n===0){do_('giggle',.95);shut=.8;squash.kick(-6)}else if(n===1){do_('hop',.9);hop=true;drop.v=3.5;drop.y=.001;drop.fall=true}else if(n===2){do_('spin',.8);drag.v+=22;squash.kick(3);puff(1,8,P.set(0,1.2,.2),{speed:2.4,g:6,size:.07,life:.9,colors:[0xffe08a,want.team]})}else{do_('aim',.9);shoot()}}
 /** The part of the page that belongs to the toy: drag turns it, a click pokes it. */
 export function bindStage(el){const nd=e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=1-e.clientY/innerHeight*2;mouse.at=T};addEventListener('pointermove',e=>{if(!on)return;nd(e);if(drag.on){const d=e.clientX-drag.x;drag.x=e.clientX;drag.moved+=abs(d);drag.yaw+=d*.011;drag.v=d*.4}});
  el.addEventListener('pointerdown',e=>{if(!on)return;nd(e);drag.on=true;drag.x=e.clientX;drag.moved=0});addEventListener('pointerup',()=>{if(!drag.on)return;drag.on=false;if(on&&drag.moved<7)poke(mouse.x,mouse.y)});addEventListener('pointercancel',()=>drag.on=false)}
@@ -132,7 +132,9 @@ function pose(dt){const t=toy,p=t.parts,a=act,q=a.name?a.t/a.d:1,env=a.name?smoo
 const wrap=a=>{a=(a+PI)%TAU;return(a<0?a+TAU:a)-PI};
 function size(){const r=G.renderer,W=innerWidth,H=innerHeight,pr=min(self.devicePixelRatio||1,2,Math.sqrt(3.4e6/(W*H)))*scale,w=max(2,W*pr|0),h=max(2,H*pr|0);
  if(r.domElement.width!==w||r.domElement.height!==h){r.setPixelRatio(1);r.setSize(w,h,false)}if(!rt||rt.width!==w||rt.height!==h){rt?.dispose();rt=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:4,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter})}
- const c=S.cam;c.aspect=W/H;c.fov=26;const d=view/2/Math.tan(c.fov*PI/360);c.position.set(sin(T*.21)*.09+mouse.x*.07,1.02+mouse.y*.05,d);c.lookAt(0,.62,0);c.setViewOffset(W,H,-(focusX-.5)*W,-(focusY-.5)*H,W,H)}
+ const c=S.cam;c.aspect=W/H;c.fov=26;
+ // keep every ear in the picture: tall toys get a wider view, and the camera climbs along with a hop
+ const v=view+max(0,(toy?.top||0)+.1-.62-focusY*view)/.62,d=v/2/Math.tan(c.fov*PI/360),y=.62+rise*max(0,(toy?.top||0)+.56-.62-focusY*v)/.42;c.position.set(sin(T*.21)*.09+mouse.x*.07,y+.4+mouse.y*.05,d);c.lookAt(0,y,0);c.setViewOffset(W,H,-(focusX-.5)*W,-(focusY-.5)*H,W,H)}
 /** Open the studio (called when the menu appears). */
 export function enterStage(){if(!G.renderer)return;const r=G.renderer;if(!S){build();document.fonts?.load('80px "Lilita One"').then(()=>toy&&plate(toy.name)).catch(()=>{})}old={pr:r.getPixelRatio(),tm:r.toneMapping,sh:r.shadowMap.enabled};on=true;act.name='';waveIn=.95;mouse.at=0;next=null;if(toy)drop_(toy.root);toy=null;swap()}
 /** Close it and give the renderer back as it was. */
@@ -141,7 +143,7 @@ export function leaveStage(){if(!on)return;on=false;drag.on=false;const r=G.rend
 export function stepStage(dt){if(!on)return;T+=dt;
  if(next!==null&&(next-=dt)<=0){next=null;swap()}if(!toy)swap();
  if(drop.fall){drop.v-=15.7*dt;drop.y+=drop.v*dt;if(drop.y<=0){const v=-drop.v;drop.y=0;drop.v=0;drop.fall=false;squash.kick(-v*1.9);puff(0,14,P.set(0,.06,0),{speed:2.1,up:0,size:.13,life:.6,flat:1,colors:[0xffffff,0xfff1d6]});playFn(q=>q.thump(.5,120,.12),{bus:'ui',vol:.8})}}
- squash.target=1+(drop.fall?clamp(abs(drop.v)*.025,0,.12):0);squash.update(dt);kick.update(dt);if(!drag.on){drag.yaw+=drag.v*dt;drag.v*=Math.exp(-3*dt);const y=wrap(drag.yaw);if(abs(drag.v)<4)drag.yaw=y+(-y)*(1-Math.exp(-2.4*dt))}
+ rise=damp(rise,hop?min(drop.y,.5):0,16,dt);squash.target=1+(drop.fall?clamp(abs(drop.v)*.025,0,.12):0);squash.update(dt);kick.update(dt);if(!drag.on){drag.yaw+=drag.v*dt;drag.v*=Math.exp(-3*dt);const y=wrap(drag.yaw);if(abs(drag.v)<4)drag.yaw=y+(-y)*(1-Math.exp(-2.4*dt))}
  S.turn.rotation.y=PI+drag.yaw-.16*(focusX>.55?1:0);const s=clamp(squash.x,.6,1.4);S.hold.position.y=drop.y;S.hold.scale.set(1/Math.sqrt(s),s,1/Math.sqrt(s));S.foot.material.opacity=.7*clamp(1-drop.y*.8,.15,1);S.foot.scale.setScalar(1+drop.y*.4);
  waveIn-=dt;if(waveIn<0&&!act.name){waveIn=rand(8,14);wave()}if(toy)pose(dt);stepFx(dt);for(const f of S.live)f(T)}
 export function renderStage(dt){if(!on||!G.renderer)return;const r=G.renderer;stepStage(dt);
