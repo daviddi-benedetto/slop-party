@@ -8,25 +8,26 @@ export const Z=G.Z={on:false,ctx:null,plan:null,       // index.js: running?, wh
  horde:[],                                              // brain.js: the living and dying zombies (also in G.actors). z.horde=true, z.side='horde', z.kind='guest'…
  open:new Set(),power:false,                            // boards.js: ids of the rooms you can get into · power.js: is the electricity on
  uses:[],                                               // things you can use (below); add and remove your own
+ twist:null,                                            // rounds.js: what is special about this round: null | 'dark' (lights out, head shots pay double) | 'run' (only fast ones, all at once) | 'gang' (the boss brings friends)
  lives:2,                                               // downs.js: shared second chances
  drops:{},                                              // drops.js: seconds left of what is running: insta, double, sale
  stats:{},                                              // index.js: actor id -> {kos,heads,downs,revives,tickets (earned),doors,boards}
 };
 export const TEAM='sofa',HORDE='horde';
 // ---- the rules in numbers (zbalance tunes them; use these names, never your own copies)
-export const RULES={START_TICKETS:500,HIT:10,KO:60,HEAD:100,MELEE:130,BOARD:10,BOARD_MAX:60,REVIVE:100,HITS:7,       // tickets for a hit, a knockout, one with a head shot, one with the knife or a blade, a board put back (at most per round), a friend helped up
- FIRST_BREAK:6,BREAK:9,MAX_ALIVE:24,                    // seconds before round 1 and between rounds; zombies on the map at once
- COUNT:(n,p)=>Math.min(60+20*p,Math.round((n<5?[8,8,11,14,18][Math.max(0,n)]:8+n*2.9+n*n*.16)*(1+.55*(p-1)))),        // zombies in round n for p people and bots together; the lid keeps late rounds under three minutes
+export const RULES={START_TICKETS:500,HIT:10,KO:60,get HEAD(){return Z.twist==='dark'?200:100},MELEE:130,BOARD:10,BOARD_MAX:60,REVIVE:100,HITS:7,       // tickets for a hit, a knockout, one with a head shot, one with the knife or a blade, a board put back (at most per round), a friend helped up
+ FIRST_BREAK:6,BREAK:9,MAX_ALIVE:24,                    // seconds before round 1 and between rounds; zombies on the map at once (rounds.js roof() adds a few for a big sofa and late rounds)
+ COUNT:(n,p)=>Math.min(90+30*p+3*Math.max(0,n-15),Math.round(n<5?[8,8,11,14,18][Math.max(0,n)]*(1+.55*(p-1)):(10+n*2.1+n*n*.1)*(1+.5*(p-1)))),        // zombies in round n for p people and bots together: every round is bigger than the one before, up to 30 and beyond; the lid (it grows too) keeps late rounds under five minutes
  HP:n=>Math.round(n<10?90+50*(n-1):490*1.1**(n-9)),   // health of a plain guest in round n (kinds multiply it)
  SPEED:n=>Math.min(1,.1*n+.05*Math.max(0,n-2)),                    // 0 = everybody shuffles, 1 = everybody runs
  DAMAGE:40,                                             // one swipe of a guest (people have 100 health, it comes back)
  LIVES:2,DOWN_TIME:30,REVIVE_TIME:3,                    // shared lives (+1 every 5th round), seconds until you bleed glitter out, seconds to help somebody up
- BOX:950,SLOP:5000,SLOP2:2500,AMMO:.5,GUNS:2,DRINKS:4,  // prize box, Slopinator first and next times, wall ammo as a share of the gun's price, guns you carry, drinks you can hold
+ BOX:950,SLOP:5000,SLOP2:2500,AMMO:.35,GUNS:2,DRINKS:4,  // prize box, Slopinator first and next times, wall ammo as a share of the gun's price, guns you carry, drinks you can hold
  // how strong each gun is against zombies (times its normal damage; zbalance measured them: the price on the wall must be worth it, the first pistol fades from round 4). Everything not named: 1. armory.js puts it into a.mods
  POWER:{PewPistol:.62,BananaBlaster:1.8,PopcornSMG:1.1,Zapper:1.35,ThrowingKnives:1.8,PlasmaRifle:1.8,GumballCannon:2,Flamethrower:2.6,Twins:1.25,Magnum:2,Tripler:1.8,PumpShotgun:2,Longshot:2,Minigun:1.05,Sticky:1.2,Ripper:1.7,Spear:1.5,Cluster:2.1,AssaultRifle:1.7,PirateCannon:2.5,WarHammer:.9,RocketLauncher:2.3,RayGun:1.7,FrostStaff:3.5,FlameStaff:2.5,StormStaff:3.4,Vortex:2.4},
  PINATA:n=>n===3||n>3&&(n-3)%5===0,BOSS:n=>n>0&&n%5===0,CARD:n=>n%2===0};                                         // which rounds are piñata rounds, boss rounds, and after which a card is dealt
 // ---- events (bus.emit(name,e)); knockouts and hits of zombies are the normal 'ko' and 'hit' with v.horde
-//  z:start{} · z:round{n,kind} · z:clear{n} (last one fell) · z:break{n,left} · z:over{n} (the night won) · z:spawn{v,how:'window'|'dirt'|'hatch'|'gate'} · z:roar{v} (boss enters)
+//  z:start{} · z:round{n,kind} · z:twist{n,kind:'dark'|'run'|'gang'} (right after z:round, also in Z.twist until z:clear) · z:clear{n} (last one fell) · z:break{n,left} · z:over{n} (the night won) · z:spawn{v,how:'window'|'dirt'|'hatch'|'gate'} · z:roar{v} (boss enters)
 //  z:tickets{a,n,why,pos} (n may be negative) · z:nope{a,why:'tickets'|'power'|'full'|'have'} · z:buy{a,what:'gun'|'ammo'|'drink'|'door'|'slop'|'box'|'trap',id,cost}
 //  z:door{door,a} · z:board{win,n,a} (n boards now; a = who put one up, null = torn off) · z:power{a} · z:trap{trap,on,a} · z:drink{a,id} · z:lose{a,id} (a drink wears off)
 //  z:slop{a,id,level} (machine took a gun) · z:slopped{a,id,level} (gun is back) · z:box{box,state:'open'|'ready'|'taken'|'shut'|'gone',id,a} · z:drop{id,pos} · z:grab{id,a} · z:dropend{id}

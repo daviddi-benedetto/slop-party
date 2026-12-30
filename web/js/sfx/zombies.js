@@ -119,6 +119,19 @@ const S={
  over(v){let d=.4,beat=.3,f=660;v.thump(1,60,.7).tone({f:55,t:3,g:.22,a:.6});for(const[n,b]of[...TUNE[2],...TUNE[0]]){I.box(v,f*st(n),d,1.2,.34);d+=b*beat;beat*=1.075;f*=.982}for(let i=0;i<4;i++)v.noise({f:2600-i*300,q:5,t:.015,g:.24,delay:d+.1+i*(.12+.06*i)});v.tone({type:'triangle',f:190,f2:58,t:1,g:.22,delay:d+.8,fm:{f:9,d:22}})},
  hammer(v,{n=1}={}){const f=1+.06*n;knock(v,0,f,.9);knock(v,.17,f*1.04,1);clunk(v,.17,1.3,.35)},
  tear(v,{n=0}={}){creak(v,0,.26,1-.05*n,1.1);v.sample('wood',{g:.8,rate:.8,delay:.2}).noise({f:1100,f2:400,t:.09,g:.8,delay:.22}).thump(.6,130,.12,.22).tone({type:'triangle',f:360,f2:230,t:.09,g:.4,delay:.5}).tone({type:'triangle',f:330,f2:220,t:.07,g:.24,delay:.61})},     // nails give, plank hits the floor
+ /** A fist on a boarded window: the wall booms, the board knocks, loose nails answer. */
+ bang(v){const f=rand(.78,1.12);v.thump(.75,96*f,.17).noise({type:'lowpass',f:900,f2:260,t:.13,g:1.2});knock(v,.004,.72*f,1.9);for(const d of[.045,.08,.105])v.noise({f:rand(2300,3000),q:5,t:.014,g:.55,delay:d})},
+ /** One comes in through the window: hands on the sill, cloth over the edge, two soles on the floor. t = when it lands. */
+ climb(v,{t=1.05}={}){knock(v,0,.8,.45);knock(v,.13,.72,.55);v.noise({f:620,f2:1500,q:1,t:.42,g:.5,delay:t*.32,a:.2});creak(v,t*.36,.3,.85,.5);v.thump(.9,92,.16,t).noise({type:'lowpass',f:1000,f2:260,t:.12,g:.7,delay:t}).thump(.5,105,.12,t+.11)},
+ land(v,{k=.5}={}){v.thump(.7+.5*k,88,.14+.14*k).noise({type:'lowpass',f:1100,f2:230,t:.14+.1*k,g:.8}).noise({f:1500,f2:700,q:.9,t:.05,g:.4}).sample('thump',{g:.35,rate:.9})},
+ /** The legs come off: a seam pops, two soft things roll away. */
+ crawl(v){v.noise({f:1900,f2:520,t:.06,g:.8}).tone({type:'triangle',f:420,f2:150,t:.09,g:.4});v.noise({f:2600,f2:1500,q:1.5,t:.16,g:.3,delay:.03});for(const[d,f]of[[.17,150],[.27,135],[.34,140]])v.thump(.5,f,.07,d).noise({type:'lowpass',f:700,t:.04,g:.4,delay:d})},
+ /** Feet in cake: in with a slap, out with a pop. */
+ stick(v,{on=true}={}){if(on)v.noise({type:'lowpass',f:1500,f2:260,t:.14,g:.9}).tone({f:330,f2:95,t:.24,g:.4,delay:.03,a:.02,fm:{f:26,d:40}}).noise({f:700,f2:300,q:2,t:.22,g:.5,delay:.06,a:.05});else v.tone({f:150,f2:560,t:.08,g:.5}).noise({f:900,f2:2000,q:1.3,t:.07,g:.5,delay:.03}).tone({f:240,f2:620,t:.05,g:.25,delay:.12})},
+ /** Tickets change hands: paper, and for the one who gets them two bright notes. */
+ gift(v,{to=true}={}){for(let i=0;i<5;i++)v.noise({f:rand(2600,4400),q:1.6,t:.035,g:.34,delay:i*.045,a:.008});if(to){I.bell(v,1175,.2,.35,.2);I.bell(v,1760,.31,.5,.2)}},
+ /** A round that is not like the others: the music box trips over a wrong note and something laughs back. */
+ twist(v){let d=1.7;for(const n of[12,11,6]){I.box(v,440*st(n),d,1,.34);d+=.2}v.thump(.9,60,.6,d).tone({type:'triangle',f:311,f2:294,t:1.3,g:.2,delay:d,a:.02,fm:{f:5,d:9}});giggle(v,300,.3,6)},
  door(v){clunk(v,0,1.5,.8);clunk(v,.14,.9,1);creak(v,.26,.75,.62,1.1);v.thump(1,75,.3,1).noise({type:'lowpass',f:700,f2:150,t:.28,g:.6,delay:1})},
  junk(v){v.thump(1,85,.3).sample('wood',{g:.9,rate:.7});let d=.06;for(let i=0;i<8;i++){const f=rand(.6,1.5);i%3?knock(v,d,f,.7-.06*i):clunk(v,d,f,.7-.05*i);d+=rand(.06,.15)}v.noise({type:'lowpass',f:1500,f2:200,t:.9,g:.5,delay:.05,a:.05});squeak(v,d+.05,.12,.25,1.2)},              // and one toy squeaks
  /** The arcade counter spits paper tickets: more for more. */
@@ -162,7 +175,7 @@ const S={
  dirt(v){v.noise({type:'lowpass',f:900,f2:300,t:.5,g:.7,a:.15}).sample('crumble',{g:.5,rate:.8}).noise({f:1700,q:1,t:.05,g:.3,delay:.4})},hatch(v){clunk(v,0,.9,.9);creak(v,.08,.3,.9,.6)},
  gate(v){for(let i=0;i<5;i++)v.tone({f:rand(1100,2300),t:.09,g:.13,delay:i*rand(.04,.07)}).noise({f:3200,q:4,t:.015,g:.3,delay:i*.06})},rope(v){creak(v,0,.4,1.5,.7);rattle(v,4,.35,.2,.7)},
  roar(v){sob(v,150,1);v.vox([['u','a',.8,1.7,.7],['a','A',1.7,1.3,1.1]],{f:74,g:1,rough:.9,breath:.4,size:1.5,delay:.5}).thump(1.4,50,.9,.5).noise({type:'lowpass',f:500,f2:90,t:1.9,g:.6,delay:.4,a:.3})}};
-const LOUD={round:.6,clear:1.2,over:.55,tickets:2,pay:.75,nope:.65,buy:.75,jingle:.8,claw:1,won:.8,shut:.8,honk:.6,slop:.6,burp:.55,lever:.7,power:.5,lamp:.8,ready:.5,zap:1.4,spin:1.5,oven:1.1,trapOn:.5,trapOff:.9,drop:1,grab:.7,dropend:1,down:.55,clock:1,help:1,up:.8,out:1.2,life:.5,roar:.5,door:.7,junk:.5,hammer:.7,tear:.6,word:.8,splat:.7,dirt:.7,hatch:.7,gate:1.3,rope:1.1,thud:.8};
+const LOUD={round:.6,clear:1.2,over:.55,tickets:2,pay:.75,nope:.65,buy:.75,jingle:.8,claw:1,won:.8,shut:.8,honk:.6,slop:.6,burp:.55,lever:.7,power:.5,lamp:.8,ready:.5,zap:1.4,spin:1.5,oven:1.1,trapOn:.5,trapOff:.9,drop:1,grab:.7,dropend:1,down:.55,clock:1,help:1,up:.8,out:1.2,life:.5,roar:.5,door:.7,junk:.5,hammer:.7,tear:.6,bang:.95,climb:.7,land:.7,crawl:.8,stick:.7,gift:.8,twist:.38,word:.8,splat:.7,dirt:.7,hatch:.7,gate:1.3,rope:1.1,thud:.8};
 const EVEN={double:1.3,buddy:.42,eagle:.75,splash:.9};        // jingles, measured and evened out
 for(const n in S)defSound('z_'+n,S[n],{vol:LOUD[n]??.7,min:.05});
 export{T as THROATS,VOICES,DRINK,FAN,S as SOUNDS,neck};
@@ -226,6 +239,15 @@ on('z:nope',e=>seatDo(e.a,'nope'));
 on('z:buy',e=>{if(e.what==='gun'||e.what==='ammo')both(e.a,'buy',{what:e.what})});
 on('z:door',e=>play(e.door?.junk?'z_junk':'z_door',{pos:at(e.door)||e.a&&chest(e.a)}));
 on('z:board',e=>{const p=at(e.win,.6);if(e.a)play('z_hammer',{pos:p,arg:{n:e.n}});else if(hear(p||e.win,h).d<30)play('z_tear',{pos:p,arg:{n:e.n}})});
+// The house under attack: fists on the boards, guests over the sill, falls, legs that stay behind
+const bangT=new WeakMap();let bangAll=0;const near=(p,m)=>p&&hear(p,h).d<m;
+on('z:bang',e=>{const w=e.win,t=now(),p=w?at({x:w.x,y:w.y,z:w.z},.4):e.v&&chest(e.v);if(!near(p,25)||t<bangAll||w&&t<(bangT.get(w)||0))return;if(w)bangT.set(w,t+.18);bangAll=t+.07;play('z_bang',{pos:p,vol:.9*rand(.8,1.1)})});
+on('z:climb',e=>{const w=e.win,p=w?at({x:w.x,y:w.y,z:w.z},.1):e.v&&feet(e.v);if(near(p,28))play('z_climb',{pos:p,arg:{t:(e.v?.climbT||1.2)*.88}})});
+on('z:land',e=>{const p=e.v&&feet(e.v);if(near(p,30))play('z_land',{pos:p,arg:{k:clamp(((e.speed||8)-5)/15,0,1)}})});
+on('z:crawl',e=>{const p=e.v&&feet(e.v);if(near(p,24))play('z_crawl',{pos:p})});
+on('z:stuck',e=>both(e.a,'stick',{on:e.on!==false}));
+on('z:gift',e=>{both(e.to,'gift',{to:true});if(e.a!==e.to)seatDo(e.a,'gift',{to:false},.6)});
+on('z:twist',e=>play('z_twist',{arg:e,life:6}));
 on('z:lever',e=>play('z_lever',{pos:e.pos||e.a&&chest(e.a),vol:1.3}));
 on('z:power',()=>{calmT=now()+4;songT=now()+9;play('z_power')});
 on('z:lit',e=>{const q=Z.plan?.rooms?.find(q=>q.id===e.room);if(q)play('z_lamp',{pos:{x:(q.x0+q.x1)/2,y:(q.y0||0)+3,z:(q.z0+q.z1)/2},vol:1.4})});

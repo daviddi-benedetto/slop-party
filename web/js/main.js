@@ -29,7 +29,11 @@ async function boot(){
  for(const e of['pointerdown','keydown'])addEventListener(e,()=>startAudio(),{capture:true});
  const box=document.createElement('div');box.id='seats';box.style.cssText='position:absolute;inset:0;pointer-events:none';root.prepend(box);layout(box);addEventListener('resize',()=>{layout();G.engine.resize()});bus.on('seats',()=>G.engine.resize());G.engine.resize();
  for(let i=1;i<(+params.get('players')||1);i++)join({kind:'pad',pad:-1},{auto:true});   // ?players=4: a test sofa, bots at the pads
- bus.on('play',play);bus.on('menu',toMenu);bus.on('settings',()=>G.engine.setQuality?.(G.settings.quality));
+ bus.on('play',play);bus.on('menu',toMenu);
+ // in a running match: somebody sits down in place of a bot (input.js holds the door), or person 1's pad died and a bot holds the toy until it is back
+ bus.on('join',e=>{if(G.phase==='play'||G.phase==='countdown'){eyes(e.seat);home()}});
+ bus.on('standin',e=>{const a=e.seat.actor,wait=G.phase==='countdown';if(!a||!wait&&G.phase!=='play')return;let b=null;if(e.on)try{b=new M.bot.Bot(a,G.match.difficulty)}catch(x){console.error('stand-in',x.message)}if(wait)a._m.brain=b;else a.bot=b});
+bus.on('settings',()=>G.engine.setQuality?.(G.settings.quality));
  const auto=params.get('auto'),timed=params.get('bench');if(!auto&&timed===null)await getReady();requestAnimationFrame(frame);
  if(timed!==null){const g=k=>params.get(k)||undefined;self.__bench(+timed||30,{map:auto||g('map'),mode:g('mode'),bots:+(g('bots')??5),quality:g('quality'),limit:g('limit'),diff:g('diff'),char:g('char'),show:true}).then(r=>console.log('[bench] '+r.words?.join(' ')))}
  else if(auto)await play({mode:params.get('mode')||'practice',map:auto,bots:+(params.get('bots')??5),difficulty:params.get('diff')||'normal',target:params.has('target')?+params.get('target'):undefined,char:params.get('char')||'Bear',team:+(params.get('team')||0)});else{openMenu();if(real&&!cold)menuWarm().catch(e=>console.warn('menu warm',e.message))}
@@ -87,13 +91,15 @@ function paintQuietly(){if(G.phase==='menu'&&!busy&&document.hidden&&!paintAhead
 function tryOn(){const a=G.actors.find(a=>!a.isMe&&a.puppet)||G.me,t=G.fx.trails;if(!a||!t||a.cards.includes('Jetpack'))return()=>{};a.cards.push('Jetpack');safe('try on',()=>t.update(1e-4));a.puppet?.root?.traverse(o=>{if(o.userData.pack)o.traverse(x=>{x.visible=true})});
  return()=>{const i=a.cards.lastIndexOf('Jetpack');if(i>=0)a.cards.splice(i,1);safe('take off',()=>t.update(1e-4))}}
 const stopwatch=P=>{let t=performance.now();const t0=t;return k=>{const n=performance.now();P[k]=Math.round((P[k]||0)+n-t);P.total=Math.round(n-t0);t=n}};
+/** Eyes and a gun for one person. */
+const eyes=s=>{s.rig||=new M.cam.CameraRig(s);s.vm||=new M.vm.ViewModel(s);if(!s.camera.parent)G.scene.add(s.camera)};
 let busy=false;   // a match is being set up: nothing moves and nothing is drawn by itself until the loading picture lifts. Drawing in between would make the driver finish one shader after the other while everybody waits
 export async function play(o){if(busy)return;busy=true;G.phase='loading';const ban=M.ui.banners,md=G.maps[o.map]||Object.values(G.maps)[0],night=!!modeOf(o.mode).night;M.stage?.leaveStage?.();const lap=stopwatch(G.loadParts={});await ban?.loading?.(.05,md.name,modeOf(o.mode).name);await picture();
  try{M.mat.clearMatch?.();
   if(G.level?.map!==md||!!G.level.night!==night||night){if(G.level){G.scene.remove(G.level.root);G.level.root.traverse(m=>{if(m.isMesh)m.geometry.dispose();if(m.isInstancedMesh)m.dispose()})}
    const L=new Level();L.night=night;L.sky=(night&&(await opt('./game/zombies/night.js'))?.sky?.(md))||md.sky||{};L.map=md;md.build(L);lap('build');await tick();ban?.loading?.(.35);L.finish();lap('melt');G.level=L;G.map=md;ban?.loading?.(.5);await tick();
    G.world=new M.phys.World(L.collision);lap('walls');ban?.loading?.(.6);await tick();G.nav=M.nav?.buildNav(L,G.world);lap('paths');ban?.loading?.(.66);await tick();G.scene.add(L.root);M.shr?.buildSpots(L);lap('spots');G.engine.setLevel(L);lap('light');G.engine.prewarm([G.scene]);lap('shaders');await tick()}   // the graphics driver starts on the shaders now, side by side with the toys being sewn below
-  for(const s of G.seats){s.rig||=new M.cam.CameraRig(s);s.vm||=new M.vm.ViewModel(s);if(!s.camera.parent)G.scene.add(s.camera)}home();
+  for(const s of G.seats)eyes(s);home();
   G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.7);await tick();bus.emit('levelready',{level:G.level});for(const v of real?G.seats:[])for(let n=-1;v.vm.guns&&v.vm.guns.size>n;){n=v.vm.guns.size;v.vm.warm?.();await tick()}step(1/60);const undress=tryOn();lap('toys');   // every gun of every person: one that is built when you pick it up is a hiccup
   const E=G.engine,more=[M.pup?.samples,M.shr?.showcase?.()].filter(Boolean),draw=()=>E.render(1/60),bar=(n,of)=>ban?.loading?.(.7+.22*n/(of||1));E.prewarm([G.scene,...more]);if(real)await rehearse(draw,bar);else await shadersReady();lap('shaders');
   if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);await cardDone();lap('upload');if(!cold){await air().catch(e=>console.warn('air',e.message));lap('screen text')}}undress();

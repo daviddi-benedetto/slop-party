@@ -11,6 +11,9 @@ import {cardImage,weaponImage,ART} from './cardpics.js';
 import * as THREE from 'three';
 const M={};const opt=(k,p)=>import(p).then(m=>M[k]=m).catch(e=>console.warn('playground: '+p,e.message));   // soft: a broken game module must not kill the shelf
 const LEVELS=[['easy','Easy'],['normal','Normal'],['hard','Hard'],['brutal','Brutal']];
+/** Key marks retire: whoever used a key three times (the shelf itself: opened it twice) no longer sees its name. Counted per kind of device, so a new pad in your hands starts to teach again. */
+const LEARNT={open:2},LESSON={Q:'turn',E:'turn','':'filter',F:'find',Enter:'take',X:'less',Tab:'open'};let keys=null;
+const known=(what,dev)=>((keys||=load('shelfkeys',{}))[dev+'.'+what]||0)>=(LEARNT[what]||3),used=(what,dev)=>{if(known(what,dev))return;const k=dev+'.'+what;keys[k]=(keys[k]||0)+1;save('shelfkeys',keys)};
 const snd=(name,o)=>bus.emit('ui',{name,...o}),playing=()=>G.phase==='play'||G.phase==='countdown';
 
 // ---------------------------------------------------------------- what a number means. [label, value from stats, unit, lower is better]
@@ -53,6 +56,10 @@ const PAGES={weapons:{name:'Weapons'},cards:{name:'Cards'},
  drops:{name:'Power-ups',list:()=>{const D=part('drops');return listOf(D.DROPS).map((x,i)=>({...x,q:i,color:tone(x.color??x.colour,'#d99a1f'),pic:D.model&&photo('drop.'+x.id,k=>D.model(k,x.id))}))}},
  zombies:{name:'Zombies',list:()=>listOf(Object.values(G.Z?.kinds||{})).sort((a,b)=>(a.solo?1:0)-(b.solo?1:0)||(a.first||1)-(b.first||1)).map((x,i)=>({...x,q:i,color:'#6f8f5a',met:x.id in SEEN(),pic:photo('zom.'+x.id,k=>x.build(k,0).root,true)}))}};
 const cost=n=>String(n).replace(/\B(?=(\d{3})+$)/g,',');
+/** The pages of a night need 7 zombies, the drinks and the power-ups as photos, and none of them lies on a sheet: taken when the page opened, it stood there empty for seconds. Now they are taken once, behind the loading picture of the first night.
+    One at a time, and never in a fight: what is left when the night starts waits for the next pause or the menu. */
+let film=null;function develop(){if(film||G.mode!=='zombies'||G.phase!=='loading')return;film=[];for(const k of['zombies','drinks','drops'])try{for(const x of PAGES[k].list())if(x.pic)film.push(x.pic)}catch(e){console.warn('book photos: '+k,e.message)}
+ let now=null,t=0;const next=()=>{const calm=G.phase==='loading'||G.phase==='menu'||G.paused;if(calm&&(!now||now.classList.contains('ready')||++t>240)){if(!film.length)return;now=cardImage(film.shift(),256);t=0}requestAnimationFrame(next)};next()}
 /** Facts for the right side: [label, value]. */
 const FACTS={drinks:x=>{const me=G.me,c=typeof x.cost==='function'?x.cost():x.cost??x.price;return[c!=null&&['Price',cost(c)+' tickets'],['You have it',me?.drinks?.includes?.(x.id)?'Yes':'No']]},
  drops:x=>{const t=x.time??x.secs??x.dur,left=G.Z?.drops?.[x.id];return[t>0&&['Lasts',num(t)+' s'],left>0&&['Running now',Math.ceil(left)+' s left'],['Works for','Everybody']]},
@@ -86,7 +93,10 @@ class Shelf{
  pad(){const k=this.seat.device?.kind;return seats.length>1&&k!=='any'?k==='pad':G.input?.device==='pad'||!G.input&&document.documentElement.dataset.device==='pad'}
  touch(){return seats.length<2&&G.input?.device==='touch'}
  /** The key or button for something, by its action in the game: A = jump, X = reload, Y = next ... so PlayStation names come out right. */
- cap(kb,act,pad){const p=this.pad(),t=p?ask(act,this.seat)||pad:kb;return t&&!this.touch()?h('kbd.pg-k',{class:p?'pad p'+pad:''},t):null}
+ cap(kb,act,pad){const p=this.pad(),t=p?ask(act,this.seat)||pad:kb;return t&&!this.touch()&&!this.knows(LESSON[kb])?h('kbd.pg-k',{class:p?'pad p'+pad:''},t):null}
+ knows(what){return known(what,this.pad()?'pad':'kb')}
+ /** This person did it: count it, and take the mark away the moment it is known. */
+ learn(what){if(this.touch()||this.knows(what))return;used(what,this.pad()?'pad':'kb');if(this.knows(what)&&this.open)this.labels()}
  build(){const act=(k,f,o={})=>focusable(h('button.pg-b',{type:'button',...o},k),{click:f,sfx:'none'});
   this.title=h('h2');this.tag=h('span.pg-tag');this.again=h('span.pg-again');this.who=h('span.pg-who');
   this.mine=h('div.pg-mine');this.clear=act('Clear all',()=>this.clearAll(),{class:'pg-clear'});
@@ -116,12 +126,12 @@ class Shelf{
 
  // ---- doing things: always at once, always answered. In the book nothing can be taken: the tag shakes its head
  locked(t){if(!this.book)return false;snd('error');replay(t,'sp-no');replay(this.tag,'pg-pop');return true}
- take(id,t){this.detail('weapons',id);if(this.locked(t))return;const me=this.me;if(!me)return;replay(t,'pg-hit');if(this.held?.id===id)snd('tick');else{snd('click');try{M.combat?.giveWeapon?.(me,id);me.gun=id}catch(e){console.error('playground equip',e)}}this.sync();this.detail('weapons',id,true)}
+ take(id,t){this.detail('weapons',id);if(this.locked(t))return;const me=this.me;if(!me)return;this.learn('take');replay(t,'pg-hit');if(this.held?.id===id)snd('tick');else{snd('click');try{M.combat?.giveWeapon?.(me,id);me.gun=id}catch(e){console.error('playground equip',e)}}this.sync();this.detail('weapons',id,true)}
  add(id,t){this.detail('cards',id);if(this.locked(t))return;const me=this.me,c=cardInfo(id);if(!me||!c)return;if(this.count(id)>=(c.max||99)){snd('error');replay(t,'sp-no');replay(this.right.querySelector('.pg-note')||this.right,'pg-pop');return}
-  replay(t,'pg-hit');snd('confirm');let ok=false;try{ok=M.match?.pickCard?.(me,id)}catch(e){console.error('playground card',e)}if(!ok){me.cards.push(id);try{M.stats.refreshStats(me)}catch{}}
+  this.learn('take');replay(t,'pg-hit');snd('confirm');let ok=false;try{ok=M.match?.pickCard?.(me,id)}catch(e){console.error('playground card',e)}if(!ok){me.cards.push(id);try{M.stats.refreshStats(me)}catch{}}
   this.sync();replay(t._n,'pg-pop');this.detail('cards',id,true)}
  drop(id,t){if(this.locked(t))return;const me=this.me,i=me?.cards.lastIndexOf(id)??-1;if(i<0){snd('error');replay(t,'sp-no');return}
-  me.cards.splice(i,1);this.refresh();snd('back');replay(t,'pg-hit');this.sync();if(this.tab==='cards')this.detail('cards',id,true);else if(this.shown)this.detail(...this.shown,true)}
+  me.cards.splice(i,1);this.learn('less');this.refresh();snd('back');replay(t,'pg-hit');this.sync();if(this.tab==='cards')this.detail('cards',id,true);else if(this.shown)this.detail(...this.shown,true)}
  clearAll(){const me=this.me;if(this.book||!me?.cards.length)return;me.cards.length=0;this.refresh();snd('back');this.sync();if(this.shown)this.detail(...this.shown,true);this.home()}
  /** After taking cards away: new numbers, and leftovers of the old ones (bubble, second winds, fuel) go too. */
  refresh(){const me=this.me;try{const s=M.stats.refreshStats(me),st=me.status;me.hp=clamp(me.hp,1,me.maxHp);if(!s.bubble)st.bubble=0;if(st.winds>s.secondWinds)st.winds=s.secondWinds;if(!s.blockEmpower)st.empower=false;me.fuel=Math.min(me.fuel||0,s.jetpack);if(me.weapon.ammo>s.mag)me.weapon.ammo=s.mag}catch(e){console.error('playground stats',e)}}
@@ -134,14 +144,14 @@ class Shelf{
    ROWS.forEach(([l,f,u,low],i)=>{const v=f(s),y=o?f(o):NaN,ok=Number.isFinite(v),oy=Number.isFinite(y),d=ok&&oy&&num(v)!==num(y)?(low?v<y:v>y)?'up':'down':'',k=x=>Math.sqrt(clamp(x/top[i],0,1))*100+'%';
     out.push(h('div.pg-r',h('span',l),h('b',{class:d},ok?word(v,u,i):'none'),o&&h('i',oy?word(y,u,i):'none'),h('u',ok&&h('s',{class:d,style:{width:k(v)}}),oy&&h('em',{style:{left:k(y)}}))))});
    out.push(h('p.pg-small','Knockout: body hits, up close'+(s.burn?', plus fire':'')));
-   act=same?h('span.pg-note','In your hand'):this.book?null:h('span.pg-do',this.cap('Enter','jump','A'),'Take it')}
+   act=same?h('span.pg-note','In your hand'):this.book||this.knows('take')?null:h('span.pg-do',this.cap('Enter','jump','A'),'Take it')}
   else{const c=cardInfo(id);if(!c)return;q=RARITY_UI[c.rarity]||RARITY_UI.common;name=c.name;desc=M.draft?.cardInfo?.(id)?.line||c.desc.replace(/\n/g,' ');const own=this.count(id),full=own>=(c.max||99);sub=q.name+(c.max===1?' · one is enough':c.max<99?' · up to '+c.max:' · stacks');
    const A=stat(def,full?without(mine,id):mine),B=stat(def,full?mine:[...mine,id]);let n=0;
    if(A&&B)for(const[l,f,u,low]of FIELDS){const x=f(A),y=f(B);if(!(Math.abs(x-y)>1e-4)||num(x)===num(y)||n>5)continue;if(!n++)out.push(h('div.pg-r.head',h('span',def?'With the '+def.name:''),h('b',full?'With it':own?'One more':'With it'),h('i',full?'Without':'Now')));
      out.push(h('div.pg-r',h('span',l),h('b',{class:(low&&l!=='Bubble returns in'?y<x:y>x)?'up':'down'},num(y)+u),h('i',x?num(x)+u:'none')))}
    if(!n&&c.needs&&def)out.push(h('p.pg-small','Does little for the '+def.name+'.'));
    if(own)out.push(h('span.pg-note',full&&c.max>1?'You have all '+c.max+' that help':full?'You have it':'You have '+own));
-   act=this.book?null:h('span.pg-do',!full&&[this.cap('Enter','jump','A'),own?'One more':'Take it'],own>0&&[this.cap('X','reload','X'),'One less'])}
+   act=this.book?null:h('span.pg-do',!full&&!this.knows('take')&&[this.cap('Enter','jump','A'),own?'One more':'Take it'],own>0&&!this.knows('less')&&[this.cap('X','reload','X'),'One less'])}
   R.classList.toggle('card',kind==='cards');R.style.setProperty('--c',q.color);R.style.setProperty('--d',q.dark);R.replaceChildren(h('div.pg-face',h('span.pg-big',{class:kind==='weapons'?'gun':''},kind==='weapons'?weaponImage(id,384):cardImage(id,384))),h('div.pg-txt',h('h3',name),h('small',{class:'pg-sub'},h('i.pg-dot'),sub),h('p',desc),act),h('div.pg-facts',out))}
 
  /** The right side for a drink, a power-up or a zombie. */
@@ -156,7 +166,7 @@ class Shelf{
   if(this.want.cards==='mine'&&this.tab==='cards')this.filter()}
  sign(){const L=this.cards;return(this.held?.id||'')+'|'+L.length+'|'+L[L.length-1]}
  labels(){this.lb.replaceChildren(this.cap('Q','shield','LB')||'');this.rb.replaceChildren(this.cap('E','dash','RB')||'');this.fk.replaceChildren(this.pad()?this.cap('','next','Y'):'');this.sk.replaceChildren(this.pad()?'':this.cap('F')||'');this.el.classList.toggle('pads',this.pad());this.el.classList.toggle('fingers',this.touch());
-  const p=playing()&&!this.book&&!this.touch();this.again.replaceChildren(...(p?[this.cap('Tab','playground','VIEW'),'opens this again']:[]))}
+  const p=playing()&&!this.book&&!this.touch()&&!this.knows('open');this.again.replaceChildren(...(p?[this.cap('Tab','playground','VIEW'),'opens this again']:[]))}
  go(v,quiet){const moved=this.tab!==v;this.tab=v;this.page(v);for(const k in this.pages)this.pages[k].hidden=k!==v;const K=this.kinds;this.tabs.forEach(t=>{const on=t._v===v;t.hidden=!K.includes(t._v);t.classList.toggle('on',on);t.setAttribute('aria-selected',on)});this.zones[2].hidden=!!PAGES[v].list;
   this.chips.replaceChildren(...FILTERS[v].map(([k,l,c],i)=>{const b=focusable(h('button.pg-f',{type:'button',style:c?{'--c':c}:{}},c&&h('i'),l),{click:()=>this.pick(k),sfx:'none'});b._k=k;return b}));this.filter();this.sync();if(!quiet){snd('click');this.home()}else if(moved)this.home()}
  pick(k,keep){this.want[this.tab]=k;snd('click');this.body.scrollTop=0;this.filter();const b=[...this.chips.children].find(b=>b._k===k);replay(b,'pg-hit');if(!keep)this.focus(b);else this.home(true)}
@@ -182,15 +192,15 @@ class Shelf{
   this.bump(c,0)}
  bump(e){replay(e,'sp-no')}
  press(){const c=this.cur;if(!c||!c.getClientRects().length){this.home();return}c.click()}
- turn(d=1){const K=this.kinds,i=K.indexOf(this.tab);this.go(K[(i+d+K.length)%K.length])}
- nextFilter(d=1){const F=FILTERS[this.tab],i=F.findIndex(f=>f[0]===this.want[this.tab]);this.pick(F[(i+d+F.length)%F.length][0],true)}
+ turn(d=1){this.learn('turn');const K=this.kinds,i=K.indexOf(this.tab);this.go(K[(i+d+K.length)%K.length])}
+ nextFilter(d=1){this.learn('filter');const F=FILTERS[this.tab],i=F.findIndex(f=>f[0]===this.want[this.tab]);this.pick(F[(i+d+F.length)%F.length][0],true)}
  less(){const c=this.cur;if(c?._kind==='cards'||c?._chip)this.drop(c._id,c);else snd('error')}
  /** Keys, and a gamepad that arrives as keys (one person, or everybody while paused). true = handled. */
  key(e){if(this.tap)return false;if(e.pad&&e.seat&&e.seat!==this.seat&&!G.paused)return true;const k=e.code,rep=e.repeat,D={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}[k];
   if(document.activeElement===this.find&&k==='Escape'&&!e.pad){if(this.find.value){this.find.value='';this.filter()}else this.home();return true}
   setDevice(null,'keys');if(D){this.move(...D);return true}if(rep)return true;
   if(k==='Enter'||k==='NumpadEnter'||k==='Space')this.press();else if(k==='Escape'||k==='Tab')this.hide();else if(k==='KeyQ'||k==='KeyE')this.turn(k==='KeyQ'?-1:1);
-  else if(k==='Slash'&&e.pad)this.nextFilter();else if(k==='Slash'||k==='KeyF'){this.find.focus();this.find.select()}else if(/^Digit[1-6]$/.test(k)){const f=FILTERS[this.tab][+k[5]-1];if(f)this.pick(f[0],true)}
+  else if(k==='Slash'&&e.pad)this.nextFilter();else if(k==='Slash'||k==='KeyF'){this.learn('find');this.find.focus();this.find.select()}else if(/^Digit[1-6]$/.test(k)){const f=FILTERS[this.tab][+k[5]-1];if(f)this.pick(f[0],true)}
   else if(['Minus','NumpadSubtract','Backspace','Delete','KeyX'].includes(k))this.less();else if(k==='KeyC'&&!e.ctrlKey&&!e.metaKey)this.clearAll();return true}
  /** Several people: this person's own pad, straight from the seat. */
  pads(dt){const s=this.seat,t=s.tap,ls=s.ls,n=this.nav;for(const[b,x,y]of[['up',0,-1],['down',0,1],['left',-1,0],['right',1,0]])if(t.has(b)){this.move(x,y);n.k=null}
@@ -222,19 +232,19 @@ export function show(seat=seats[0]){if(!root||!seat)return false;if(playing()&&!
 export function hide(seat){for(const s of shelves.values())if(!seat||s.seat===seat)s.hide()}
 export const isOpen=seat=>seat?!!shelves.get(seat)?.open:[...shelves.values()].some(s=>s.open);
 const shut=()=>{for(const s of shelves.values())s.hide(true)};
-function toggle(e){const seat=e?.seat||seatOf(e?.a)||seats[0],s=shelves.get(seat);if(s&&performance.now()-s.stamp<200)return;s?.open?s.hide():show(seat)}   // one press can arrive twice: as an event and on the seat's own pad
+function toggle(e){const seat=e?.seat||seatOf(e?.a)||seats[0],s=shelves.get(seat);if(s&&performance.now()-s.stamp<200)return;if(s?.open)s.hide();else if(show(seat)&&G.mode==='practice')shelf(seat).learn('open')}   // one press can arrive twice: as an event and on the seat's own pad
 
 // ---- the small sign in the corner of every view, and the one time the shelf opens by itself
 let auto=0,fresh=0;const quiet=()=>/[?&](auto|bench)\b/.test(location.search)&&!/[?&]shelf\b/.test(location.search)||G.playOpts?.auto;   // tests and speed runs want the picture for themselves
 function sign(s){let e=signs.get(s);if(!e){e=h('button.pg-sign',{type:'button',tabIndex:-1,'aria-label':'Weapons and cards',onclick:()=>show(s)},h('kbd.pg-k'),h('span','Weapons and cards'));e.hidden=true;e._v='';signs.set(s,e)}if(s.el&&e.parentNode!==s.el)s.el.append(e);
- const on=G.mode==='practice'&&G.phase==='play'&&!G.paused&&!G.draft&&!!s.actor&&!shelves.get(s)?.open&&!(seats.length<2&&G.input?.device==='touch');if(e.hidden===on)e.hidden=!on;if(!on)return;
- const k=seats.length>1&&s.device?.kind,p=k==='pad'||k!=='kb'&&G.input?.device==='pad',t=ask('playground',s)||(p?'VIEW':'TAB'),v=t+p+(fresh>0);if(v!==e._v){e._v=v;e.firstChild.textContent=t;e.firstChild.classList.toggle('pad',p);e.classList.toggle('new',fresh>0)}}
+ const on=G.mode==='practice'&&G.phase==='play'&&!G.paused&&!G.draft&&!!s.actor&&!shelves.get(s)?.open&&!(seats.length<2&&G.input?.device==='touch');if(!on){if(!e.hidden)e.hidden=true;return}
+ const k=seats.length>1&&s.device?.kind,p=k==='pad'||k!=='kb'&&G.input?.device==='pad',wise=known('open',p?'pad':'kb');if(wise!==e.hidden)e.hidden=wise;if(wise)return;const t=ask('playground',s)||(p?'VIEW':'TAB'),v=t+p+(fresh>0);if(v!==e._v){e._v=v;e.firstChild.textContent=t;e.firstChild.classList.toggle('pad',p);e.classList.toggle('new',fresh>0)}}
 export function update(dt){if(fresh>0)fresh-=dt;for(const s of seats)sign(s);for(const s of shelves.values())s.update(dt);
  if(auto>0&&G.phase==='play'&&!G.paused&&!isOpen()&&(auto-=dt)<=0){auto=0;fresh=20;if(seats.length<3)for(const s of seats)show(s)}}   // three and more would fight over one page: there the signs light up instead
 
 export async function init(r){root=r;document.head.append(h('style',{textContent:CSS}));
  await Promise.all([opt('stats','../game/stats.js'),opt('combat','../game/combat.js'),opt('match','../game/match.js'),opt('puppet','../game/puppet.js'),opt('bot','../game/bot.js'),opt('draft','./draft.js')]);
- bus.on('playground',toggle);for(const n of['menu','matchend','pause','seats','play'])bus.on(n,shut);bus.on('levelready',()=>{shut();fresh=0;auto=G.mode==='practice'&&!quiet()?1.3:0});
+ bus.on('playground',toggle);for(const n of['menu','matchend','pause','seats','play'])bus.on(n,shut);bus.on('levelready',()=>{shut();develop();fresh=0;auto=G.mode==='practice'&&!quiet()?1.3:0});
  bus.on('device',()=>{for(const s of shelves.values())if(s.open){s.labels();if(s.shown)s.detail(...s.shown,true)}})}
 
 const CSS=`
@@ -259,6 +269,7 @@ const CSS=`
 .pg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(10.7rem*var(--z)),1fr));gap:.75rem .7rem}
 .pg-t{--nh:calc(2.1rem*var(--z));position:relative;height:calc(4.85rem + var(--nh));border-radius:1rem;cursor:pointer;background:var(--cream-hi);box-shadow:0 0 0 .108rem var(--cream-line),0 .264rem 0 .06rem var(--cream-side);scroll-margin:.6rem;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .12s var(--out)}
 .pg-pic{position:absolute;inset:.26rem .26rem var(--nh);border-radius:.8rem;overflow:hidden;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--c),#fff 50%),var(--c) 85%)}.pg-pic canvas{position:absolute;left:50%;top:50%;width:5.3rem;height:5.3rem;margin:-2.65rem;transition:transform .16s var(--pop)}.gun .pg-pic canvas{width:7.1rem;height:7.1rem;margin:-3.55rem}
+.pg-pic:has(canvas:not(.ready))::after,.pg-big:has(canvas:not(.ready))::after{content:"";position:absolute;left:50%;top:50%;width:3.4rem;height:3.4rem;margin:-1.7rem;border-radius:50%;background:radial-gradient(circle at 38% 32%,#fff9,#fff3 60%,#fff0 72%);animation:pg-wait .7s ease-in-out infinite alternate}@keyframes pg-wait{to{transform:scale(1.35);opacity:.35}}
 .pg-name{position:absolute;left:.12rem;right:.12rem;bottom:.04rem;height:var(--nh);display:grid;place-items:center;font-weight:600;white-space:nowrap}.pg-name.long{font-size:var(--t1)}
 .pg-t:hover,.pg-t.cur{transform:translateY(-.12rem)}.pg-t:hover canvas,.pg-t.cur canvas{transform:scale(1.09)}.pg-t:active{transform:translateY(.144rem)}
 .pg-t.on{background:linear-gradient(var(--amber-hi),var(--amber));box-shadow:0 0 0 .168rem var(--amber),0 .312rem 0 .108rem var(--amber-side)}

@@ -16,9 +16,9 @@ function loft(THREE,sec){const N=32,K=sec.length,P=[],U=[],I=[];
  for(let i=0;i<N;i++)for(let j=0;j<K-1;j++){const a=i*K+j,b=a+1,c=a+K,d=c+1;I.push(a,b,c,b,d,c)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();return g}
 
-export default {id:'Spear',name:'Spear',desc:'Long straight stabs\noutreaches every other blade',tier:2,cls:'melee',
- auto:false,aim:'zoom',recoil:[0,0],rpm:80,damage:92,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.6,range:5.2,move:1.05,
- proj:{kind:'melee',color:0xffe2ae},melee:{reach:5.2,arc:44,time:0.75,style:'stab'},
+export default {id:'Spear',name:'Spear',desc:'Outreaches every other blade\naim to parry',tier:2,cls:'melee',
+ auto:false,aim:'zoom',recoil:[0,0],rpm:90,damage:92,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.6,range:5.2,move:1.05,
+ proj:{kind:'melee',color:0xffe2ae},melee:{reach:5.2,arc:44,time:0.67,style:'stab'},
  hip:[.3,-.22,-.41],hipRot:[.66,.2,-.18],adsDist:.4,zoom:.86,kick:1.5,
  build(k){const {C,THREE,rbox,cylZ,ball,torus,extrude,lathe,tube,mesh,plastic,metal,mat,matte,bake}=k,g=new THREE.Group(),s=new THREE.Group(),H=Math.PI/2;
   // every hard part shares one bend (the further from the grip, the more it whips) and one stretch (the shaft ahead of the grip shoots out)

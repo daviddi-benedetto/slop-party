@@ -2,13 +2,15 @@
 // Two <audio> decks stream the files (a song is never decoded as a whole): deck -> fade -> [soft low-pass -> level] -> music bus.
 // With several people at the screen it only goes dull when all of them are down or choosing cards; one person's bad luck is not everybody's.
 // The music listens to the match: muffled behind the loading door and the countdown, wide open on FIGHT, dull while you are down or paused, lower under the cards.
+// Match point: the song ducks away for a breath, then comes back louder, half a tone higher and six percent faster, until somebody has won.
 import {bus} from '../util.js';import {actx,musicBus,startAudio,volumes} from '../audio.js';import {G} from '../game/state.js';
 
 export const SONGS={lobby:'Lobby Time',raving:'Raving Energy',shiny:'Shiny Tech',brain:'Brain Dance'},ARTIST='Kevin MacLeod';
 const FIGHTS=['raving','shiny','brain'],url=id=>'./audio/music/'+SONGS[id].toLowerCase().replace(' ','-')+'.mp3';
 const FADE=1,LEVEL=1.9;   // seconds from song to song; the files sit at -16 LUFS, this puts them under the guns at the default slider
 const LEAVE={lobby:2.2,raving:1.6,shiny:1.1,brain:3.2};   // seconds before its end that a song hands over: its last ring melts into the next first beat, no hole
-let want='',decks=null,cur=null,bag=[],last='',lp,out,feel='';
+const RUSH=2**(1/12),LIFT=1.4;   // match point: half a tone up, 3 dB up
+let want='',decks=null,cur=null,bag=[],last='',lp,out,feel='',rate=1,armed=false;
 
 /** All three fight songs come round before one repeats, and never the same one twice in a row. */
 function draw(){if(!bag.length){bag=FIGHTS.slice();for(let i=2;i>0;i--){const j=Math.random()*(i+1)|0;[bag[i],bag[j]]=[bag[j],bag[i]]}if(bag[0]===last)bag.push(bag.shift())}return last=bag.shift()}
@@ -24,7 +26,9 @@ function deck(c){const el=new Audio();el.crossOrigin='anonymous';el.preload='aut
 function build(){const c=actx();if(!c||decks)return!!decks;out=c.createGain();out.gain.value=LEVEL;out.connect(musicBus());lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=0;lp.frequency.value=20000;lp.connect(out);decks=[deck(c),deck(c)];return true}
 const ramp=(p,v,tc)=>{const t=actx().currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,tc)};
 const go=d=>{const p=d.el.play();p?.catch(e=>{if(e.name==='NotAllowedError')d.blessed=false})};
-function load(d,id){if(d.id===id&&!d.stop)return;clearTimeout(d.stop);d.stop=0;if(d.src){URL.revokeObjectURL(d.src);d.src=''}d.id=id;d.live=false;d.el.src=url(id)}
+function load(d,id){if(d.id===id&&!d.stop)return;clearTimeout(d.stop);d.stop=0;if(d.src){URL.revokeObjectURL(d.src);d.src=''}d.id=id;d.live=false;d.el.src=url(id);turnAt(d)}
+/** The speed of the record. Pitch goes with it, like a real one: that is what the ear notices. */
+function turnAt(d){const e=d.el;e.preservesPitch=e.webkitPreservesPitch=false;e.defaultPlaybackRate=rate;if(e.playbackRate!==rate)e.playbackRate=rate}
 /** The new song is really sounding now: only then the old one goes, so a slow line never leaves a hole. */
 function rise(d){d.live=true;ramp(d.g.gain,1,FADE*.2);for(const o of decks)if(o!==d&&o.live){o.live=false;ramp(o.g.gain,0,FADE*.3);o.stop=setTimeout(()=>{o.stop=0;o.el.pause();o.id=''},FADE*1700)}
  const s=navigator.mediaSession;if(s&&self.MediaMetadata)s.metadata=new MediaMetadata({title:SONGS[d.id],artist:ARTIST,album:'Slop Party'});
@@ -39,20 +43,24 @@ function turn(){const d=spare(),o=cur;if(d.stop){clearTimeout(d.stop);d.stop=0;i
 function mood(){const p=G.phase;if(document.hidden)return['away',20000,0,.3];if(p==='menu')return['menu',20000,1,.25];if(G.paused)return['pause',620,.6,.1];
  if(p==='loading')return['door',1500,.75,.3];if(p==='countdown')return['ready',900,.8,.12];if(p==='over')return['over',20000,.8,.3];
  const n=G.seats?.length||1;if(n>1){if(G.seats.every(s=>s.busy||(s.actor&&!s.actor.alive)))return['down',900,.8,.1]}
- else if(G.draft)return['cards',850,.5,.15];else if(G.me&&!G.me.alive)return['down',700,.8,.07];return G.match?.point?['point',20000,1.18,.05]:['fight',20000,1,.05]}
+ else if(G.draft)return['cards',850,.5,.15];else if(G.me&&!G.me.alive)return['down',700,.8,.07];return G.match?.point?['point',20000,LIFT,.05]:['fight',20000,1,.05]}
 const silent=()=>volumes.music*volumes.master<=0;
 let quiet=0;
-function tick(){if(!want||!actx()||!build())return;const m=mood();if(m[0]!==feel){feel=m[0];ramp(lp.frequency,m[1],m[3]);ramp(out.gain,m[2]*LEVEL,m[3])}
+function tick(){if(!want||!actx()||!build())return;const m=mood(),r=want==='match'&&G.phase==='play'&&G.match?.point?RUSH:1;
+ if(m[0]!==feel){feel=m[0];if(feel==='point'&&armed){const t=actx().currentTime,f=lp.frequency,g=out.gain;ramp(f,420,.04);ramp(g,.5*LEVEL,.05);f.setTargetAtTime(m[1],t+.8,.09);g.setTargetAtTime(m[2]*LEVEL,t+.8,.06)}   // the breath before: back on the crash of the big drum (sfx/ui.js, .84 s)
+  else{ramp(lp.frequency,m[1],m[3]);ramp(out.gain,m[2]*LEVEL,m[3])}}
+ if(r>1)armed=false;                                                                                // down at that moment: then coming back to life is the lift
+ if(r!==rate){rate=r;setTimeout(()=>{for(const d of decks)turnAt(d)},r>1?220:0)}                    // changes while the song is under water, so nobody hears the step
  if(silent()){if(++quiet===6)for(const d of decks)d.el.pause();return}   // slider at zero: stop streaming too, and pick the song up again where it was
  if(quiet){quiet=0;if(cur&&cur.el.paused)go(cur)}
  if(!cur){turn();return}
  if(want==='menu'&&G.phase==='loading'&&cur.live&&!spare().stop)cue(FIGHTS.includes(spare().id)?spare().id:draw());
- const left=cur.el.duration-cur.el.currentTime;if(!cur.live||!(left>=0))return;
+ const left=(cur.el.duration-cur.el.currentTime)/rate;if(!cur.live||!(left>=0))return;
  if(left<20&&!spare().stop)cue(want==='menu'?'lobby':FIGHTS.includes(spare().id)&&spare().id!==cur.id?spare().id:draw());
  if(left<LEAVE[cur.id])turn()}
 const soon=()=>setTimeout(tick,0);
 for(const e of['ko','spawn','draft','drafted','pause','countdown','matchpoint','matchend','menu','settings'])bus.on(e,soon);
-document.addEventListener('visibilitychange',tick);setInterval(tick,100);
+bus.on('matchpoint',()=>{armed=true});document.addEventListener('visibilitychange',tick);setInterval(tick,100);
 /** Browsers only let sound start from a click or a key, and some of them ask that for every single player: bless both decks at the first one. */
 function touch(){if(cur?.blessed&&!cur.el.paused&&spare()?.blessed)return;startAudio();if(!build())return;if(want&&!silent()){if(!cur)turn();else if(cur.el.paused)go(cur)}
  for(const d of decks)if(!d.blessed&&d.el.paused&&!d.id){d.el.src=HUSH;d.el.play().then(()=>{d.blessed=true}).catch(()=>{})}}
@@ -61,7 +69,7 @@ for(const e of['pointerdown','pointerup','keydown'])addEventListener(e,touch,{ca
 /** 'menu': Lobby Time, round and round. 'match': the three fight songs, a new one for every match. */
 export function start(kind){const same=want===kind;want=kind;if(!decks||(same&&kind==='menu'))return tick();if(silent()){cur=null;return}if(kind!=='menu'||cur?.id!=='lobby')turn();tick()}
 export const next=()=>{if(decks&&want==='match')turn()};
-export const playing=()=>cur&&{song:SONGS[cur.id],at:cur.el.currentTime,of:cur.el.duration,live:cur.live,paused:cur.el.paused,feel,decks:decks.map(d=>[d.id,d.live,+d.g.gain.value.toFixed(2)])};
+export const playing=()=>cur&&{song:SONGS[cur.id],at:cur.el.currentTime,of:cur.el.duration,live:cur.live,paused:cur.el.paused,feel,rate:cur.el.playbackRate,decks:decks.map(d=>[d.id,d.live,+d.g.gain.value.toFixed(2)])};
 
 // ---------------------------------------------------------------- "Now playing": a little record slides in for four seconds
 const CSS=`.np{position:absolute;left:calc(1.5rem + env(safe-area-inset-left));top:5.2rem;z-index:20;display:flex;align-items:center;gap:.7rem;padding:.3rem 1.1rem .35rem .4rem;border-radius:1.7rem;pointer-events:none;color:#fff1d6;background:linear-gradient(rgba(72,80,94,.92),rgba(44,49,59,.92) 45%);box-shadow:inset 0 .1rem 0 rgba(255,255,255,.2),0 .2rem 0 rgba(20,22,28,.9),0 .5rem .8rem rgba(20,14,6,.3);transform:translateX(-24rem);transition:transform .4s cubic-bezier(.5,0,.8,.4)}

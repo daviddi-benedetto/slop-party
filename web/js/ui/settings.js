@@ -1,6 +1,6 @@
 // Pause menu, settings (seven tabs), "click to play" plate and the frame counter. Exports the live `settings` object (saved in the browser) and PRESETS.
-import {bus,clamp,load,save} from '../util.js';import {G} from '../game/state.js';import {withSeat} from '../game/seats.js';import {volumes,setVolume,playFn} from '../audio.js';
-import {h,icon,button,stepper,slider,toggle,tabs,panel,keycap,focusable,focusScope,show,hide,replay,toast,hex} from './kit.js';
+import {bus,clamp,load,save} from '../util.js';import {G} from '../game/state.js';import {withSeat,join,leave as getUp} from '../game/seats.js';import {volumes,setVolume,playFn} from '../audio.js';
+import {h,icon,button,stepper,slider,toggle,tabs,panel,keycap,focusable,focusScope,show,hide,replay,toast,hex,setDevice} from './kit.js';
 
 const phone=matchMedia?.('(hover:none) and (pointer:coarse)').matches,desk=()=>self.desktop||null;
 /** What one quality step sets. Changing one of these by hand makes the quality 'custom'. engine.js, blur.js and particles.js read the single values. */
@@ -39,6 +39,7 @@ const CSS=`
 .st-pause{z-index:50;display:grid;grid-template-columns:auto minmax(0,auto);justify-content:start;align-content:center;align-items:start}.st::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(22,34,52,.62),rgba(22,34,52,.3) 45%,transparent 75%);pointer-events:none}.st>*{position:relative}
 /* every width that holds words grows with the player's own text size (--text) */
 .st-menu{width:calc(25rem*var(--z));flex:none}.st-menu .sp-panel-body{gap:.75rem}.st-menu .sp-cap{justify-content:flex-start;gap:.8rem;min-height:calc(3.4rem*var(--z));font-size:var(--t3)}.st-menu .sp-btn--lg .sp-cap{min-height:calc(4.4rem*var(--z));padding-left:1.2rem;font-size:var(--t4)}.st-menu.has-title,.st-cards.has-title{padding-top:calc(1.1rem + 2.1rem*var(--z))}
+.st-wide .st-menu{width:calc(35rem*var(--z))}.st-own[hidden]{display:none}.st-own .sp-row-ctl{width:calc(15rem*var(--z))!important}.st-own .sp-btn{margin-top:.35rem}
 .st-by-who{display:flex;align-items:center;gap:.6rem;font-weight:600;font-size:var(--t2);line-height:1.15}.st-by-who i{flex:none;width:1.2rem;height:1.2rem;border-radius:50%;background:var(--c);box-shadow:0 0 0 .16rem #fff}
 .st-place{display:flex;align-items:center;gap:.6rem;padding:0 .2rem;font-weight:600;font-size:var(--t2);color:var(--ink-soft);white-space:nowrap}.st-place b{font:400 var(--t4)/1 var(--num);color:var(--ink)}.st-place .sp-ico{color:#c27a0e;font-size:var(--t3)}
 .st-cards{width:calc(35rem*var(--z));min-width:0}.st-list{display:flex;flex-direction:column;gap:.55rem;max-height:min(calc(35rem*var(--z)),calc(100vh - 2*var(--my) - 7.5rem));margin:0 -.5rem 0 0;padding:.1rem .5rem .2rem 0}
@@ -108,16 +109,26 @@ function cardList(){const n=new Map();for(const id of G.me?.cards||[])n.set(id,(
  const list=h('div.st-list.sp-scroll'),p=panel({title:'Your cards',icon:'cards',class:'st-cards'},list);
  Promise.all([import('./draft.js'),import('./cardpics.js')]).then(([d,pics])=>{for(const [id,c] of n){const i=d.cardInfo(id);let art=null;try{art=i.weapon?pics.weaponImage(i.weapon,128):pics.cardImage(id,128)}catch{}
   list.append(h('div.st-card',h('span.st-pic',{style:{'--c':i.c}},art,icon(i.weapon?'gun':'star')),h('span',h('b',i.name),h('small',i.line||i.desc)),c>1&&h('span.st-n','x'+c)))}}).catch(e=>console.warn('pause cards',e.message));return p}
+// Six people, six thumbs: what a person sets here counts for their own gamepad only (input.js reads seat.prefs before the settings). Kept per gamepad until tomorrow, so the next evening's guests start fresh
+const OWN=load('padprefs',{}),own=!(Date.now()-OWN.t<432e5)||!OWN.p||typeof OWN.p!=='object'?{}:OWN.p,MINE=['padSens','invertY','aimAssist','rumble'];
+const prefsOf=s=>{const o=own[s.device.pad],r={};for(const k of MINE){const v=o?.[k];if(typeof v===typeof DEFAULTS[k]&&(typeof v!=='number'||Number.isFinite(v)))r[k]=LIMIT[k]?clamp(v,...LIMIT[k]):v}return r};
+/** The rows of one person's gamepad, and the button that opens them in place of the other buttons. */
+function mine(seat,rest){if(!(seat&&G.seats?.length>1&&seat.device?.kind==='pad'))return[];
+ const row=k=>{const d=K[k],o={label:d.label,icon:d.ic,value:seat.prefs?.[k]??settings[k],class:'st-r',onChange(v){seat.prefs={...seat.prefs,[k]:v};own[seat.device.pad]=seat.prefs;save('padprefs',{t:Date.now(),p:own});if(k==='rumble'&&v)G.input?.of?.(seat).rumble(.5,.8,160,true)}};return LIMIT[k]?slider({...o,min:LIMIT[k][0],max:LIMIT[k][1],step:k==='aimAssist'?.25:.05,format:d.f}):toggle(o)};
+ const rows=MINE.map(row),box=h('div.st-grid.st-own',{hidden:true},...rows,button({label:'Done',icon:'check',kind:'primary',wide:true,sfx:'back',onClick:()=>flip(false)}));
+ const b=button({label:'My gamepad',icon:'pad',wide:true,onClick:()=>flip(true)}),flip=on=>{box.hidden=!on;for(const e of[b,...rest])e.hidden=on;pauseEl?.classList.toggle('st-wide',on);(on?rows[0]:b).focus({preventScroll:true})};
+ b.shut=()=>!box.hidden&&(flip(false),true);return[b,box]}
 function openPause(seat=null){if(open(pauseEl))return;closeAll();
  const first=button({label:'Resume',icon:'play',kind:'primary',size:'lg',wide:true,onClick:resume});
  const cards=G.seats?.length>1?null:cardList();if(cards)focusable(cards.querySelector('.st-list'),{sfx:'none',adjust:null});
- pauseEl=h('div.sp-screen.st.st-pause',panel({title:'Paused',icon:'pause',class:'st-menu',screws:false},paused(seat),place(),first,
-   button({label:'Weapons and cards',icon:'cards',wide:true,onClick:()=>bus.emit('playground',{seat:seat||G.seats?.[0],book:G.mode!=='practice',paused:true})}),
+ const guest=seat&&G.seats?.indexOf(seat)>0,rest=[first,button({label:'Weapons and cards',icon:'cards',wide:true,onClick:()=>bus.emit('playground',{seat:seat||G.seats?.[0],book:G.mode!=='practice',paused:true})}),
    button({label:'Settings',icon:'gear',wide:true,onClick:()=>openSettings()}),
+   guest&&sure({label:'I have to go',icon:'bot',wide:true,onClick(){getUp(seat);resume()}},'A bot takes your toy. Go?'),
    sure({label:'End match',icon:'trophy',wide:true,onClick:end},'End it for everybody?'),
-   sure({label:'Main menu',icon:'home',kind:'danger',wide:true,sfx:'back',onClick:leave},'Leave the match?')),cards);
+   sure({label:'Main menu',icon:'home',kind:'danger',wide:true,sfx:'back',onClick:leave},'Leave the match?')].filter(Boolean),pad=mine(seat,rest);
+ pauseEl=h('div.sp-screen.st.st-pause',panel({title:'Paused',icon:'pause',class:'st-menu',screws:false},paused(seat),place(),first,...pad,...rest.slice(1)),cards);
  const list=pauseEl.querySelector('.st-list');root.append(pauseEl);show(pauseEl);
- pScope=focusScope(pauseEl,{first,back:resume,key(e){const d=e.code==='ArrowDown'||e.code==='KeyS'?1:e.code==='ArrowUp'||e.code==='KeyW'?-1:0;if(!d||!list||document.activeElement!==list)return false;const o=list.scrollTop;list.scrollTop+=d*70;return list.scrollTop!==o||list.scrollHeight>list.clientHeight}})}
+ pScope=focusScope(pauseEl,{first,back(){if(!pad[0]?.shut())resume()},key(e){const d=e.code==='ArrowDown'||e.code==='KeyS'?1:e.code==='ArrowUp'||e.code==='KeyW'?-1:0;if(!d||!list||document.activeElement!==list)return false;const o=list.scrollTop;list.scrollTop+=d*70;return list.scrollTop!==o||list.scrollHeight>list.clientHeight}})}
 /** To the final score. `menu` and endMatch change the phase first, so the un-pause that follows cannot start the old match again for a moment. */
 function end(){closeAll();import('../game/match.js').then(m=>m.endMatch()).catch(e=>console.error('end match',e.message)).then(()=>bus.emit('pause',{on:false}))}
 function leave(){closeAll();bus.emit('menu',{});bus.emit('pause',{on:false})}
@@ -225,10 +236,12 @@ const PAGES={
 const OLD={aim:'controls',video:'graphics',keys:'controls',settings:null};
 /** The last row of a page puts the whole page back. */
 const wipe=()=>button({label:'Reset this page',icon:'restart',kind:'ghost',size:'sm',onClick:()=>{let n=0;for(const k in R)if(k!=='win'&&R[k].reset())n++;toast({text:n?'Back to our defaults':'Nothing to reset',sub:n?n+(n===1?' change undone':' changes undone'):'',icon:'restart'})}});
-const link=(t,u)=>focusable(h('a',{href:u,target:'_blank',rel:'noopener noreferrer'},t),{sfx:'none'});
+// with a gamepad, or in the app (it opens no web pages), a link would swallow the press without a word: there it is plain text with its address
+const dead=()=>!!desk()||G.input?.device==='pad';
+const link=(t,u)=>dead()?h('span',t):focusable(h('a',{href:u,target:'_blank',rel:'noopener noreferrer'},t),{sfx:'none'});
 // the music line is the exact wording its licence asks for (Unreal game, docs/reference/MUSIC.md): do not shorten it
-function credits(){const by=(n,w,l,u)=>h('div.st-by',h('b',link(n,u)),h('small',w+', '+l));return h('div.st-cred',
- h('div.st-song',h('i'),h('div',h('b','Music'),h('p','"Lobby Time", "Raving Energy", "Shiny Tech" and "Brain Dance" by Kevin MacLeod (',link('incompetech.com','https://incompetech.com'),'), licensed under Creative Commons: By Attribution 4.0, ',link('http://creativecommons.org/licenses/by/4.0/','https://creativecommons.org/licenses/by/4.0/')),h('small','Changes: silence at the ends cut off, volume evened out, re-encoded.'))),
+function credits(){const row=e=>dead()?focusable(e,{sfx:'none'}):e,by=(n,w,l,u)=>row(h('div.st-by',h('b',link(n,u)),h('small',w+', '+l+(dead()?', '+u.replace(/^https:\/\//,''):''))));return h('div.st-cred',
+ row(h('div.st-song',h('i'),h('div',h('b','Music'),h('p','"Lobby Time", "Raving Energy", "Shiny Tech" and "Brain Dance" by Kevin MacLeod (',link('incompetech.com','https://incompetech.com'),'), licensed under Creative Commons: By Attribution 4.0, ',link('http://creativecommons.org/licenses/by/4.0/','https://creativecommons.org/licenses/by/4.0/')),h('small','Changes: silence at the ends cut off, volume evened out, re-encoded.')))),
  h('div.st-grid',by('Recorded sounds','Kenney','CC0 1.0','https://kenney.nl'),by('Fredoka','The Fredoka Project Authors','Open Font License 1.1','https://openfontlicense.org'),
   by('Lilita One','Juan Montoreano','Open Font License 1.1','https://openfontlicense.org'),by('three.js','three.js authors','MIT','https://threejs.org'),
   by('postprocessing','Raoul van R\u00fcschen','Zlib','https://github.com/pmndrs/postprocessing'),by('n8ao','N8python','CC0 1.0','https://github.com/N8python/n8ao'),
@@ -263,7 +276,10 @@ export function init(r){root=r;document.head.append(h('style',CSS));
  // somebody else (the desktop app's command line, the bench) wrote settings.quality: bring the single values along before the engine reads them
  bus.on('settings',()=>{if(settings.quality!==step){step=settings.quality;if(PRESETS[step])Object.assign(settings,PRESETS[step])}});
  for(const n of['resize','fullscreenchange'])addEventListener(n,()=>{if(R.win)setTimeout(()=>{R.win?.again();facts()},200)});
- bus.on('device',e=>{if(e.device==='pad'&&!padSeen){padSeen=true;if(setEl&&(page==='game'||page==='controls')){const k=document.activeElement?.dataset?.k;draw();(k&&body.querySelector(`[data-k="${k}"]`)||body.querySelector('[data-f]'))?.focus({preventScroll:true})}}})}
+ // everybody's own gamepad settings sit down with them; somebody left alone is back on the settings of the menu
+ bus.on('join',e=>{for(const s of G.seats)if(s.device.kind==='pad')s.prefs=prefsOf(s)});bus.on('leave',e=>{e.seat.prefs=null;if(G.seats.length<2)G.seats[0].prefs=null});
+ bus.on('device',e=>{if(e.device==='pad'&&G.phase==='menu')setDevice('pad','keys');                     // a pad woke up in the menu: show where the ring is, before its next press does something
+  if(e.device==='pad'&&!padSeen){padSeen=true;if(setEl&&(page==='game'||page==='controls')){const k=document.activeElement?.dataset?.k;draw();(k&&body.querySelector(`[data-k="${k}"]`)||body.querySelector('[data-f]'))?.focus({preventScroll:true})}}})}
 let frames=0,since=0,lost=0;
 export function update(dt){if(!root)return;const i=G.input;
  if(pauseEl&&!setEl){const v=root.classList.contains('pg-open')||root.querySelector('.seat[data-shelf]')?'hidden':'';if(pauseEl.style.visibility!==v)pauseEl.style.visibility=v}   // the weapon book lies on top
@@ -273,6 +289,6 @@ export function update(dt){if(!root)return;const i=G.input;
 function count(f){const s=screenHz(),want=Math.min(s.hz||60,{30:30,60:60,120:120}[settings.frameRate]||999);fps.replaceChildren(h('b',f+' fps'),h('small',(s.hz?s.hz+' Hz screen, ':'')+gpu()));fps.classList.toggle('bad',f<want*.85)}
 /** view.html?kind=ui&file=settings&state=pause | rounds | sofa | click | game | controls | display | graphics | sound | news | credits | pad | tv30 */
 export async function preview(state){G.phase='play';G.input={device:state==='pad'?'pad':'keyboard',kind:'xbox'};
- if(state==='pause'||state==='rounds'||state==='sofa'){G.mode=state==='pause'?'practice':'rounds';G.me={isMe:true,kos:4,cards:state==='rounds'?['BiggerMag','BiggerMag','Vampire','Jetpack','QuickHands','FastFeet']:[]};G.match={target:10,table:()=>[{isMe:false,rank:1},{isMe:true,rank:2}]};G.paused=true;await (await import('./draft.js')).init(h('div'));openPause(state==='sofa'?{i:1,team:0x2f8bff,name:''}:null);if(state==='sofa')pauseEl.querySelector('.sp-panel-body').prepend(h('div.st-by-who',h('i',{style:{'--c':'#2f8bff'}}),h('span','Player 2 stopped the game')));return}
+ if(state==='pause'||state==='rounds'||state==='sofa'){G.mode=state==='pause'?'practice':'rounds';G.me={isMe:true,kos:4,cards:state==='rounds'?['BiggerMag','BiggerMag','Vampire','Jetpack','QuickHands','FastFeet']:[]};G.match={target:10,table:()=>[{isMe:false,rank:1},{isMe:true,rank:2}]};G.paused=true;await (await import('./draft.js')).init(h('div'));const s=state==='sofa'?join({kind:'pad',pad:1}):null;openPause(s);if(s&&/mine/.test(location.hash))[...pauseEl.querySelectorAll('.sp-btn')].find(b=>/My gamepad/.test(b.textContent))?.click();return}
  if(state==='click'){show(clicker);return}
  if(state==='tv30'){hz=30;gpuName='NVIDIA GeForce RTX 2070'}settings.showFps=true;fps.hidden=false;count(60);if(state==='pad'){padSeen=true;document.documentElement.dataset.device='pad';document.documentElement.dataset.nav='keys'}openSettings(state==='pad'?'game':state==='tv30'?'display':state||'game')}

@@ -7,7 +7,7 @@ const LOW=[[-.071,.01,.006,.016,2],[-.068,.03,-.004,.025,2.8],[-.045,.036,-.011,
 let lampMat=null;                                                                 // shared by every Pew Pistol; each lamp's colour is per instance
 const c01=x=>x<0?0:x>1?1:x,ez=(x,a,b)=>{x=c01((x-a)/(b-a));return x*x*(3-2*x)};
 export default {id:'PewPistol',name:'Pew Pistol',desc:'Trusty ray gun\nfast red laser bolts',tier:0,cls:'pistol',
- auto:false,aim:'sight',recoil:[1.6,.35],rpm:260,damage:40,head:2,mag:12,reload:1.2,equip:.25,spread:1.2,pellets:1,knock:.4,range:180,
+ auto:false,aim:'sight',recoil:[1.6,.35],rpm:260,damage:40,head:2,mag:12,reload:1.2,equip:.25,spread:1.2,pellets:1,knock:.6,range:180,
  proj:{kind:'bolt',color:HOT,speed:90,radius:.06,length:1,life:2,trail:{color:0xff5a30,width:.06,life:.13},
   build(k){const {lathe,torus,mesh,mat,glow,group}=k,r=mat(0x8a0a04,{emissive:0xff1a08,glow:1.7}),t=p=>lathe(p,14).rotateX(-Math.PI/2);                // a white-hot dart in a red teardrop, pushing one ring
    return group(mesh(t([[.001,.3],[.015,.24],[.02,.12],[.013,-.05],[.001,-.2]]),glow(0xffd8b4,3)),mesh(t([[.0195,.15],[.043,.04],[.046,-.04],[.033,-.2],[.001,-.5]]),r),mesh(torus(.072,.013,18),r,0,0,.02))}},

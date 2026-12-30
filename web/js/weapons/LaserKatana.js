@@ -24,9 +24,9 @@ function cord(THREE,dir,off,z0,z1,turns){const N=84,P=[],I=[],S=[[-1,-.5],[-.8,.
  for(let i=0;i<N;i++)for(let j=0;j<K-1;j++){const a=i*K+j,c=a+K;I.push(a,a+1,c,a+1,c+1,c)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();return g}
 
-export default {id:'LaserKatana',name:'Laser Katana',desc:'Wide sweeping cuts\nhotter with every slash',tier:2,cls:'melee',
- auto:false,aim:'zoom',recoil:[0,0],rpm:158,damage:76,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.3,range:2.6,move:1.15,
- proj:{kind:'melee',color:HOT},melee:{reach:2.6,arc:100,time:0.38,style:'slash'},
+export default {id:'LaserKatana',name:'Laser Katana',desc:'Wide sweeping cuts\naim to parry',tier:2,cls:'melee',
+ auto:false,aim:'zoom',recoil:[0,0],rpm:176,damage:84,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.3,range:2.9,move:1.15,
+ proj:{kind:'melee',color:HOT},melee:{reach:2.9,arc:100,time:0.34,style:'slash'},
  hip:[.285,-.215,-.47],hipRot:[.84,.36,-.56],adsDist:.4,zoom:.86,kick:1.1,
  build(k){const {C,THREE,rbox,cyl,ball,torus,extrude,lathe,tube,mesh,plastic,matte,metal,mat,glow,bake}=k,g=new THREE.Group(),s=new THREE.Group(),H=Math.PI/2;
   const brass=mat(0xf2b13c,{rough:.26,metal:.75}),dark=mat(0xa8691f,{rough:.45,metal:.6}),navy=mat(C.navy,{rough:.62}),cream=matte(C.cream),char=plastic(C.charcoal),hot=glow(0xff7a5c,2.2),oval=(r1,r2,h)=>cyl(r1,r2,h,28).rotateX(-H);

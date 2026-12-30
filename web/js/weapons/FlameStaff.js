@@ -30,8 +30,8 @@ function hot(m,U,uC,key,body,vhead='',vbody='',fhead=''){m.onBeforeCompile=s=>{O
 const LIT='{vec3 d=uC-vG;float l=length(d),k=max(0.,1.-l/.2);totalEmissiveRadiance+=vec3(1.,.3,.045)*k*k*(.25+1.1*max(0.,dot(normalize(vGn),d/l)))*uHeat;}';   // metal is lit by the fire it holds, on the side that faces it
 
 export default {id:'FlameStaff',name:'Flame Staff',desc:'Lobs fireballs that burst\nand leave a burn',tier:4,cls:'staff',
- auto:false,aim:'zoom',recoil:[2.6,.4],rpm:55,damage:88,head:1.3,mag:6,reload:1.8,equip:.4,spread:1.4,pellets:1,knock:.35,range:35,move:1,
- proj:{kind:'ball',color:SHOT,speed:40,gravity:5,radius:.15,life:2.4,explode:2,burn:8,trail:{color:SHOT,width:.13,life:.28},
+ auto:false,aim:'zoom',recoil:[2.6,.4],rpm:55,damage:100,head:1.3,mag:6,reload:1.8,equip:.4,spread:1.4,pellets:1,knock:.35,range:35,move:1,
+ proj:{kind:'ball',color:SHOT,speed:52,gravity:5,radius:.15,life:2.4,explode:2.6,burn:8,trail:{color:SHOT,width:.13,life:.28},
   build(k){const {THREE,mesh,ball,glow,mat,group,bake}=k,g=group(),r=.15,heart=glow(0xffd766,2.6),fl=glow(0xff4a06,1.15),deep=glow(0xc81c04,.8),char=mat(0x33201c,{rough:.85});   // a white-hot heart in a shell of swirling tongues and crust
    g.add(mesh(ball(r*.74,18),heart));const tg=(h,w)=>tongue(THREE,h,w,0).rotateX(Math.PI/2);const A=tg(r*2.5,r*.5),B=tg(r*1.9,r*.36);
    for(let i=0;i<5;i++){const a=i/5*TAU;g.add(mesh(A,fl,Math.cos(a)*r*.52,Math.sin(a)*r*.52,-r*.62,Math.sin(a)*.2,-Math.cos(a)*.2+.22*Math.sin(a),0))}

@@ -6,7 +6,7 @@
 //  z.flinch 1 -> 0 and z.hitDir (which way the shot flew) · z.step walk phase in radians, from the ground really covered · z.speed m/s now · z.crawl (legs gone) · z.target · z.lost seconds without any way to anybody
 import {Z,G,bus,RULES,HORDE,team,standing,reachable} from './state.js';import {makeActor} from '../state.js';import {damage,stepBody} from '../combat.js';import {baseStats} from '../stats.js';import {rand,clamp,wrapPi} from '../../util.js';import {KINDS} from './kinds.js';import {Vector3} from 'three';
 export const RISE=1.1,CLIMB=1.2,PULL=1.2,                                              // seconds: out of the ground, through a window, one board for one pair of hands
- NEXT=.6,SIEGE=14;                                                             // seconds between two who climb in; after this many seconds in front of boards the whole window gives way (nailing alone never stops them for good)
+ NEXT=.6,SIEGE=14,CREAK=2.5,HANDS=[0,.35,.8,1];                                                             // seconds between two who climb in; after this many seconds in front of boards the whole window gives way (nailing alone never stops them for good). The clock runs by hands: three pull at full speed, one alone needs 40 s; in the last CREAK seconds the planks shake and creak, so everybody sees it coming
 /** The watchdog: seconds without getting anywhere until a zombie is helped, and until it is taken away and comes in somewhere else. */
 export const HELP=6,AWAY=12;                                              // seconds: out of the ground, through a window, one board
 const GAP=.35,                                                                        // the same person is hit at most once in this time, however many stand around
@@ -178,7 +178,8 @@ function leaveWindow(z){if(z.win?.user===z)z.win.user=null;z.lane=null}
 /** Once per step: who is at which window, and for how long the boards have held. */
 function sieges(dt){for(const w of Z.plan?.windows||[]){w.q||=[];w.q.length=0;w.hands=0;w.climbing=0;w.first=null;w.busy=0;w.user=null}
  for(const z of Z.horde){const w=z.win;if(!w?.q||!z.alive)continue;if(z.mode==='climb'){w.climbing++;w.user=z}else if(z.mode==='window'){if(z.lane!==null){w.busy|=1<<z.lane+1;w.hands++;w.user||=z;if(w.n>0)z.openT=-1;else if(z.openT>=0&&(!w.first||z.openT<w.first.openT))w.first=z}else z.qi=w.q.length;w.q.push(z)}}
- for(const w of Z.plan?.windows||[]){if(!w.q.length||!(w.n>0))w.siege=0;else if(w.at)w.siege+=dt;w.at=false;
+ for(const w of Z.plan?.windows||[]){if(!w.q.length||!(w.n>0))w.siege=0;else if(w.at)w.siege+=dt*HANDS[min(3,w.hands)];w.at=false;
+  if(w.siege>SIEGE-CREAK){Z.parts?.boards?.shake?.(w,1);if((w.creak=(w.creak||0)-dt)<=0){w.creak=.4;bus.emit('z:bang',{v:w.q[0],win:w})}}
   if(w.siege>SIEGE){w.siege=0;stats.burst++;const B=Z.parts?.boards;for(let i=0;w.n>0&&i<9;i++)B?.tear?B.tear(w,w.q[0]):w.n--}}}
 /** Is there wall to hammer on beside the window, and room to stand? Worked out once per window: sideways offsets in metres. */
 function walls(w){const s=sin(w.ry),c=cos(w.ry),y=w.out.y+1.1,L=[];for(const l of[-1.6,1.6,-2.45,2.45]){A1.set(w.out.x,y,w.out.z);A2.set(w.x+s*.85+c*l,y,w.z+c*.85-s*l);if(!G.world.los(A1,A2))continue;const h=G.world.ray(A2,D.set(-s,0,-c),1.4);if(h)L.push(l)}return w.walls=L}

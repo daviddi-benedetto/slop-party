@@ -12,8 +12,8 @@ function bomb(k,r){const {lathe,ball,tube,mesh,group}=k,M=vc(k,{rough:.27,metal:
  return k.bake(group(mesh(tint(k,ball(r,24),0x2c323c),M),mesh(tint(k,lathe([[.52*r,.8*r],[.56*r,.86*r],[.5*r,.98*r],[.4*r,1.16*r],[.3*r,1.2*r],[.24*r,1.12*r],[0,1.1*r]],20),BRASS),M),
   mesh(tint(k,new k.THREE.TorusGeometry(r*.995,r*.055,6,26),RED).rotateX(Math.PI/2),M),mesh(tint(k,tube([[0,1.05*r,0],[.03*r,1.36*r,0],[.2*r,1.56*r,.04*r]],r*.12,8),ROPE),M)))}
 export default {id:'PirateCannon',name:'Boom Cannon',desc:'Lobs fat iron bombs in an arc\nthree huge booms, then reload',tier:3,cls:'heavy',
- auto:false,aim:'zoom',recoil:[6.2,.8],rpm:50,damage:95,head:1,pellets:1,mag:3,reload:2.1,equip:.5,spread:.6,knock:2.9,range:100,move:.88,
- proj:{kind:'ball',color:0xff8a2b,speed:44,gravity:6.2,radius:.12,life:3,explode:3.4,spin:9,trail:{color:0xffe2b8,width:.15,life:.6},
+ auto:false,shells:true,aim:'zoom',recoil:[6.2,.8],rpm:46,damage:112,head:1,pellets:1,mag:3,reload:2.1,equip:.5,spread:.6,knock:2.9,range:100,move:.88,
+ proj:{kind:'ball',color:0xff8a2b,speed:50,gravity:6.2,radius:.13,life:3,explode:3.4,spin:9,trail:{color:0xffe2b8,width:.15,life:.6},
   build(k){const s=k.mesh(k.ball(.036,12),k.glow(0xff8a1a,2.4),.025,.2,0);s.castShadow=false;const g=k.group(bomb(k,.12),s);g.rotation.x=1.1;return k.group(g)}},   // the same bomb, lit
  hip:[.222,-.262,-.62],hipRot:[.05,.09,0],adsDist:.7,zoom:.8,kick:3,
  build(k){const {C,THREE,mesh,rbox:rb,cyl,cylZ,ball,extrude,tube,group,bake,canvasTex,mat}=k,V=THREE.Vector3,PI=Math.PI,g=new THREE.Group(),u=g.userData,rbox=(w,h,d,r)=>rb(w,h,d,r,w<.02?1:2),torus=(R,r,n=32)=>new THREE.TorusGeometry(R,r,6,n);
@@ -73,7 +73,7 @@ export default {id:'PirateCannon',name:'Boom Cannon',desc:'Lobs fat iron bombs i
   const b0=bomb(k,BR).children[0];u.balls=new THREE.InstancedMesh(b0.geometry,b0.material,4);u.balls.castShadow=u.balls.receiveShadow=true;u.balls.frustumCulled=false;g.add(u.balls);
   u.o=new THREE.Object3D();u.T=9;u.last=0;u.muzzle=new V(0,AY,-.47);u.sight=new V(0,AY+.127,.06);return g},
  anim(g,s,dt){const u=g.userData,o=u.o,F=s.fire,R=s.reload,on=R>=0,t=s.t,T=u.T=F>u.last+.25?0:u.T+Math.min(dt||0,.05);u.last=F;
-  const slide=.066*Math.exp(-T*6.5)*Math.cos(T*15),n=Math.round(s.ammo*3);                                                  // the barrel slams back, overshoots, settles; the wheels roll with it
+  const slide=.066*Math.exp(-T*6.5)*Math.cos(T*15),m=Math.round(s.ammo*3),n=on?u.n0??(u.n0=m):(u.n0=null,m);                                                  // the barrel slams back, overshoots, settles; the wheels roll with it
   u.brl.position.z=slide;u.brl.rotation.x=.05*Math.exp(-T*9)*Math.cos(T*20);for(let i=0;i<2;i++){o.position.set(0,-.012,i?.088:-.195);o.rotation.set(slide*42,0,0);o.scale.setScalar(1);o.updateMatrix();u.ax.setMatrixAt(i,o.matrix)}
   // bombs: the next one hops into the hatch while the rest roll down; a reload drops new ones in, one by one
   let clack=0;const roll=T<.6?1-ez(T,.2,.5):0,put=(i,x,y,z,q,rx)=>{o.position.set(x,y,z);o.rotation.set(-.25+rx,0,.42);o.scale.setScalar(Math.max(q,.0001));o.updateMatrix();u.balls.setMatrixAt(i,o.matrix)};
