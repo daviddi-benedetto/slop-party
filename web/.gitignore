@@ -4,3 +4,4 @@ desktop/node_modules/
 *.dll
 SlopParty-*.zip
 electron-v*.zip
+__pycache__/

@@ -36,6 +36,12 @@ Post: (1) what you decided to make and why, (2) **every picture worth seeing wit
 ## The look since 1.3 (the owner's list; it wins over anything older in this file)
 - **The middle of the picture belongs to the game.** Guns sit low and to the right like in Doom; the HUD is small and in the corners; the crosshair is one thin light grey ring and nothing else.
 
+## The look and size since 1.4 (the owner played 1.3; this wins over everything older)
+- **Text is read from a sofa, on a television.** Panels keep their place, their margins and the calm layout of 1.3; the *text in them grows until it fills them*. Use only the sizes in `style.css`: `--t1` 20 px (the smallest text anywhere, for side notes), `--t2` 24 px body, `--t3` 29 px labels and buttons, `--t4` 38 px panel titles, `--t5` 54 px screen titles, `--t6` 80 px (px on a 1080p screen). Never write a smaller size, never a px number. If it does not fit: fewer words first, then less empty space, then a wider panel, then scrolling; never smaller text. Rows of text get weight 600, dark ink on cream or cream with a dark edge over the game.
+- **HUD** (inside a view, `--vh` = 1% of that view): smallest text 2.1 vh, names and labels 2.6 vh, prices and prompts 3 vh, main numbers 5 to 7 vh. In a view of half the height take `max(13px, …)`. Small means *few things in the corners*, not small letters.
+- **Cards** always fill the whole view when they are dealt: edge to edge with a small even gap, name, picture and text big enough to read in one second.
+- **Maps** are about 60 x 50 m now (they were 46 x 40). A fight still finds you within 5 seconds: routes loop, no dead ends, no empty lawns.
+
 ## Several people at one screen (`js/game/seats.js`, read it: 60 lines)
 `G.seats` = everybody at this screen (always at least one). A seat has `actor, camera, rig, vm, view {x,y,w,h}, el (a div exactly over the view), device, tap, ls, rs, fb`. Grid: 1; 2 side by side; 3 and 4 in quarters; 5 and 6 in 3 x 2.
 - **`e.a===G.me` is wrong now** wherever something is meant for "the person who did it": use `const s=seatOf(e.a)` and speak to `s`. `G.me` is seat 0's toy outside a view, and the current person's inside `withSeat(s,f)` (main.js runs camera and gun that way, engine.js every view).
