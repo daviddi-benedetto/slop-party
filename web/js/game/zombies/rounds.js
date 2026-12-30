@@ -30,7 +30,7 @@ export function begin(n){const p=Math.max(1,team().length);Z.round=n;Z.kind=RULE
  R.total=R.todo=Z.kind==='pinata'?BEAT.PINATAS(n,p):Math.max(1,Math.round(RULES.COUNT(n,p)*(Z.kind==='boss'?.75:Z.twist==='run'?BEAT.RUN:1)));R.bosses=R.allBosses=Z.kind==='boss'&&KINDS.boss?BEAT.BOSSES(n,p):0;R.gang=0;
  Object.assign(R,{gap:BEAT.QUIET(n),group:0,size:0,peak:0,breath:0,breathed:9,behind:false,rest:Math.max(R.rest,15),calm:0,quiet:0,fail:0,last:0,tries:0,first:null,mixed:false,end:null,cards:false,fast:false});
  Z.left=R.todo+R.bosses+living();bus.emit('z:round',{n,kind:Z.kind});if(Z.twist)bus.emit('z:twist',{n,kind:Z.twist})}
-function finish(){Z.phase='break';Z.left=0;Z.twist=null;const n=Z.round,cards=RULES.CARD(n);R.wait=cards?Math.max(RULES.BREAK,BEAT.CARD+1.5):RULES.BREAK;R.cards=cards;R.since=0;
+function finish(){Z.phase='break';Z.left=0;Z.twist=null;const n=Z.round,cards=RULES.CARD(n);R.wait=cards?HAND.AFTER+BEAT.CARD+HAND.SHOP:RULES.BREAK;R.cards=cards;R.since=0;
  if(Z.kind==='pinata'){const p=R.end&&reachable(R.end)?R.end:G.nav?.near((standers()[0]||team()[0])?.pos);if(p)Z.parts?.drops?.drop?.('ammo',p.clone?.()||p)}
  bus.emit('z:clear',{n});bus.emit('z:break',{n:n+1,left:R.wait});if(cards)for(const a of team())a.offer={hand:null,left:BEAT.CARD,max:BEAT.CARD,t:0}}
 
@@ -122,13 +122,13 @@ function draw(a){const L=[];for(let i=0;i<8&&L.length<3;i++)for(const c of drawH
 export function deal(){for(const a of team())a.offer={hand:null,left:BEAT.CARD,max:BEAT.CARD,t:0}}
 export function take(a,i){const o=a?.offer,id=o?.hand?.[i];if(!id||!a.alive)return false;a.offer=null;o.ui?.pick(i);pickCard(a,id);bus.emit('z:carded',{a,id});const s=seatOf(a);if(s){a.protect=Math.max(a.protect||0,1);try{G.input?.rumble?.(.4,.1,80,s)}catch{}}return true}
 function drop(a){if(a.offer){a.offer.ui?.away();a.offer=null}}
-/** The cards wait until this person has finished: the last shot, a jump, a friend on the floor, a price in front of them. After 6 s they come anyway, but never on somebody who lies down or has a zombie near. */
+/** The cards never open in a fight: whoever lay on the floor for the whole break gets a card by chance. They wait until this person has finished: the last shot, a jump, a friend on the floor, a price in front of them. After 6 s they come anyway, but never on somebody who lies down or has a zombie near. */
 function calm(a,o,dt){o.wait=(o.wait||0)+dt;const I=a.intent||{};if(I.fire||a.weapon?.fireT>0)o.shot=0;else o.shot=(o.shot||0)+dt;
  if(a.down||a.out||o.wait<HAND.AFTER)return false;for(const z of Z.horde)if(z.alive&&flat(z.pos,a.pos)<14)return false;
  return a.onGround&&(o.wait>6||o.shot>.6&&!I.use&&!I.useHeld&&!seatOf(a)?.busy)}
 const HAND={AFTER:1.5,SHOP:6};                                                      // seconds after the last zombie, seconds that are left to shop after the last card
 function hands(dt){for(const a of G.actors){const o=a.offer;if(!o||!a.alive)continue;const s=seatOf(a),person=s&&!s.auto;
-  if(!o.hand){if(person&&!calm(a,o,dt)){if(Z.phase==='break'&&!a.down&&!a.out)R.wait=Math.max(R.wait,HAND.SHOP);continue}o.hand=draw(a);if(!o.hand.length){a.offer=null;continue}o.at=person?1e9:rand(1.2,4);if(person&&s.el)lay(s,o);bus.emit('z:cards',{a,hand:o.hand})}
+  if(!o.hand){const late=person&&Z.phase!=='break';if(person&&!late&&!calm(a,o,dt)){if(Z.phase==='break'&&!a.down&&!a.out)R.wait=Math.max(R.wait,HAND.SHOP);continue}o.hand=draw(a);if(!o.hand.length){a.offer=null;continue}o.at=late?0:person?1e9:rand(1.2,4);if(person&&!late&&s.el)lay(s,o);bus.emit('z:cards',{a,hand:o.hand})}
   if(person){a.protect=Math.max(a.protect||0,.3);if(Z.phase==='break')R.wait=Math.max(R.wait,HAND.SHOP)}else if(o.ui){o.ui.away();o.ui=null;o.at=o.t+1}                 // a bot took over these hands
   o.t+=dt;o.left=o.max-o.t;if(o.t>=o.at||o.left<=0)take(a,Math.random()*o.hand.length|0)}}
 /** Puts the hand on one person's part of the screen. */

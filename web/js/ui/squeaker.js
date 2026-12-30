@@ -67,9 +67,10 @@ export function unmount(){if(P?.zoom)unzoom();P=null}
 /** B or Esc: true if there was something to go back from (big picture, profile). */
 export function back(){if(P?.zoom)unzoom();else if(P?.who)leave();else return false;return true}
 /** Up and down read on: while the next thing that takes the focus is out of sight the page rolls, only then the focus moves. */
-function roll(e,d){const f=P.feed,F=f.getBoundingClientRect(),c=document.activeElement,mine=f.contains(c)&&c!==f,C=mine?c.getBoundingClientRect():null,max=f.scrollHeight-f.clientHeight;if(!mine&&(d<0||!P.tb.contains(c)))return false;if(d>0?f.scrollTop>=max-2:f.scrollTop<=1)return false;
+function roll(e,d){const f=P.feed,F=f.getBoundingClientRect(),c=document.activeElement,mine=f.contains(c)&&c!==f,C=mine?c.getBoundingClientRect():null,max=f.scrollHeight-f.clientHeight;if(!mine&&(d<0||!P.tb.contains(c)))return false;if(d>0&&f.scrollTop>=max-2)return false;
+ if(d<0&&f.scrollTop<=1){for(const x of f.querySelectorAll('[data-f]')){if(x===c)break;if(x.getBoundingClientRect().bottom<=C.top+4)return false}const t=P.tb.querySelector('.on');if(!t)return false;P.scope.focus(t);return true}   // from the first post straight to our own tabs, not to the row above them
  let gap=1e9,next=null,ny=1e9;for(const x of f.querySelectorAll('[data-f]')){if(x===c)continue;const r=x.getBoundingClientRect();if(!r.height||(C?d>0?r.top<C.bottom-4:r.bottom>C.top+4:0))continue;const k=Math.min(r.height,F.height*.5),far=d>0?r.top+k-F.bottom:F.top-r.bottom+k;if(far<=F.height*.04&&(d>0?r.top>=F.top-4:r.bottom<=F.bottom+4)){const y=d>0?r.top:-r.bottom;if(y<ny){ny=y;next=x}}else if(far>0)gap=Math.min(gap,far)}
- if(next){if(!C||C.bottom>F.top&&C.top<F.bottom)return false;P.scope.focus(next);return true}                          // what had the focus has rolled away: go on from what is in sight
+ if(next){P.scope.focus(next);next.scrollIntoView({block:'nearest'});return true}                                      // reading order, not geometry: a name far left of a line is still the next thing
  f.scrollBy({top:d*Math.min(gap+F.height*.06,F.height*(e.repeat?.13:.6)),behavior:e.repeat?'instant':'smooth'});return true}
 /** Page keys scroll the feed. */
 export function key(e){const v=/^(ArrowDown|KeyS)$/.test(e.code)?1:/^(ArrowUp|KeyW)$/.test(e.code)?-1:0;if(P?.feed&&P.tb&&v&&!P.zoom)return roll(e,v);const d={PageDown:.85,PageUp:-.85,Home:-1e4,End:1e4}[e.code];if(!P||!d)return false;P.feed.scrollBy({top:d*P.feed.clientHeight,behavior:Math.abs(d)>9?'auto':'smooth'});return true}

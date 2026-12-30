@@ -16,8 +16,8 @@ const RAR={common:0x41b86a,rare:0x2f7fea,epic:0xa858da};
 
 // ---- glass ---------------------------------------------------------------------------------------------------------
 // uK: 0 = shield tiles, 1 = soap bubble, 2 = moulded capsule. uIn = 1 when seen from inside by its owner (clear middle).
-const GV=`attribute vec3 aC;attribute vec4 aR;attribute float aE;uniform float uK,uT,uB,uS;uniform vec4 uH[4];
-varying vec3 vN,vW,vL;varying vec2 vC;varying float vE,vG,vA,vZ;
+const GV=`attribute vec3 aC;attribute vec4 aR;attribute float aE;uniform float uK,uT,uB,uS,uIn;uniform vec4 uH[4];
+varying vec3 vN,vW,vL,vC;varying float vE,vG,vA,vZ,vI;
 #include <common>
 #include <fog_pars_vertex>
 mat3 rot(vec3 a,float t){float s=sin(t),c=cos(t),o=1.-c;return mat3(o*a.x*a.x+c,o*a.x*a.y+a.z*s,o*a.z*a.x-a.y*s,o*a.x*a.y-a.z*s,o*a.y*a.y+c,o*a.y*a.z+a.x*s,o*a.z*a.x+a.y*s,o*a.y*a.z-a.x*s,o*a.z*a.z+c);}
@@ -31,10 +31,11 @@ void main(){vec3 p=position,n=normal;vG=0.;vA=1.;vE=aE;vZ=aR.w;
   if(uB>=0.){float bt=uB+aR.w*.05;mat3 R=rot(normalize(aR.xyz),bt*(5.+9.*aR.w));l=R*l;n=R*n;l*=1.-smoothstep(.32,.72,bt+aR.w*.14);o=aC*(bt*(2.6+2.4*aR.w))*exp(-bt*.8)+vec3(0.,1.1*bt-4.6*bt*bt,0.);vG+=1.6*exp(-bt*9.);}
   p=aC*(1.+push)+l+o;}
  else{if(uK<1.5){push+=.022*sin(uS*3.1+p.y*5.+p.x*3.)+.016*sin(uS*4.3+p.z*6.-p.y*2.);}p+=d*push;if(uB>=0.&&uK<1.5)p*=1.+uB*1.6;}
- vL=p;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*n);vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;vC=gl_Position.xy/gl_Position.w;
+ vL=p;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*n);vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;vC=gl_Position.xyw;
+ vI=uK<1.5?max(uIn,1.-smoothstep(1.,1.3,length((inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz))):uIn;   // eyes inside somebody else's glass (body against body) see through it too
  #include <fog_vertex>
 }`;
-const GF=`uniform vec3 uCol,uSun;uniform float uK,uIn,uFade,uB,uS,uBody,uFlash;varying vec3 vN,vW,vL;varying vec2 vC;varying float vE,vG,vA,vZ;
+const GF=`uniform vec3 uCol,uSun;uniform float uK,uIn,uFade,uB,uS,uBody,uFlash;varying vec3 vN,vW,vL,vC;varying float vE,vG,vA,vZ,vI;
 #include <common>
 #include <fog_pars_fragment>
 void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);float nv=dot(N,V);if(nv<0.){N=-N;nv=-nv;}
@@ -50,8 +51,9 @@ void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);float nv=dot(N,V
  else{float rim=smoothstep(.75,.95,vE);a=clamp(uBody+.3*F+rim*.35,0.,.96);o=mix(c,c*c,.6)*a*(.5+.6*max(dot(N,uSun),0.))+env*(.01+.14*F)+vec3(1.,.97,.9)*(win*.4+sp);}
  o+=(L+c)*.6*uFlash*(.25+F);float m=uFade;
  if(uB>=0.&&uK>.5&&uK<1.5){float h=sin(vL.x*17.+3.*sin(vL.y*9.))*sin(vL.y*15.+2.*sin(vL.z*11.));if(h*.5+.5<uB*5.)discard;}
- if(uIn>.5){float r=length(vC*vec2(.92,1.));if(uK<.5){o=mix(o,dot(o,vec3(.45,.75,.3))*vec3(.86,1.14,1.32)+vec3(.1,.13,.15)*a,.8);m*=.5*smoothstep(.62,1.25,r)+min(vG,1.)*(.03+.2*smoothstep(.7,.85,vE));if(uB>=0.)m*=1.-smoothstep(0.,.18,uB);}   // red also means "I am being hurt": your own glass is pale, only the others see your colour
-  else m*=mix(.035,.62,smoothstep(.5,1.25,r))+min(vG,1.)*(.05+.2*smoothstep(.7,.85,vE));}
+ // seen by its owner: a thin frame along the edges of the view, nothing in the middle, not even when it is hit. Red also means "I am being hurt": your own glass is pale, only the others see your colour
+ if(vI>.003){vec2 q=vC.xy/vC.z;q*=q;float r=pow(dot(q,q),.25),e=smoothstep(.72,1.14,r),h=min(vG,1.)*smoothstep(.55,1.,r),t=smoothstep(.7,.85,vE);if(uIn>.5&&(uK<.5||uK>1.5))o=mix(o,dot(o,vec3(.45,.75,.3))*vec3(.86,1.14,1.32)+vec3(.1,.13,.15)*a,.8);
+  m*=mix(1.,uK<.5?.45*e+h*(.05+.35*t):.5*e+h*(.05+.25*t),vI);if(uIn>.5&&uK<.5&&uB>=0.)m*=1.-smoothstep(0.,.18,uB);}
  o*=m;a*=m;if(a<.003)discard;gl_FragColor=vec4(o,a);
  #ifdef USE_FOG
  float ff=smoothstep(fogNear,fogFar,vFogDepth);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*a,ff);
@@ -219,15 +221,17 @@ function shieldDown(a){const f=kits.get(a);if(!f?.sOn)return;f.sOn=false;f.sBrea
  for(const r of sides(a))if(!r.me||!a.alive)for(let i=0;i<4;i++)burst({eye:r.eye,pos:v1.set(a.pos.x-sin(a.yaw+(i-1.5)*.6)*1.05,a.pos.y+a.height*.53,a.pos.z-cos(a.yaw+(i-1.5)*.6)*1.05),n:4,colors:[a.team,0xffffff],kind:'shard',size:.07,speed:3,spread:.9,life:.6,gravity:9,bounce:true,glow:.6})}
 function bubblePop(f,pos){const a=f.a;f.bOn=false;f.bBreak=0;sitBubble(f,alone(a));const c=f.bubble.position,r=f.bubble.scale.x;for(let i=0;i<22;i++){const u=rand(-1,1),t=rand(TAU),h=Math.sqrt(1-u*u);v2.set(h*cos(t),u,h*sin(t));v1.copy(c).addScaledVector(v2,r);burst({pos:v1,n:1,colors:[0xd8f6ff,0xffffff,a.team,0xffc9ef],kind:'drop',size:.1,speed:3.2,dir:v2,spread:.15,life:.5,gravity:8})}
  burst({pos:c,n:1,colors:[0xffffff],kind:'ring',size:r*1.2,size2:r*3,speed:0,life:.22,glow:1.2});playFn(v=>v.tone({f:420,f2:1700,t:.06,g:.4}).noise({type:'highpass',f:3500,t:.05,g:.25}).tone({f:900,f2:300,t:.12,g:.2,delay:.05}),{pos:a.isMe?null:a.pos,vol:.9})}
+/** Stars for the one who gets them: small, low, left and right of the view. A star at your own chest would hide the street. */
+function myStars(a,eye,n,c){const y=a.yaw;for(let i=0;i<n;i++){const sx=(i%2?-1:1)*rand(1.05,1.75),fw=-1.9;pop('star',sx*cos(y)+fw*sin(y),a.eye+rand(-1.25,-.95),-sx*sin(y)+fw*cos(y),{a,eye,life:rand(.7,.95),delay:i*.03,size:rand(.2,.34),color:i%3?c:0xffd257,vy:rand(1.3,2.1),spin:rand(-6,6),drag:1.4})}}
 function cardBurst(a,id){const r=CARD?.(id)?.rarity,c=RAR[r]||RAR.rare,p=a.pos;wave('ring',p,2.4,{life:.55,h:.65,color:c,a});wave('ring',p,1.7,{life:.5,h:.45,color:0xffd257,delay:.12,a});
- const n=r==='epic'?12:r==='rare'?9:7;for(let i=0;i<n;i++){const t=i/n*TAU,R=.75;pop('star',cos(t)*R,.15,sin(t)*R,{a,life:rand(.75,1.05),delay:i*.022,size:rand(.45,.8),color:i%3?c:0xffd257,vy:rand(2.2,3.4),vx:-sin(t)*1.3,vz:cos(t)*1.3,spin:rand(-7,7),drag:1.2})}
+ const n=r==='epic'?12:r==='rare'?9:7;for(const w of sides(a)){if(w.me&&a.alive){myStars(a,w.eye,n-2,c);continue}for(let i=0;i<n;i++){const t=i/n*TAU,R=.75;pop('star',cos(t)*R,.15,sin(t)*R,{a,eye:w.eye,life:rand(.75,1.05),delay:i*.022,size:rand(.45,.8),color:i%3?c:0xffd257,vy:rand(2.2,3.4),vx:-sin(t)*1.3,vz:cos(t)*1.3,spin:rand(-7,7),drag:1.2})}}
  for(const r of sides(a))if(!r.me||!a.alive)pop('card',0,a.height+.65,0,{eye:r.eye,a,life:1.6,size:1.4,color:c,vy:.25,spin:0,yaw:0});
  burst({pos:v1.set(p.x,p.y+.3,p.z),n:18,colors:[c,0xffd257,0xfff1d6],kind:'chunk',size:.07,speed:6,dir:UP,spread:.55,life:1,gravity:9,drag:1,bounce:true})}
 function healPlus(a,n){for(const r of sides(a)){const me=r.me&&a.alive,eye=r.eye;for(let i=0;i<n;i++){const big=rand(.7,1.1);if(me){const s=i%2?-1:1,y=a.yaw,sx=s*rand(.55,.95),fw=-1.5;v1.set(sx*cos(y)+fw*sin(y),a.eye+rand(-.75,-.5),-sx*sin(y)+fw*cos(y));pop('plus',v1.x,v1.y,v1.z,{a,eye,life:.8,delay:i*.07,size:big*.36,vy:.75,spin:rand(-1.5,1.5),roll:rand(-.2,.2)})}
   else{const t=rand(TAU),q=a.radius+.25;pop('plus',cos(t)*q,a.height*rand(.35,.8),sin(t)*q,{a,eye,life:rand(.8,1.05),delay:i*.08,size:big*.85,vy:1.15,spin:rand(-2,2),roll:rand(-.25,.25)})}}}}
 
 /** Second Wind: a lethal hit that did not kill. A gold ring, a spray of stars and one big plus. */
-function secondWind(a){wave('ring',a.pos,3.6,{life:.5,h:1,a});healPlus(a,3);for(let i=0;i<8;i++){const t=i/8*TAU;pop('star',cos(t)*.6,a.height*.6,sin(t)*.6,{a,life:.7,size:.65,color:0xffc53a,vx:cos(t)*3,vz:sin(t)*3,vy:1.4,drag:3,spin:5})}}
+function secondWind(a){wave('ring',a.pos,3.6,{life:.5,h:1,a});healPlus(a,3);for(const w of sides(a))if(w.me&&a.alive)myStars(a,w.eye,8,0xffc53a);else for(let i=0;i<8;i++){const t=i/8*TAU;pop('star',cos(t)*.6,a.height*.6,sin(t)*.6,{a,eye:w.eye,life:.7,size:.65,color:0xffc53a,vx:cos(t)*3,vz:sin(t)*3,vy:1.4,drag:3,spin:5})}}
 
 const steps={shield(a,f,dt){const m=f.shield,u=m.material.uniforms;if(f.sBreak>=0){f.sBreak+=dt;u.uB.value=f.sBreak;f.sOff.addScaledVector(f.sVel,dt);if(f.sBreak>(f.sIn&&G.seats.length<2?.2:.8)){f.sBreak=-1;m.visible=false}}
   if(f.sOn){f.sT+=dt;const e=mineView(a)?seatOf(a)?.camera:null;f.sIn=!!e;f.sOff.set(0,0,0);u.uB.value=-1;u.uT.value=f.sT;m.visible=true;u.uCol.value.set(a.team);

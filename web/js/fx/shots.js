@@ -6,7 +6,7 @@ const q=new THREE.Quaternion(),q2=new THREE.Quaternion(),M=new THREE.Matrix4(),S
 let scene=null,T=0,combat=null,vm=null,D,R,L,sunDir=new THREE.Vector3(.5,.75,.4).normalize();
 const RN=Float32Array.from({length:1024},()=>Math.random()*2-1),rn=i=>RN[i&1023],R01=Math.random;
 const cols=new Map(),col=h=>{let x=cols.get(h);if(!x)cols.set(h,x=new THREE.Color(h));return x};     // hex -> linear colour, cached
-const FIRE=col(0xff8a1c),ICE=col(0x45b8ff),TOX=col(0x62c81c),SPARK=col(0x3c9bff),AMBER=col(C.amber),CREAM=col(0xffe9cf),VOID=col(0xa46bff),DARK=col(0x2c0d55),WHITE=col(0xffffff);
+const FIRE=col(0xff8a1c),ICE=col(0x45b8ff),TOX=col(0x62c81c),SPARK=col(0x3c9bff),AMBER=col(C.amber),CREAM=col(0xffe9cf),VOID=col(0xa46bff),DARK=col(0x2c0d55),WHITE=col(0xffffff),STEEL=col(0xb4dcff),PINK=col(C.pink);
 const puffs=o=>G.fx.particles?.burst?.(o);
 
 // ---------------------------------------------------------------- batches
@@ -125,7 +125,7 @@ function makeLens(){lensMat=new THREE.MeshPhysicalMaterial({transmission:1,rough
 
 // ---------------------------------------------------------------- trails: every shot remembers its last moments of flight
 const TN=26,wakes=[];                                                          // wake = the path a shot flew, fading after it is gone
-const freshWake=()=>{let w=wakes.find(x=>!x.on);if(!w){if(wakes.length>=160)return null;w={P:new Float32Array(TN*3),t:new Float32Array(TN),n:0,on:false,d:0,D:new Float32Array(TN)};wakes.push(w)}w.on=true;w.n=0;w.d=0;w.live=true;w.mine=false;w.look=null;w.main=null;w.who=null;w.phase=R01()*TAU;return w};
+const freshWake=()=>{let w=wakes.find(x=>!x.on);if(!w){if(wakes.length>=160)return null;w={P:new Float32Array(TN*3),t:new Float32Array(TN),n:0,on:false,d:0,D:new Float32Array(TN)};wakes.push(w)}w.on=true;w.n=0;w.d=0;w.live=true;w.mine=false;w.bank=0;w.look=null;w.main=null;w.who=null;w.phase=R01()*TAU;return w};
 function pushPoint(w,p,min){let n=w.n;if(n>1){const i=(n-2)*3,dx=w.P[i]-p.x,dy=w.P[i+1]-p.y,dz=w.P[i+2]-p.z;if(dx*dx+dy*dy+dz*dz<min*min)n--}
  if(n>=TN){w.P.copyWithin(0,3);w.t.copyWithin(0,1);w.D.copyWithin(0,1);n--}
  if(n>0){const i=(n-1)*3;w.D[n]=w.D[n-1]+Math.hypot(w.P[i]-p.x,w.P[i+1]-p.y,w.P[i+2]-p.z)}else w.D[0]=0;w.P[n*3]=p.x;w.P[n*3+1]=p.y;w.P[n*3+2]=p.z;w.t[n]=T;w.n=n+1}
@@ -150,13 +150,27 @@ function makeLook(b){const k={boom:!!(b&32),sticky:!!(b&64),toxic:!!(b&1),frost:
  k.list=['boom','homing','pierce','bounce','frost','heavy'].filter(x=>k[x]&&(x!=='pierce'||!k.boom));if(k.toxic||k.sticky)k.list.push('goo');return k}
 function wakeLook(w){const k=w.look,r=w.r;if(!k)return;const e=(w.n-1)*3;lod=1+(w.n?eyeDist(a.set(w.P[e],w.P[e+1],w.P[e+2])):0)/12*(level()<1?1.6:1);   // your own trails stay slim: you look straight down them
  if(w.main)drawWake(w,w.main.life||.3,(w.main.width||Math.max(r,.05)*(w.mine?.6:1))*w.k,w.c,w.main.solid?0:1,0,0,0,0,.85);
- if(k.toxic||k.frost||k.homing||k.chain||k.boom)for(const v of w.who||sides(null)){R.eye=v.eye;cardWake(w,k,r,v.me)}R.eye=0}
+ if(glows(k)||w.bank)for(const v of w.who||sides(null)){R.eye=v.eye;cardWake(w,k,r,v.me)}R.eye=0}
+const glows=k=>k.toxic||k.frost||k.homing||k.chain||k.boom||k.heavy||k.pierce;
 function cardWake(w,k,r,me){const s=Math.max(r,.05)*(me?.6:1),al=me?.6:1;
+ if(k.heavy)drawWake(w,.24,.04+s*.6,CREAM,0,0,0,0,0,.42*al);
+ if(k.pierce)drawWake(w,.36,me?.034:.012+s*.16,STEEL,1,0,0,0,0,me?.9:1);
+ if(w.bank)drawWake(w,.34+.08*w.bank,.02+s*(.3+.14*w.bank),k.bounce?PINK:w.c,1,0,0,0,0,al);
  if(k.toxic){drawWake(w,.34,.035+s*.3,TOX,0,.04+s*.75,2.7,0,0,al);drawWake(w,.26,.025+s*.2,TOX,0,.05+s,-3.9,2,0,al)}
  if(k.frost)drawWake(w,.42,.05+s*.55,ICE,0,0,0,0,0,.5*al),drawWake(w,.3,.04+s*.25,ICE,1,.04+s*.95,4.2,1,0,al);
  if(k.homing)drawWake(w,.45,.045+s*.25,AMBER,1,.08+s*1.1,1.5,2,0,al);
  if(k.chain)drawWake(w,.16,.09+s*.4,SPARK,1,0,0,0,.12+s*1.4),drawWake(w,.12,.05+s*.3,SPARK,1,0,0,3.3,.2+s*2);
  if(k.boom)drawWake(w,.3,.06+s*.5,FIRE,1,0,0,0,0,.8)}
+
+// ---------------------------------------------------------------- hoops: air a heavy shot pushes aside, and the ring where a piercing one leaves a body
+const hoops=[];
+function puffRing(p,d,r,c,life,who){let h=hoops.find(x=>x.t<=0);if(!h){if(hoops.length>=48)return;hoops.push(h={p:V(),d:V(),t:0})}h.p.copy(p);h.d.copy(d);h.r=r;h.c=c;h.t=h.life=life;h.who=who}
+function drawHoop(h){const u=1-h.t/h.life,n=17,z=h.r*(1-.7*(1-u)*(1-u));side.crossVectors(h.d,Math.abs(h.d.y)>.95?X:Y).normalize();upv.crossVectors(side,h.d);
+ for(let i=0;i<n;i++){const t=i/(n-1)*TAU,x=Math.cos(t)*z,y=Math.sin(t)*z;Q[i*3]=h.p.x+side.x*x+upv.x*y;Q[i*3+1]=h.p.y+side.y*x+upv.y*y;Q[i*3+2]=h.p.z+side.z*x+upv.z*y;W[i]=h.r*.26*(1-u*.8)}
+ for(const v of h.who){R.eye=v.eye;Al.fill((v.me?.5:.85)*(1-u*u),0,n);R.strip(Q,n,W,Al,h.c,0)}R.eye=0}
+
+/** A piercing shot leaves a body: steel sparks fly on behind it, and whoever is not the shooter sees a ring there (a ring round your own aim would be a second crosshair). */
+function exit_(p,d,o){puffs({pos:p,n:o?.isMe?11:7,colors:[0xffffff,0xb4dcff],kind:'spark',size:o?.isMe?.1:.06,size2:.02,speed:[7,13],dir:d,spread:.42,life:.24,gravity:4,stretch:2.5,glow:2.6});if(!o?.isMe)puffRing(p,d,.46,STEEL,.3,sides(o))}
 
 // ---------------------------------------------------------------- one shot
 const modelOf=(d,kind)=>{const pr=d.proj,key=(d.id||d.name)+(pr.build?'':kind);let m=models.get(key);if(!m){let g=null;try{g=pr.build?.(K)}catch(e){console.error('proj.build '+key,e.message)}models.set(key,m=new Pool(g||(plain[kind]||plain.ball)(pr.radius||.07,pr.color??C.red),kind==='ball'?96:40))}return m};
@@ -166,7 +180,7 @@ function warm(){for(const d of Object.values(WEAPONS)){const k=d.proj?.kind;if(d
 /** First sight of a shot: decide its look once. Shot sizes and the muzzle offset (p.off) come from combat.js. */
 function adopt(p){const d=p.def,pr=d.proj||{},o=p.owner,kind=p.kind||pr.kind||'bolt',R0=pr.radius||.07,tint=p.reflected?o?.team:undefined;   // a shot that was sent back wears the colour of whoever sent it
  const v=p._shot||{last:V(),q:new THREE.Quaternion(),fly:V(),in:false};   // projectiles are recycled by combat.js, their notes with them
- v.id=p.id;v.def=d;v.owner=o;v.kind=kind;v.look=lookOf(p,o,d);v.last.copy(p.pos);v.q.identity();v.dist=p.dist||0;v.emit=v.emit2=v.tx=v.fz=v.age=v.stuck=0;v.spin=R01()*TAU;v.wake=null;v.pool=null;v.gone=false;v.fly.copy(p.vel).normalize();v.col=col(tint??pr.color??0xffb52e);v.seed=R01()*50;
+ v.id=p.id;v.def=d;v.owner=o;v.kind=kind;v.look=lookOf(p,o,d);v.last.copy(p.pos);v.q.identity();v.dist=p.dist||0;v.emit=v.emit2=v.tx=v.fz=v.age=v.stuck=v.air=0;v.hn=p.hits?.length||0;v.spin=R01()*TAU;v.wake=null;v.pool=null;v.gone=false;v.fly.copy(p.vel).normalize();v.col=col(tint??pr.color??0xffb52e);v.seed=R01()*50;
  v.k=clamp((p.radius||R0)/R0,.3,6);v.r=R0*v.k;const w=v.wake=freshWake();if(w){w.mine=!!o?.isMe;w.who=sides(o);w.look=v.look;w.r=v.r;w.k=v.k;w.main=pr.trail||(kind==='bolt'?null:{width:v.r*.8/v.k,life:.22,color:pr.color});if(tint!==undefined)w.main={width:.07,life:.35};w.c=col(tint??w.main?.color??pr.color??0xffb52e)}
  if(kind!=='bolt'||pr.build&&!p.frag)v.pool=modelOf(d,kind);
  p._shot=v;return v}
@@ -180,14 +194,16 @@ function drawShot(p,dt){const d=p.def,pr=d.proj||{};if(!d)return;let v=p._shot;
  if(!p.stuck&&spd>.1){dir.copy(p.vel).divideScalar(spd);v.fly.copy(dir);if(Math.abs(dir.y)>.999)q.setFromUnitVectors(FWD,dir);else{M.lookAt(b.set(0,0,0),dir,Y);q.setFromRotationMatrix(M)}
   v.spin+=(pr.spin??(v.kind==='rocket'?5:0))*dt;if(v.kind==='disc'){v.spin+=pr.spin?0:28*dt;q.multiply(q2.setFromAxisAngle(Y,v.spin))}else if(v.kind==='rocket')q.multiply(q2.setFromAxisAngle(Z,v.spin));else if(pr.spin)q.multiply(q2.setFromAxisAngle(X,-v.spin));v.q.copy(q)}
  dir.copy(FWD).applyQuaternion(v.kind==='bolt'?v.q:q.identity());if(spd>.1)dir.copy(p.vel).divideScalar(spd);
- if(v.wake)pushPoint(v.wake,pos,.12);const k=v.look,c0=v.col,o_=!!p.owner?.isMe&&!v.pool,cam=G.camera?eyeDist(pos):10;
+ if(v.wake){pushPoint(v.wake,pos,.12);v.wake.bank=Math.min(3,p.bounced|0)}const k=v.look,c0=v.col,o_=!!p.owner?.isMe&&!v.pool,cam=G.camera?eyeDist(pos):10;
+ if(k.heavy&&!p.frag&&!p.stuck&&v.dist>v.air){v.air=v.dist+3.2;if(cam<26&&(!p.owner?.isMe||v.dist<5))puffRing(pos,dir,Math.max(.16,r*2.4)*(p.owner?.isMe?.7:1),CREAM,.26,sides(p.owner))}
+ const hn=p.hits?.length||0;if(k.pierce&&hn>v.hn&&!p.stuck)exit_(pos,dir,p.owner);v.hn=hn;                     // it went through somebody and flies on
  // the shot itself
- if(v.kind==='bolt'){const l=Math.min((pr.length||1)*(.7+.3*v.k),v.dist+.12);a.copy(pos).addScaledVector(dir,l*.35);b.copy(pos).addScaledVector(dir,-l*.65);if(!v.pool)D.add(a,b,r,r*.35,c0,p.frag?.3:.55,3.4,1,v.seed);else D.add(a,b,r*1.5,r*.4,c0,.5,2,.0,v.seed)}
+ if(v.kind==='bolt'){const l=Math.min((pr.length||1)*(.7+.3*v.k)*clamp(spd/(pr.speed||spd||1),1,1.8),v.dist+.12);a.copy(pos).addScaledVector(dir,l*.35);b.copy(pos).addScaledVector(dir,-l*.65);if(!v.pool)D.add(a,b,r,r*.35,c0,p.frag?.3:.55,3.4,1,v.seed);else D.add(a,b,r*1.5,r*.4,c0,.5,2,.0,v.seed)}
  if(v.pool){let s=r/v.r*v.k;if(p.stuck&&!hole&&p.explode>0){v.stuck+=dt;const f=clamp(p.fuse??1-v.stuck,0,2),w=Math.sin(v.stuck*(16+26*(1-Math.min(1,f)))+1);s*=1+.13*w+(f<.18?(.18-f)*3:0)+Math.max(0,.4-v.stuck*4);D.add(pos,pos,r*(1.3+.5*Math.max(0,w)),r,w>0?c0:AMBER,.35+.9*Math.max(0,w),2,0)}
   if(p.stuck&&!hole&&!(p.explode>0))stand(p,v,pos,dt);else v.pool.put(placeAt(pos,s,v.q));if(!p.stuck&&pr.color!==undefined&&(v.kind==='ball')&&(k.burn||k.frost))D.add(pos,pos,r*1.2,r,c0,.42,2,0)}
  else if(p.stuck){v.stuck+=dt;const w=Math.sin(v.stuck*30);D.add(pos,pos,Math.max(r,.07)*(1.5+.5*w),r,w>0?AMBER:TOX,.9,3,1)}   // a sticky bolt blinks before it goes off
  // toy parts from cards
- if(k.list.length&&cam<30&&!p.frag){const s=Math.max(r,v.pool?r*.95:.062)*(v.pool?1:1.12);q2.setFromUnitVectors(FWD,dir);q.setFromAxisAngle(Z,v.age*9+v.seed);q2.multiply(q);for(const n of k.list){const o=deco[n]||=new Pool(DECO[n](),72,false);b.copy(pos);if(v.kind==='bolt'&&!v.pool)b.addScaledVector(dir,Math.min((pr.length||1)*.3,v.dist));o.put(placeAt(b,n==='goo'?s*(1+.12*Math.sin(v.age*22)):s,q2))}}
+ if(k.list.length&&cam<30&&!p.frag){const s=Math.max(r,v.pool?r*.95:.062)*(v.pool?1:1.12);q2.setFromUnitVectors(FWD,dir);q.setFromAxisAngle(Z,v.age*9+v.seed);q2.multiply(q);for(const n of k.list){const o=deco[n]||=new Pool(DECO[n](),72,false);b.copy(pos);if(v.kind==='bolt'&&!v.pool)b.addScaledVector(dir,Math.min((pr.length||1)*.3,v.dist));o.put(placeAt(b,n==='goo'?s*(1+.12*Math.sin(v.age*22)):s,q2));if(n==='bounce')for(let i=Math.min(3,p.bounced|0);i>0;i--)o.put(placeAt(b.addScaledVector(dir,-s*1.15),s*(1-.08*i),q2))}}   // one more rubber hoop for every wall
  if(p.stuck&&!(p.hole>0))return;if(p.hole>0)v.q.premultiply(q2.setFromAxisAngle(Y,dt*14));
  // what it leaves behind
  if(v.kind==='rocket'){a.copy(pos).addScaledVector(dir,-r*3.4);b.copy(a).addScaledVector(dir,-(.45+.25*Math.sin(v.age*70))*Math.sqrt(v.k));D.add(a,b,r*.95,r*.2,FIRE,1.1,4);v.emit+=dt*70;for(;v.emit>1;v.emit--){c.copy(a).addScaledVector(dir,-R01()*spd*dt);b.set(rn(v.emit*99|0),R01(),rn(v.dist*50|0)).multiplyScalar(.9).addScaledVector(dir,-3);const cold=v.dist>1.6,my=!!p.owner?.isMe,z=my?.62:1;L.add(c,b,.2,r*.8,r*1.5,0,FIRE,3,1,.5);if(cold&&R01()<(my?.38:.6)*(level()<1?.6:1))L.add(c,b.multiplyScalar(.5),(.75+R01()*.35)*(my?.75:1),r*z,r*z*(2.6+R01()),1,CREAM,2.5,1.2)}}
@@ -222,18 +238,25 @@ function jet(j,dt){const o=j.a;if((j.t-=dt)<=0||!o?.alive)return;const pitch=o.p
 function onShot(e){const o=e.a,d=e.def,pr=d?.proj;if(!o||!pr||!e.pos)return;if(pr.kind!=='flame')return;let j=jets.get(o);if(!j)jets.set(o,j={a:o,off:V(),dir:V(),t:0,n:0,i:0});eu.set(o.pitch,o.yaw,0,'YXZ');q.setFromEuler(eu).invert();j.off.copy(e.muzzle||e.pos).sub(a.set(o.pos.x,o.pos.y+(o.eye||1.42),o.pos.z)).applyQuaternion(q);
  const range=o.stats?.range||d.range||8;a.copy(e.pos).addScaledVector(e.dir||FWD,range);b.copy(e.muzzle||e.pos);j.dir.copy(a).sub(b).normalize().applyQuaternion(q);if(!j.t||j.t<=0)j.n=2;j.t=Math.max(.09,60/(d.rpm||600)*1.25);j.range=range;j.k=Math.sqrt(o.stats?.size||1);j.c=pr.color!==undefined?col(pr.color):FIRE;const k=lookOf(null,o,d);j.tint=k.toxic?TOX:k.frost?ICE:null;j.spread=.085;
  const h=G.world?.ray?.(e.pos,e.dir||FWD,range+1);j.stop=h?Math.max(.2,h.dist-.25):1e9}
+/** Instant guns: the bodies a piercing shot left behind it (hits come just before the tracer), and the air a heavy one pushes away from the barrel. */
+const thru=[],last={a:null,t:-1};
+function onHit(e){const d=e.def;if(e.a&&e.pos&&d?.proj?.kind==='hitscan'&&!e.melee&&e.kind!=='explode'&&e.kind!=='chain'&&lookOf(null,e.a,d).pierce&&thru.length<8)thru.push(e.a,b.copy(e.pos).clone())}
+function air(e,k){const me=!!e.a.isMe,who=sides(e.a),len=dir.copy(e.to).sub(e.from).length();if(len>.5){dir.divideScalar(len);
+  for(let i=0;i<thru.length;i+=2)if(thru[i]===e.a&&thru[i+1].distanceTo(e.to)>.7)exit_(thru[i+1].addScaledVector(dir,.45),dir,e.a);
+  if(k.heavy&&(last.a!==e.a||last.t!==T)){last.a=e.a;last.t=T;for(let i=0,x=.75;i<(me?2:5)&&x<len*.8;i++,x=x*1.45+.5)puffRing(c.copy(e.from).addScaledVector(dir,x),dir,me?.1+i*.015:.27+i*.04,CREAM,.2+i*.04,who)}}
+ thru.length=0}
 /** Lightning links, and for instant guns a short-lived wake wearing the cards' colours. */
 function onTracer(e){if(!e.from||!e.to)return;const d=e.def,pr=d?.proj||{};if(e.chain||pr.kind==='chain'){arc(e.from,e.to,pr.kind==='chain'||pr.chain?col(pr.color??0x8fd0ff):SPARK,e.chain&&pr.kind!=='chain'?.7:1);puffs({pos:e.to,n:5,colors:[0xffffff,pr.color??0x8fd0ff],kind:'spark',size:.06,size2:.01,speed:4,life:.25,gravity:6,glow:3});return}
- if(pr.kind!=='hitscan'||!e.a)return;const k=lookOf(null,e.a,d);if(!(k.toxic||k.frost||k.homing||k.chain||k.boom))return;const w=freshWake();if(!w)return;w.look=k;w.mine=!!e.a.isMe;w.who=sides(e.a);w.r=.06;w.k=1;w.live=false;w.c=col(pr.color??0xffd890);
+ if(pr.kind!=='hitscan'||!e.a)return;const k=lookOf(null,e.a,d);if(!glows(k)){thru.length=0;return}if(k.heavy||k.pierce)air(e,k);const w=freshWake();if(!w)return;w.look=k;w.mine=!!e.a.isMe;w.who=sides(e.a);w.r=.06;w.k=1;w.live=false;w.c=col(pr.color??0xffd890);
  const len=e.from.distanceTo(e.to),n=8;for(let i=0;i<n;i++){a.copy(e.from).lerp(e.to,i/(n-1)*Math.min(1,40/len));if(i===0)a.lerp(e.to,Math.min(.5,1.2/len));pushPoint(w,a,0);w.t[i]=T-.12*(1-i/(n-1))}}
 
 export function init(s){scene=s;D=dashes(512);R=ribbons(12000);L=lobes(360);for(const x of[D,R,L]){x.o.name='shots';x.o.visible=false;scene.add(x.o)}makeLens();for(const n in DECO)deco[n]=new Pool(DECO[n](),72,false);
- import('../game/combat.js').then(m=>combat=m).catch(()=>{});import('../game/viewmodel.js').then(m=>vm=m).catch(()=>{});bus.on('shot',onShot);bus.on('tracer',onTracer);
- bus.on('levelready',e=>{const u=e?.level?.sky?.sun||{},az=(u.az??40)*Math.PI/180,el=(u.el??40)*Math.PI/180;sunDir.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el));jets.clear();for(const e of arcs)e.t=0;for(const w of wakes)w.on=false;if(G.renderer)G.renderer.transmissionResolutionScale=.5;warm()})}
+ import('../game/combat.js').then(m=>combat=m).catch(()=>{});import('../game/viewmodel.js').then(m=>vm=m).catch(()=>{});bus.on('shot',onShot);bus.on('tracer',onTracer);bus.on('hit',onHit);
+ bus.on('levelready',e=>{const u=e?.level?.sky?.sun||{},az=(u.az??40)*Math.PI/180,el=(u.el??40)*Math.PI/180;sunDir.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el));jets.clear();for(const e of arcs)e.t=0;for(const h of hoops)h.t=0;for(const w of wakes)w.on=false;if(G.renderer)G.renderer.transmissionResolutionScale=.5;warm()})}
 /** Draw everything for this frame. `list` lets a test page bring its own projectiles. */
 export function update(dt,list=combat?.projectiles){T+=dt;D.begin();R.begin();for(const m of lens)m.visible=false;seen.clear();
  if(list)for(const p of list)if(p&&p.alive!==false&&p.pos&&p.def)try{drawShot(p,dt)}catch(e){if(!update.err){update.err=1;console.error('shots',e.stack||e)}}
  for(let i=shown.length-1;i>=0;i--)if(!seen.has(shown[i])){release(shown[i]);shown[i].in=false;shown[i]=shown[shown.length-1];shown.pop()}for(const v of seen)if(!v.in){v.in=true;shown.push(v)}
  for(const w of wakes)if(w.on){if(!w.live&&(w.n<1||T-w.t[w.n-1]>.6)){w.on=false;continue}wakeLook(w)}
- for(const e of arcs)if(e.t>0){drawArc(e);e.t-=dt}for(const j of jets.values())jet(j,dt);
+ for(const e of arcs)if(e.t>0){drawArc(e);e.t-=dt}for(const h of hoops)if(h.t>0){drawHoop(h);h.t-=dt}for(const j of jets.values())jet(j,dt);
  L.update(dt);D.end();R.end();for(const p of pools)p.end()}

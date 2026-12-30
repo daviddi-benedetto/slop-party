@@ -47,9 +47,11 @@ function wake(from,mine=()=>true){for(const l of lamps)if(l.power&&!l.want&&mine
 /** Lights out (z:twist 'dark', the whole round): the lamps go one after the other, moon and sky sink, the eyes burn. A lamp wakes up again when somebody stands near it and dies down behind them. */
 const HOLD=[6.5,11],folk=[];let sunk=false;
 function held(l){let d=99;for(const a of folk){const q=Math.hypot(a.pos.x-l.p.x,a.pos.z-l.p.z)+Math.max(0,Math.abs(a.pos.y+2-l.p.y)-4);if(q<d)d=q}return 1-smooth((d-HOLD[0])/(HOLD[1]-HOLD[0]))}
-/** Air, mist and reflections of the sky follow; at 0 everything is exactly as the map's sky asks. */
-function sink(g){const E=G.engine,F=E?.haze?.uniforms,s=E?.skyDef;if(!F||!s?.night)return;if(!g&&!sunk)return;sunk=g>0;F.get('uFog').value.set(s.fog?.color??s.horizon).multiplyScalar(1-.72*g);if(s.mist){F.get('uMistCol').value.set(s.mist.color??0x8fb0e8).multiplyScalar(.6*(1-.72*g))}
- if(E.scene&&E.envK)E.scene.environmentIntensity=E.envK*(1-.6*g);const e=G.fx?.horde?.edge;if(e){e.eyes.value=1+1.1*g;e.rim.value.w=RIM*(1+.12*g);e.own.value=.05+.02*g}if(halo)halo.material.uniforms.uDark.value=g}
+/** The sky, the air, the mist and what shiny things reflect sink with it; at 0 everything is exactly as the map's sky asks (kept: the sky's own colours, and whose they are). */
+const SKY=['uTop','uHor','uGround','uSunCol','uLit','uShade'],kept={def:null,c:SKY.map(()=>new THREE.Color())};
+function sink(g){const E=G.engine,F=E?.haze?.uniforms,s=E?.skyDef;if(!F||!s?.night)return;if(!g&&!sunk)return;const U=E.sky?.u;if(U&&kept.def!==s){kept.def=s;SKY.forEach((k,i)=>kept.c[i].copy(U[k].value))}sunk=g>0;const d=1-.74*g;
+ if(U)SKY.forEach((k,i)=>U[k].value.copy(kept.c[i]).multiplyScalar(d));F.get('uFog').value.set(s.fog?.color??s.horizon).multiplyScalar(d);if(s.mist)F.get('uMistCol').value.set(s.mist.color??0x8fb0e8).multiplyScalar(.6*d);if(!g)kept.def=null;
+ if(E.scene&&E.envK)E.scene.environmentIntensity=E.envK*(1-.8*g);const e=G.fx?.horde?.edge;if(e){e.eyes.value=1+1.1*g;e.rim.value.w=RIM*(1-.1*g);e.own.value=.05+.01*g}if(halo)halo.material.uniforms.uDark.value=g;Z.gloom=g}
 const RIM=.62;
 /** How strong the round's opening swell is at second t: the lamps draw a breath, then rise above their usual strength and settle. */
 const swell=t=>t>2.4?0:t<.35?-.7*smooth(t/.35):t<.9?-.7+1.1*smooth((t-.35)/.55):.4*(1-smooth((t-.9)/1.5));
@@ -60,8 +62,8 @@ export function step(dt){if(!lamps.length&&!pool)return;const t=G.time;mood.t+=d
   if(k){k*=1+sw-.55*shake*wave(l,t)-.4*mood.dip;if(l.candle)k*=.9+.1*Math.sin(t*7+l.seed*50)*Math.sin(t*3.1+l.seed*9);else if(l.seed<.12&&(t*.13+l.seed*31)%1<.09)k*=.45+.55*wave(l,t)}
   if(gl>0){l.held+=(held(l)-l.held)*(1-Math.exp(-3.2*dt));const own=clamp(gl*1.9-l.seed*.9,0,1),die=own<1?smooth(own)*(.6+.4*wave(l,t)):1;k*=1-die*(1-l.held*.95)*.96}else l.held=1;      // each at its own moment, with one last tremble
   l.k=l.src.k=Math.max(0,k);l.now.copy(l.c);if(mood.mix>0&&mood.tint)l.now.lerp(mood.tint[(l.seed*97|0)%mood.tint.length],mood.mix*.6)}
- if(fill){const p=mood.power;fill.color.setHex(0x9a94ea).lerp(_w.setHex(0xffc792),p*.8);fill.intensity=(.45+.35*p)*(1-.6*sky)}
- G.engine?.nightMood?.((1+.3*Math.max(0,sw))*(1-.35*sky),(1+.12*sw+.16*mood.power)*(1-.58*sky));sink(sky);glows()}
+ if(fill){const p=mood.power;fill.color.setHex(0x9a94ea).lerp(_w.setHex(0xffc792),p*.8);fill.intensity=(.45+.35*p)*(1-.75*sky)}
+ G.engine?.nightMood?.((1+.3*Math.max(0,sw))*(1-.5*sky),(1+.12*sw+.16*mood.power)*(1-.8*sky));sink(sky);glows()}
 
 /* ---------- 4. Halos: round every lamp, and in the eyes of far zombies ---------- */
 function makeHalo(){const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);const n=LAMPS+EYES*2;for(const k of['iP','iC'])g.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(THREE.DynamicDrawUsage));g.instanceCount=0;

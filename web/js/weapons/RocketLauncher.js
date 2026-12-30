@@ -15,7 +15,7 @@ function rocket(k,s=1,fins=true){const {C,mesh,plastic,metal,rbox,torus}=k,g=new
  for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;g.add(mesh(k.ball(.0085,10),brass,Math.cos(a)*.0885,Math.sin(a)*.0885,-.013))}   // rivets on the shoulder that faces you
  if(fins)for(let i=0;i<4;i++){const f=new k.THREE.Group();f.add(mesh(k.extrude([[-.08,.04],[-.13,.04],[-.185,.088],[-.185,.104],[-.155,.104],[-.115,.075]],.008,.004,2).rotateY(Math.PI/2),i%2?cream:red));f.rotation.z=(i+.5)*Math.PI/2;g.add(f)}
  g.scale.setScalar(s);return k.bake(k.group(g))}
-export default {id:'RocketLauncher',name:'Rocket Launcher',desc:'Three rockets that fly\nstraight to the point',tier:3,cls:'heavy',
+export default {id:'RocketLauncher',name:'Rocket Launcher',desc:'Three rockets that fly\nstraight where you point',tier:3,cls:'heavy',
  auto:false,aim:'zoom',recoil:[5.4,.6],rpm:45,damage:125,head:1,mag:3,reload:2.8,equip:.6,spread:.5,pellets:1,knock:3,range:110,move:.88,
  proj:{kind:'rocket',color:0xff7a2a,speed:38,gravity:.4,radius:.1,life:3.5,explode:3.4,spin:7,trail:{color:0xfff1d6,width:.16,life:.7},build:k=>rocket(k,1.3)},
  hip:[.262,-.31,-.42],hipRot:[0,-.02,0],adsDist:.46,zoom:.8,kick:3,

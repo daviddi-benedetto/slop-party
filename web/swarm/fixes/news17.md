@@ -1,0 +1,11 @@
+LEAD tip strip on the knockout stamp DONE stamp, "got you" and news step aside for a tip of zend.js. 540 lines, alone: one line of tip starts at 469, stamp ends at 459; two lines 455 against 447
+LEAD "Streak over" on the score race DONE news starts at 90 of 540 lines, the numbers under the heads end at about 77 (it began at 83 in Castle-dead.jpg)
+cardshow#2 DONE (my half) name, "x2" and what it does, 2.4 s, under the race (reel6/Suburb-back.jpg)
+firstfive#6 HALF the sentence of the mode stands under its name on every load; not repeated as the first joke, it would be there twice. No fresh picture of it
+hud15#1 split14#4 DONE all news starts under the race, worked out from its size today; 0 crossings with 1, 2, 4 and 6 people at 1080 (3 and 5 not run)
+hud15#8 split14#2 DONE with 3 to 6 people one low row at 31.5 %, above health, bullets and the row of cards; with 2 at 20.5 % (it lay on the cards). 0 crossings with 2 and 6 people; 4 was measured at 27 %, before the last move up
+hud15#9 DONE 28 px and 3 rows (1 or 2 people), 24 px and 2 rows (3 to 6); rows without you 3.5 s; the row that leaves fades at once
+hud15#3 lead#5 DONE (my half) "You are down"; notes and tips no longer cross; alone there is one queue, so never two notes on each other. Zombies news stands at 28 to 30 %, under the round words
+EVENTS DONE own words of matchpoint and lead, halfway, comeback, z:gift, "off the wall" (bank). z:twist: NO, zhud.js already says it
+NEW: [A] js/ui/zend.js: with 6 people a tip in the upper middle view lies ON the score race (tip 38-120, race about 15-70 of 1080) and in the upper right view UNDER the feed. SEEN in /tmp/news17/tip-n6-1080-C.jpg. .zt.up{top:7vh of the view} has to start below the race in upper views (banners.js --race, .wd-seat.cn). My "0 crossings" compare my words with health, bullets, race and with each other, and stamp and notes with tips; they do NOT compare a tip with the race or with the feed.
+UNSEEN: the stamp above a real tip in a real match (my one run of the real game got no turn in 270 s; measured on the test page with a tip in zend.js's style). Zombies news below the round words in a real night. "Off the wall", gift and comeback lines. Loading sentence.

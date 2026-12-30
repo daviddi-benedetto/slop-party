@@ -54,7 +54,7 @@ function picture(){for(const id in ui.pics)ui.pics[id].classList.toggle('on',id=
 function sync(){if(!el)return;const d=dressing();el.classList.toggle('dress',d);rows();label();joinHint();layout()}
 /** The column takes the left quarter; the characters stand in the middle of what is left. */
 function layout(){W=innerWidth;H=innerHeight;rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||12;const on=dressing(),low=W>=H&&H/rem<51;el.classList.toggle('low',low);
- if(W/H<1)stage.frameStage(.5,on?.2:.27,on?5.2:6.3);else if(low)stage.frameStage(on?.775:Math.min(.83,(41*rem/W+1)/2),on?.45:.42,on?3:3.75);else stage.frameStage(on?.635:.645,.43,on?3:3.5)}
+ if(W/H<1)stage.frameStage(.5,on?.2:.27,on?5.2:6.3);else if(low)stage.frameStage(on?.775:Math.min(.83,(41*rem/W+1)/2),on?.45:.42,on?3:3.75);else{const c=ui.col?.offsetWidth?(ui.col.offsetLeft+ui.col.offsetWidth)/W:0;stage.frameStage(on?.635:Math.min(.75,Math.max(.645,(c+1)/2)),.43,on?3:3.5)}}   // 4:3: nobody stands behind the column
 
 const CSS=`.mn{position:absolute;inset:0;pointer-events:none;overflow:hidden}.mn>*{pointer-events:auto}
 .mn-stage{position:absolute;inset:0;cursor:grab;touch-action:none}.mn-stage:active{cursor:grabbing}
@@ -107,7 +107,7 @@ export async function init(root){const [logo]=await Promise.all([mark(),document
  ui.tags=h('div.mn-tags');ui.join=h('div.mn-join',{hidden:true});
  cz=wardrobe.create({stage,change:(s,how)=>people(how,s),
   close(s){calm.set(s,.25);sync();people();if(s===seats[0]&&scope)(back?.isConnected&&!back.hidden?back:ui.cz).focus({preventScroll:true})}});
- el=h('div.mn',{hidden:true},catcher,ui.tags,h('div.mn-col',logo,ui.play,ui.cz,panel({class:'mn-set',screws:false},ui.mode,ui.kills,ui.map,ui.bots,ui.diff),h('div.mn-two',gear,quit)),ui.join,cz.el);root.append(el);
+ el=h('div.mn',{hidden:true},catcher,ui.tags,ui.col=h('div.mn-col',logo,ui.play,ui.cz,panel({class:'mn-set',screws:false},ui.mode,ui.kills,ui.map,ui.bots,ui.diff),h('div.mn-two',gear,quit)),ui.join,cz.el);root.append(el);
  for(const s of seats)seatUp(s);picture();sync();people();
  bus.on('join',({seat})=>{seatUp(seat);calm.set(seat,.4);if(el.hidden)return;sync();people('join')});bus.on('leave',({seat})=>{if(el.hidden)return;sync();people('leave')});
  bus.on('device',e=>{save('lastDevice',e.device==='pad'?'pad':'');if(!el.hidden)joinHint()});for(const n of['gamepadconnected','gamepaddisconnected'])addEventListener(n,()=>el.hidden||joinHint());addEventListener('resize',()=>el.hidden||layout());bus.on('play',hide);

@@ -24,7 +24,7 @@ function cord(THREE,dir,off,z0,z1,turns){const N=84,P=[],I=[],S=[[-1,-.5],[-.8,.
  for(let i=0;i<N;i++)for(let j=0;j<K-1;j++){const a=i*K+j,c=a+K;I.push(a,a+1,c,a+1,c+1,c)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();return g}
 
-export default {id:'LaserKatana',name:'Laser Katana',desc:'Wide sweeping cuts\naim to block, time it to bat shots back',tier:2,cls:'melee',
+export default {id:'LaserKatana',name:'Laser Katana',desc:'Wide sweeping cuts\naim to block and bat shots back',tier:2,cls:'melee',
  auto:false,aim:'zoom',recoil:[0,0],rpm:176,damage:84,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.3,range:2.9,move:1.15,
  proj:{kind:'melee',color:HOT},melee:{reach:2.9,arc:100,time:0.34,style:'slash'},
  hip:[.285,-.215,-.47],hipRot:[.84,.36,-.56],adsDist:.4,zoom:.86,kick:1.1,

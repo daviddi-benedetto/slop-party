@@ -1,0 +1,15 @@
+# deal17: the cards (js/ui/draft.js, the hand in js/game/zombies/rounds.js)
+cardshow#1 DONE 15 clicking robots in the page (4 to 10 clicks a second, 3 phases each): first card taken at 1.60 to 2.00 s, reviewer measured .43 to .60 s before. One single click at .72 s takes at once, at .5 s it is refused and the card shakes. Number keys from .45 s. In split screen only A takes, not RT (code only).
+cardshow#3 DONE the head says "Zuri got you" in the rival's colour with the gun beside it, "You got yourself" for own faults, "OOPS!" for a plain fall, name only in narrow views. Pictures p1493, p1503, /tmp/deal17/d1.jpg.
+cardshow#4 DONE a line that starts with a number shows it alone, up to 1.9 times the word size, green or red. 1 and 6 people and an upright phone looked at, nothing runs over.
+cardshow#5 DONE the best card lands last (.22 s later, back to you, light in its own colour), flash .45 for .26 s, all lie after about .6 s.
+cardshow#6 DONE card in hand 0, 1, 2 -> the clock gives 0, 1, 2 (at 11.9 of 12 s). Nothing in hand: the match chooses as before. New: a press in the last .3 s counts at once, before the clock could hand out another card (tested at .23 and .15 s).
+cardshow#7 DONE round A (cross on Sony, B on Nintendo) on the selected card of a pad person; the keyboard person keeps 1 2 3 (p1503). Sony and Nintendo caps from the code only.
+cardshow#8 DONE views lower than 400 px: small head, leaves after 1.6 s, the clock brings it back for the last 5 s (p1503). HALF on an upright phone (720 high): there the head stays on the tops of the first two toys.
+cardshow#9 DONE a narrow gun card says "Gun"; "Swaps your Rattler" when you carry a found gun.
+cardsB#10 DONE (my side) the card uses stats.js cardText(a,id): second Bubble Shield says "returns after 7.2 s instead of 12" (/tmp/deal17/d1.jpg).
+hud15#2 DONE by a better idea: Zombies uses the same full-view hand as Rounds, the small styles are deleted. Tested on a test page with the real rounds.js + draft.js: waits while you shoot, opens in calm, key 1 gives card 1, the clock gives the card in hand. In Node with 1 and 4 people: 0 hits while open, open 8.0 s at most, 6 s left to shop, next round never starts under it, cards arrive in a.cards, 0 errors. It never opens in a fight: whoever lay on the floor all break gets a card by chance. The announced "Next round in N seconds" now counts the cards in (15.5 s, less if all have picked).
+zearly#1, zfriends#1 #2 #5, zlate14#2 #3: not mine (rounds.js outside hands()), not touched.
+cardInfo(id) for banners.js: {name, text, color, rarity, line}, in place.
+NEW: [C] js/ui/draft.js: "x1" on a card means "you own one"; next to "40% more" it can read like a factor.
+UNSEEN: the Zombies hand in the running game: two picture requests failed (stopped after 150 s, then more than 300 s in the queue). So nobody has seen the blur and HUD behind it, nor the zhud line "Round N done" together with the head "Round N done". Also unseen: pad caps for Sony and Nintendo, deal at a real frame rate, the sounds by ear.
