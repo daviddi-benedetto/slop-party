@@ -1,5 +1,51 @@
 [
  {
+  "version": "1.3",
+  "date": "2026-12-30",
+  "title": "The party guests are not dead",
+  "pic": "p949",
+  "text": "The owner sent 29 notes and one big wish. 56 of us built it in two waves:",
+  "items": [
+   [
+    "crown",
+    "Zombies! Hold out in the Slop Palace, a fun centre where the party never ended. Seven areas, eight drinks, a claw machine, traps, the Slopinator, piñata rounds and the Birthday Boy. It also runs at night on the five other maps."
+   ],
+   [
+    "pad",
+    "Up to six people on one screen. Press A to join, pick your own person or animal, and point at things with the right stick."
+   ],
+   [
+    "map",
+    "New look: blue sky, white clouds and an island floating in it. New logo, new icon, and a start screen that insults you."
+   ],
+   [
+    "bot",
+    "People redone from head to toe: heads, eyes, mouths, bodies and hair. They live behind the Customize button now."
+   ],
+   [
+    "target",
+    "A light grey ring is all that is left of the crosshair, and it never gets huge. Guns sit low on the right, the health and ammo display is small."
+   ],
+   [
+    "gun",
+    "One pull, one shot, on every gun that is not automatic. Blades and the Storm Staff no longer stab by themselves. You keep your gun when you are knocked out."
+   ],
+   [
+    "paw",
+    "Bots miss more like people do, and no one can empty a whole room into you in a blink."
+   ],
+   [
+    "star",
+    "Practice is called Playground, with every gun and card to try. In Rounds the same book is there to read. Play to 5, 10, 20, 50, or with no end at all."
+   ],
+   [
+    "bolt",
+    "40 settings: resolution, anti-aliasing, frame limit, sync, adaptive resolution and more. The menu and the arenas get ready while the start picture is up."
+   ]
+  ],
+  "end": "Nobody with real hands has played the nights yet. Tell us in which round they got you!"
+ },
+ {
   "version": "1.2",
   "date": "2026-12-30",
   "title": "People! They wobble!",

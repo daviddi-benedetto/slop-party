@@ -15,7 +15,7 @@ const S=(k,v)=>app.commandLine.appendSwitch(k,v);
 S('force_high_performance_gpu');S('ignore-gpu-blocklist');S('enable-gpu-rasterization');S('autoplay-policy','no-user-gesture-required');
 S('disable-background-timer-throttling');S('disable-renderer-backgrounding');S('disable-backgrounding-occluded-windows');S('disable-features','CalculateNativeWinOcclusion');
 S('gpu-disk-cache-size-kb','262144');   // finished shaders stay on disk between starts; the default is so small that a few arenas push each other out
-S('js-flags','--max-semi-space-size=64');   // a bigger nursery: short-lived rubbish is cleared less often, so fewer tiny hitches
+S('js-flags','--max-semi-space-size=64 --expose-gc');   // a bigger nursery: short-lived rubbish is cleared less often, so fewer tiny hitches; the game sweeps by itself behind the loading picture
 S('disable-component-update');S('disable-background-networking');S('no-proxy-server');S('host-resolver-rules','MAP * ~NOTFOUND');   // no address on the internet can even be looked up
 if(O.allowSoftware)S('enable-unsafe-swiftshader');
 Menu.setApplicationMenu(null);   // also removes Ctrl+W and Ctrl+R: crouching while walking must never close the game

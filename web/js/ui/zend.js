@@ -39,7 +39,8 @@ export function update(dt){const on=Z.on&&G.mode==='zombies'&&G.phase==='play';i
 // ---------------------------------------------------------------- the picture: a small cream strip, the button drawn as on the pad
 const CSS=`
 .zt{position:absolute;left:50%;bottom:calc(var(--vh,1vh)*5);translate:-50% 0;max-width:min(calc(var(--vw,1vw)*52),34em);display:flex;align-items:center;gap:.6em;padding:.5em .95em .58em .7em;border-radius:.85em;pointer-events:none;font:600 clamp(13px,calc(var(--vh,1vh)*1.6),30px)/1.25 var(--font);color:var(--ink,#2e333d);background:linear-gradient(#fffaf0,#fff1d6 45%);box-shadow:inset 0 .1em 0 #fff,0 .2em 0 var(--cream-side,#d9bd8a),0 .7em 1.1em rgba(8,16,34,.35);text-wrap:balance;animation:zt-in .34s var(--pop,cubic-bezier(.3,1.5,.5,1)) backwards;transition:opacity .16s,transform .16s ease-in}
-.seat[data-n="3"] .zt,.seat[data-n="4"] .zt,.seat[data-n="5"] .zt,.seat[data-n="6"] .zt,.seat[data-n="2"] .zt{max-width:calc(var(--vw,1vw)*64);font-size:clamp(13px,calc(var(--vh,1vh)*2.5),26px)}
+.seat[data-n="3"] .zt,.seat[data-n="4"] .zt,.seat[data-n="5"] .zt,.seat[data-n="6"] .zt{max-width:calc(var(--vw,1vw)*64);font-size:clamp(13px,calc(var(--vh,1vh)*2.5),26px)}
+.seat[data-n="2"] .zt{max-width:calc(var(--vw,1vw)*52);bottom:calc(var(--vh,1vh)*12);font-size:clamp(13px,calc(var(--vh,1vh)*1.9),24px)}
 .zt>i{flex:none;display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:#3f74b8;color:#fff}.zt>i .sp-ico{width:1em;height:1em}.zt .sp-key{font-size:.86em;margin:0 .15em;vertical-align:middle;margin-top:-.3em}
 .zt.ok>i{background:#4c9f36;animation:zt-ok .3s var(--pop,ease-out)}.zt.bye{opacity:0;transform:translateY(.8em)}
 @keyframes zt-in{from{transform:translateY(1.6em) scale(1.06,.8);opacity:0}}@keyframes zt-ok{from{transform:scale(1.7) rotate(-25deg)}}@media(prefers-reduced-motion:reduce){.zt{animation-duration:.01s}}`;

@@ -17,10 +17,10 @@ echo "checksum ok ($SUM, same on GitHub and npm)"
 APP="$WORK/Slop Party";mkdir "$APP";unzip -q "$CACHE/$V/$ZIP" -d "$APP";mv "$APP/electron.exe" "$APP/Slop Party.exe"
 rm -f "$APP/resources/default_app.asar";find "$APP/locales" -name '*.pak' ! -name 'en-US.pak' -delete;mv "$APP/LICENSE" "$APP/LICENSE.electron.txt"
 cp -r "$HERE/app" "$APP/resources/app"
-G="$APP/resources/game";mkdir "$G";(cd "$WEB" && cp -r index.html js audio fonts vendor "$G/");rm -f "$G/js/view.js"
+G="$APP/resources/game";mkdir "$G";(cd "$WEB" && cp -r index.html js audio fonts vendor "$G/" && mkdir "$G/img" && cp -r img/cards "$G/img/");rm -f "$G/js/view.js"
 VER=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$HERE/app/package.json")
 echo "{\"version\":\"$VER\",\"built\":\"$(date -u +%FT%TZ)\",\"files\":$(find "$G" -type f | wc -l)}" > "$G/version.json"
-[ -s "$G/index.html" ] && [ -s "$G/js/main.js" ] || { echo "the game files are missing";exit 1; }
+[ -s "$G/index.html" ] && [ -s "$G/js/main.js" ] && [ -s "$G/img/cards/sheets.json" ] || { echo "the game files are missing";exit 1; }
 find "$G/js" -name '*.js' -print0 | while IFS= read -r -d '' f;do sed -n p "$f" > "$WORK/check.mjs";node --check "$WORK/check.mjs" || { echo "broken game file: ${f#"$G/"}";exit 1; };done
 node "$HERE/brand.mjs" "$CACHE/tools" "$APP/Slop Party.exe" "$HERE/icon.ico" "$VER"
 sed 's/$/\r/' "$HERE/READ ME FIRST.txt" > "$APP/READ ME FIRST.txt"
