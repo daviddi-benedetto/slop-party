@@ -168,7 +168,7 @@ const a_has=(a,id)=>!!id&&a.weapon.def?.id===id,taken=(u,me)=>team().some(o=>o!=
 // ---- the part ----
 let n=0;
 /** Everybody on the sofa's side who has a brain gets this one: also bots who come later, and the toy of a person who left. */
-function adopt(){for(const a of G.actors){if(a.horde||a.side===HORDE||!a.side)continue;for(const[o,k]of[[a,'bot'],[a._m,'brain']])if(o?.[k]instanceof Bot&&(!(o[k]instanceof Ally)||o[k].stand!==!!a.isMe)){const d=o[k].level;o[k]=new Ally(a,d);o[k].i=n++}}}
+function adopt(){for(const a of G.actors){if(a.horde||a.side===HORDE||!a.side)continue;for(const[o,k]of[[a,'bot'],[a._m,'brain']])if(o?.[k]instanceof Bot&&(!(o[k]instanceof Ally)||o[k].stand!==!!a.isMe)){const d=a.isMe?o[k].level:'normal';o[k]=new Ally(a,d);o[k].i=n++}}}
 const visits=new Map();
 export function start(){n=0;visits.clear();for(const d of doors())d.wish=0;adopt()}
 export function pre(){adopt()}

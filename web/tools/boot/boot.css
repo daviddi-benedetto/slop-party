@@ -1,0 +1,41 @@
+@font-face{font-family:BootNum;src:url(./fonts/LilitaOne.ttf);font-display:swap}@font-face{font-family:BootText;src:url(./fonts/Fredoka.ttf);font-weight:300 700;font-display:swap}
+html,body{margin:0;height:100%;overflow:hidden;background:#7fbdee;color-scheme:light;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}#game{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;pointer-events:none}
+/* boot picture: --b is 1% of the width, 19 px on a 1080p screen */
+#boot{--b:clamp(9.5px,min(1vw,1.7778vh),40px);--pop:cubic-bezier(.3,1.7,.5,1);position:fixed;inset:0;overflow:hidden;z-index:50;contain:strict;color:#2a3450;font:500 calc(var(--b)*1.2)/1.3 BootText,system-ui,sans-serif;cursor:default}
+#boot b,#boot i{display:block;font-style:normal;font-weight:inherit}#boot svg{display:block;width:100%;overflow:visible}#boot p,#boot h1{margin:0}
+.bt-sky{position:absolute;inset:0;background:linear-gradient(#4f9fe0,#7fbdec 34%,#bfe3fb 66%,#dceefa)}
+.bt-c{position:absolute;left:0;will-change:transform;animation:bt-drift var(--t) linear var(--o) infinite}@keyframes bt-drift{from{transform:translate3d(-45vw,0,0)}to{transform:translate3d(105vw,0,0)}}
+.bt-bank{position:absolute;left:-12vw;width:124vw;will-change:transform}
+.bt-bank1{top:57vh;animation:bt-sway 19s ease-in-out infinite alternate}.bt-bank2{top:72vh;animation:bt-sway 13s ease-in-out -4s infinite alternate-reverse}
+@keyframes bt-sway{from{transform:translate3d(-2.2vw,0,0)}to{transform:translate3d(2.2vw,1vh,0)}}
+/* logo: every piece is a layer as big as the whole logo and hops around its own feet */
+.bt-logo{position:absolute;left:50%;top:43%;width:calc(var(--b)*40);translate:-50% -50%;transform-origin:0 0}
+.bt-logo .slogo{width:100%}.bt-logo .slogo b{will-change:transform;animation:bt-hop 3.2s linear calc(.3s + var(--i)*.1s) infinite}.bt-l{position:absolute;inset:0}.bt-l>i{position:absolute;inset:0;will-change:transform;animation:bt-hop 3.2s linear calc(.3s + var(--i)*.1s) infinite}
+@keyframes bt-hop{0%{transform:none;animation-timing-function:ease-out}4%{transform:scale(1.07,.9);animation-timing-function:cubic-bezier(.2,.7,.4,1)}12%{transform:translate3d(0,-14%,0) scale(.96,1.06) rotate(-3deg);animation-timing-function:cubic-bezier(.6,0,.8,.4)}20%{transform:scale(1.09,.9);animation-timing-function:ease-out}26%{transform:translate3d(0,-2%,0) scale(.98,1.03) rotate(1.2deg)}32%{transform:none}66%{transform:rotate(1.1deg)}100%{transform:none}}
+.bt-splat{position:absolute;inset:0;transform-origin:50% 55%;will-change:transform;animation:bt-breathe 3.6s ease-in-out infinite alternate}@keyframes bt-breathe{from{transform:scale(.985,1.012)}to{transform:scale(1.02,.985)}}
+.bt-drop{position:absolute;will-change:transform;animation:bt-bob 2.2s ease-in-out calc(var(--i)*-.63s) infinite alternate}@keyframes bt-bob{from{transform:translate3d(0,-22%,0) scale(.94,1.05)}to{transform:translate3d(0,26%,0) scale(1.05,.95)}}
+/* joke card, bottom left */
+.bt-card{position:absolute;left:5vw;bottom:5vh;width:calc(var(--b)*28);box-sizing:border-box;display:flex;gap:.8em;align-items:flex-start;padding:.95em 1.15em 1.05em .95em;border-radius:1em;background:linear-gradient(#fffaf0,#fff1d6 45%);box-shadow:inset 0 .12em 0 #fff,0 .3em 0 #d9bd8a,0 .9em 1.6em #2a4a7033;rotate:-1.1deg;color:#2e333d}
+.bt-card>b{flex:none;padding:.22em .6em .26em;border-radius:.5em;background:linear-gradient(#ffd272,#ffb52e 60%);box-shadow:0 .16em 0 #c27a0e;font:400 .86em/1.1 BootNum,system-ui,sans-serif;letter-spacing:.03em;text-transform:uppercase;rotate:-2deg}
+.bt-card>div{display:grid;flex:1;align-items:center;min-height:2.6em}.bt-card p{grid-area:1/1;opacity:0;text-wrap:pretty;will-change:opacity,transform;animation:bt-joke 40s linear calc(var(--j)*4s - .4s) infinite}
+@keyframes bt-joke{0%{opacity:0;transform:translate3d(0,.5em,0);animation-timing-function:ease-out}.9%{opacity:1;transform:none}9.2%{opacity:1;transform:none;animation-timing-function:ease-in}10%{opacity:0;transform:translate3d(0,-.4em,0)}to{opacity:0}}
+/* what is going on, bottom right */
+.bt-load{position:absolute;right:5vw;bottom:5vh;width:calc(var(--b)*20)}
+.bt-rail{height:.42em;border-radius:1em;overflow:hidden;background:#2a345026;box-shadow:inset 0 .08em .1em #2a345022}
+.bt-fill,.bt-walk{transform:translate3d(-100%,0,0);transition:transform .5s cubic-bezier(.3,.8,.3,1);will-change:transform}#boot .bt-fill{height:100%;border-radius:1em;background:linear-gradient(#ffd272,#ffb52e 55%,#f59a1b)}
+.bt-walk{position:absolute;left:0;right:0;top:0}.bt-walk>i{position:absolute;right:-1.1em;bottom:-.16em;width:2.3em;transform-origin:50% 90%;will-change:transform;animation:bt-hopper .72s linear infinite}
+@keyframes bt-hopper{0%{transform:scale(1.12,.84);animation-timing-function:cubic-bezier(.2,.7,.4,1)}42%{transform:translate3d(0,-26%,0) scale(.95,1.07) rotate(5deg);animation-timing-function:cubic-bezier(.6,0,.8,.4)}84%{transform:scale(1,1)}100%{transform:scale(1.12,.84)}}
+.bt-load h1{display:flex;align-items:baseline;margin-top:.5em!important;font:400 1.42em/1.1 BootNum,system-ui,sans-serif;color:#1f2a47;white-space:nowrap}.bt-load span{display:flex;gap:.18em;margin-left:.28em}
+.bt-load span i{width:.24em;height:.24em;border-radius:50%;background:#ef5b4c;will-change:transform;animation:bt-dot 1s linear infinite}.bt-load span i:nth-child(2){background:#ffb52e;animation-delay:.14s}.bt-load span i:nth-child(3){background:#3f9be4;animation-delay:.28s}
+@keyframes bt-dot{0%,55%,100%{transform:none;animation-timing-function:cubic-bezier(.2,.7,.4,1)}26%{transform:translate3d(0,-150%,0);animation-timing-function:cubic-bezier(.6,0,.8,.4)}}
+.bt-load p{margin-top:.2em!important;font-size:.84em;color:#4a587a}
+/* something broke */
+.bt-oops{position:absolute;left:50%;bottom:5vh;translate:-50% 0;width:min(calc(var(--b)*44),92vw);box-sizing:border-box;padding:1.3em 1.6em 1.5em;border-radius:1.2em;background:linear-gradient(#fffaf0,#fff1d6 30%);box-shadow:inset 0 .12em 0 #fff,0 .35em 0 #d9bd8a,0 1.1em 2em #2a4a7040;color:#2e333d;animation:bt-in .45s var(--pop)}@keyframes bt-in{from{transform:translate3d(0,2em,0) scale(.96);opacity:0}}
+#boot .bt-oops h1{font:400 1.7em/1.1 BootNum,system-ui,sans-serif}#boot .bt-oops p{margin-top:.55em}#boot .bt-oops small{display:block;margin-top:.8em;font-size:.72em;color:#7a6f5c;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.bt-oops button{margin-top:.9em;padding:.42em 1.5em .5em;border:0;border-radius:.8em;background:linear-gradient(#ffd272,#ffb52e 45%);box-shadow:0 .26em 0 #c27a0e;font:400 1.15em/1.2 BootNum,system-ui,sans-serif;color:#2e333d;cursor:pointer;touch-action:manipulation}.bt-oops button:focus-visible{outline:.16em solid #2e333d;outline-offset:.2em}.bt-oops button:active{transform:translateY(.2em) scale(.98,.95);box-shadow:0 .06em 0 #c27a0e}
+#boot.bad .bt-card,#boot.bad .bt-load{display:none}#boot.bad .bt-logo{top:30%;width:calc(var(--b)*32)}
+/* the way into the menu: the sky lifts, the logo flies to its corner (js/ui/boot.js); until it lands the menu's own logo waits */
+html[data-boot] #ui .mn-logo{visibility:hidden}
+#boot.go{pointer-events:none}#boot.go .bt-sky{opacity:0;transition:opacity .75s ease-in-out .12s}#boot.go .bt-card,#boot.go .bt-load{opacity:0;transform:translate3d(0,3em,0);transition:transform .34s cubic-bezier(.5,0,.9,.5),opacity .3s}
+@media (max-aspect-ratio:1/1){#boot{--b:min(2.1vw,14px)}.bt-card,.bt-load{left:6vw;right:6vw;width:auto}.bt-card{bottom:calc(6vh + 8em)}.bt-c{scale:1.8}}
+@media (prefers-reduced-motion:reduce){.bt-l>i,.bt-walk>i,.bt-load span i,.bt-drop{animation:none}}

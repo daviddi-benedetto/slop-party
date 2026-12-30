@@ -74,7 +74,7 @@ ${JOKES}
 /** The living logo as text, for a page that has no scripts yet: put LOGO_CSS in a <style> and give .slogo a width. */
 export const LOGO_HTML=`<div class="slogo" role="img" aria-label="Slop Party">${living('b')}</div>`;
 
-const JELLY=[N,'scale(1.14,.84)','scale(.9,1.12)','scale(1.06,.95)','scale(.98,1.02)',N],HOP=[N,'scale(1.16,.78)','translateY(-7cqw) scale(.93,1.12)','translateY(0) scale(1.2,.76)','scale(.94,1.08)','scale(1.03,.97)',N];
+const keys=a=>a.map(transform=>({transform})),JELLY=keys([N,'scale(1.14,.84)','scale(.9,1.12)','scale(1.06,.95)','scale(.98,1.02)',N]),HOP=keys([N,'scale(1.16,.78)','translateY(-7cqw) scale(.93,1.12)','translateY(0) scale(1.2,.76)','scale(.94,1.08)','scale(1.03,.97)',N]);
 let css;
 /** logo({w,still,boop}) -> element. w: number (px) or CSS width. still: no life. boop(): called when a piece is poked. el.wobble() shakes all of it, el.poke(i,hop) one piece, el.lookAt(x,y) turns the guest's eyes. */
 export function logo({w,still:quiet,boop}={}){
