@@ -79,13 +79,15 @@ def plan(names,done,elapsed,last,limit=LIMIT):
         if n not in done:return n if elapsed+last*1.05<=limit else None
     return None
 
-def main(root,mapname,only):
+def main(root,mapname,only,air=''):
     from common import install,awake
     rep=os.path.join(root,'reports');os.makedirs(rep,exist_ok=True)
     for f in glob.glob(os.path.join(rep,'freeze*')):os.remove(f)
     exe=install(root)
-    if not awake():sys.exit('LOCKED: the PC shows its lock screen, nothing was tested')
-    time.sleep(12);t0=time.time();tmp=tempfile.mkdtemp(prefix='slopfreeze-');drive=os.path.splitdrive(root)[0].upper();soft=os.path.splitdrive(tmp)[0].upper()
+    if not air:
+        if not awake():sys.exit('LOCKED: the PC shows its lock screen, nothing was tested')
+        time.sleep(12)
+    t0=time.time();tmp=tempfile.mkdtemp(prefix='slopfreeze-');drive=os.path.splitdrive(root)[0].upper();soft=os.path.splitdrive(tmp)[0].upper()
     base=os.path.join(os.environ['APPDATA'],'Slop Party','profiles');known={n:(a,w) for n,a,w in RUNS};names=[n for n in known if not only or n in only];S={};done=[];last=60
     print(json.dumps({'map':mapname,'app on':drive,'settings and shaders on':os.path.splitdrive(base)[0],'temporary folder on':soft,'memory swapped to':pagefile(),'free on '+soft:round(shutil.disk_usage(tmp).free/1e9,1)}),flush=True)
     watch=Watch(sorted({drive,soft}));watch.start()
@@ -94,14 +96,14 @@ def main(root,mapname,only):
             n=plan(names,done,time.time()-t0,last)
             if not n:break
             done.append(n);args,what=known[n];go,data=exe,None
-            if not awake():print(n,'LOCKED, skipped',flush=True);continue
+            if not air and not awake():print(n,'LOCKED, skipped',flush=True);continue
             if n=='on-c':
                 need=sum(os.path.getsize(os.path.join(d,f)) for d,_,l in os.walk(os.path.dirname(exe)) for f in l)*1.2+1e9
                 if soft==drive or shutil.disk_usage(tmp).free<need:print(n,'skipped:','the app is on that disk already' if soft==drive else 'too little room',flush=True);continue
                 app=os.path.join(tmp,'app');shutil.copytree(os.path.dirname(exe),app);go=os.path.join(app,NAME);data=os.path.join(tmp,'profiles')
                 if os.path.isdir(os.path.join(base,'speedtest')):shutil.copytree(os.path.join(base,'speedtest'),os.path.join(data,'speedtest'),ignore=shutil.ignore_patterns('Singleton*','lockfile','reports'))
             o=os.path.join(rep,'freeze-'+n+'.json');tr=os.path.join(tmp,n+'.trace.json');t=time.time()
-            try:p=subprocess.run([go,'--profile=speedtest','--timeout=100','--out='+o,'--trace='+tr,'--auto='+mapname,'--mode=rounds','--bots=5','--bench=20',*(['--data='+data] if data else []),*args],timeout=130);code=p.returncode
+            try:p=subprocess.run([go,'--profile=speedtest','--timeout=100','--out='+o,'--trace='+tr,'--auto='+mapname,'--mode=rounds','--bots=5','--bench=20',*(['--offscreen='+air] if air else []),*(['--data='+data] if data else []),*args],timeout=130);code=p.returncode
             except subprocess.TimeoutExpired:code='hung'
             took=time.time()-t;last=max(took,last if len(done)>1 else 0);S[n]={'what':what,'took':round(took),'exit':code,'trace':tr if os.path.exists(tr) else None}
             try:r=json.load(open(o,encoding='utf8'));S[n]['bench']=r.get('bench') or {};S[n]['gpu']=(r.get('gpu') or {}).get('renderer');S[n]['errors']=(r.get('errors') or [])[:4]
@@ -154,6 +156,6 @@ def verdict(S):
     if 'normal-2' in R and R['normal-2']['sum']<R['normal']['sum']*.4:o.append('Careful: the second normal run froze far less than the first. Things prepared in the first run were kept, so the runs in between profit too.')
     return'\n'.join(o)
 if __name__=='__main__':
-    a=sys.argv[1:]
+    a=[x for x in sys.argv[1:] if x!='offscreen']   # 'offscreen' at the end: 4K into an invisible window, for when the TV is off or somebody uses the PC
     if not a:sys.exit(__doc__)
-    main(os.path.abspath(a[0]),a[1] if len(a)>1 else 'Suburb',a[2].split(',') if len(a)>2 else None)
+    main(os.path.abspath(a[0]),a[1] if len(a)>1 else 'Suburb',a[2].split(',') if len(a)>2 else None,'3840x2160' if 'offscreen' in sys.argv else '')
