@@ -1,6 +1,6 @@
 // Match flow for Practice and Rounds: who plays, where they start, score, the card draft, coming back, winning and the silly awards.
 import {Vector3} from 'three';
-import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';import {PRESETS,randomLook,sanitize,lookKey} from '../characters/look.js';
+import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {seatOf,home} from './seats.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';import {PRESETS,randomLook,sanitize,lookKey} from '../characters/look.js';
 const M={};                                                          // the other game modules, loaded softly: a broken one must not stop the match
 const FILES={stats:'./stats.js',combat:'./combat.js',bot:'./bot.js',puppet:'./puppet.js'};
 /** Team colours, strongest contrasts first. startMatch({team}) takes an index into this list or a hex colour. */
@@ -25,21 +25,24 @@ const newFun=()=>({longest:0,silly:0,melee:0,blast:0,heads:0,guns:{},best:0,wall
 export async function startMatch(o={}){
  clearMatch();
  await Promise.all(Object.entries(FILES).map(async([k,p])=>{if(!M[k])try{M[k]=await import(p)}catch(e){console.error('match: '+p,e.message)}}));
- const mode=o.mode==='rounds'?'rounds':'practice',n=clamp(Math.round(o.bots??5),mode==='rounds'?1:0,7);
+ const mode=o.mode==='rounds'?'rounds':'practice',n=clamp(Math.round(o.bots??5),mode==='rounds'&&G.seats.length<2?1:0,8-G.seats.length);
  G.mode=mode;G.slow=1;G.paused=false;G.draft=null;
  const mt=G.match={target:mode==='rounds'?(o.target>0?o.target:10):0,time:0,leader:null,point:null,winner:null,difficulty:o.difficulty||'normal',table,draft:null,podium:null,awards:null,opts:o,_called:new Set(),_three:false,_cd:null,_over:-1,_done:false};
  // you first, then rivals: every animal and every colour appears once
  const myChar=o.char==='Person'&&G.chars?.Person||CHARS.includes(o.char)?o.char:'Bear',near=TEAMS[o.team]||(o.team>7?TEAMS.reduce((p,q)=>gap(q.c,o.team)<gap(p.c,o.team)?q:p):TEAMS[0]),mine={name:near.name,c:o.team>7?o.team:near.c};   // the menu's shades differ a little: no rival may get your green
  const chars=shuffle(CHARS.filter(c=>c!==myChar)),teams=TEAMS.filter(t=>t!==near);
  const list=[makeActor({isMe:true,name:o.name||'You',char:myChar,look:myChar==='Person'?sanitize(o.look):undefined,team:mine.c,teamName:mine.name})];
+ G.seats[0].actor=list[0];                                             // the others on the sofa: their own character and colour, or a surprise
+ for(const s of G.seats.slice(1)){const c=s.char&&(s.char!=='Person'||G.chars?.Person)?s.char:chars.pop(),k=TEAMS.reduce((p,q)=>gap(q.c,s.team)<gap(p.c,s.team)?q:p),j=teams.indexOf(k);if(j>=0)teams.splice(j,1);
+  const a=makeActor({isMe:true,name:s.name||'Player '+(s.i+1),char:c,look:c==='Person'?sanitize(s.look):undefined,team:s.team,teamName:k.name});s.actor=a;list.push(a)}
  const twin=list[0].look&&lookKey(list[0].look),crowd=shuffle(PRESETS.filter(p=>lookKey(p)!==twin)),odd=Math.random()<.5?1:0;   // every second rival is a person: a familiar face or somebody nobody has met
  for(let i=0;i<n;i++){const c=chars[i%chars.length],t=teams[i%teams.length],look=G.chars?.Person&&i%2===odd?(Math.random()<.5?crowd.pop():rival(list)):null;list.push(makeActor({name:look?look.name:G.chars?.[c]?.name||NAMES[c],char:look?'Person':c,look:look||undefined,team:t.c,teamName:t.name}))}
  for(const a of list){a.gun=START;a.fun=newFun();a._m={dead:-1,wait:0,hand:null,handAt:0,pickAt:-1,picked:false,nemesis:null,hitBy:null,hitT:-99,koT:-99,chain:0,lost:0,wx:0,wz:0,card:null,brain:null}}
- G.actors.length=0;G.actors.push(...list);G.me=list[0];
+ G.actors.length=0;G.actors.push(...list);home();
  for(const a of list){place(a,true);revive(a,true)}
  for(const a of list){
   if(M.puppet)try{a.puppet=new M.puppet.Puppet(a)}catch(e){console.error('puppet '+a.char,e)}
-  if(!a.isMe&&M.bot)try{a.bot=new M.bot.Bot(a,mt.difficulty)}catch(e){console.error('bot',e)}}
+  if((!a.isMe||seatOf(a)?.auto)&&M.bot)try{a.bot=new M.bot.Bot(a,mt.difficulty)}catch(e){console.error('bot',e)}}
  if(mode==='rounds'){G.phase='countdown';mt._cd={t:-T.LEAD,n:4};for(const a of list){a._m.brain=a.bot;a.bot=new Hold(a)}}
  // Practice stays in 'loading' until main.js has drawn the first picture, then plays at once
  for(const a of list)bus.emit('spawn',{a,first:true})}
@@ -48,7 +51,7 @@ export async function startMatch(o={}){
 export function clearMatch(){
  if(G.match?.draft||G.draft)bus.emit('drafted',{a:G.me,id:null});
  for(const a of G.actors)try{a.puppet?.dispose?.()}catch(e){console.error('puppet dispose',e)}
- G.actors.length=0;G.me=null;G.match=null;try{M.combat?.clearProjectiles?.()}catch(e){console.error('clearProjectiles',e)}}
+ G.actors.length=0;for(const s of G.seats)s.actor=null;home();G.match=null;try{M.combat?.clearProjectiles?.()}catch(e){console.error('clearProjectiles',e)}}
 
 /** Play the same match again. */
 export const rematch=()=>bus.emit('play',G.playOpts||G.match?.opts||{mode:G.mode});

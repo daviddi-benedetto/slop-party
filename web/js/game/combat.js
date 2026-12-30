@@ -10,6 +10,7 @@ const V=()=>new Vector3(),UP=new Vector3(0,1,0);
 const eye=V(),aim=V(),dir=V(),muz=V(),t1=V(),t2=V(),t3=V(),ax=V(),ay=V(),org=V(),end=V(),chest=V(),push=V(),hp0=V(),hp1=V();   // scratch
 const KNOCK=3.5,LEAP=9,SHIELD_COS=Math.cos(75*DEG),GUARD_COS=Math.cos(60*DEG);
 const SOFT=new Set(['burn','poison','thorns']);               // no shove, not blockable, sets nothing else off
+import {seatOf} from './seats.js';
 let viewMuzzle=null;import('./viewmodel.js').then(m=>viewMuzzle=m.muzzleWorld||null).catch(()=>{});
 const BUFFER=.2;                                              // a press this early (s) still counts
 const later=[];const after=(t,fn)=>later.push({t,fn});        // rare delayed things (echo shield, chain-reaction blasts)
@@ -25,7 +26,7 @@ const legs=(d,v,p)=>d?.limb&&p.y<v.pos.y+v.height*.4?d.limb:1;
 const hue=d=>d?.proj?.color??0xffb060;
 /** Where the shot seems to leave the gun: view model for you, the toy's gun for the others, else a good guess. */
 function muzzle(a,out){
- if(a.isMe&&viewMuzzle&&!G.rig?.third){const r=viewMuzzle(out,true);if(r!==false&&Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
+ if(a.isMe&&viewMuzzle&&!seatOf(a)?.rig?.third){const r=viewMuzzle(out,true,a);if(r!==false&&Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
  const p=a.puppet;if(!a.isMe&&p?.muzzleWorld){p.muzzleWorld(out,true);if(Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
  const s=a.scale||1,c=Math.cos(a.yaw),n=Math.sin(a.yaw);
  return out.copy(eye).addScaledVector(aim,.6*s).add(t3.set(c*.2*s,-.17*s,-n*.2*s))}

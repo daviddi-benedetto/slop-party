@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {EffectComposer,RenderPass,EffectPass,Effect,EffectAttribute,BlendFunction,BloomEffect,SMAAEffect,SMAAPreset,EdgeDetectionMode,FXAAEffect} from 'postprocessing';
 import {N8AOPostPass} from 'n8ao';
-import {G} from './game/state.js';import {bus,clamp,damp,DEG} from './util.js';import {Blur} from './fx/blur.js';import {Sky,SKY_GLSL,lookOf,dropSkies} from './fx/sky.js';import {GpuClock,probe} from './bench.js';
+import {G} from './game/state.js';import {seatOf,withSeat} from './game/seats.js';import {bus,clamp,damp,DEG} from './util.js';import {Blur} from './fx/blur.js';import {Sky,SKY_GLSL,lookOf,dropSkies} from './fx/sky.js';import {GpuClock,probe} from './bench.js';
 
 /* ---------- 1. Sun rig shader: switched on only in scenes with exactly three shadow lights (ours); menus and card pictures keep stock lighting ---------- */
 const RIG='defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3',SC=THREE.ShaderChunk;
@@ -125,13 +125,13 @@ export class Engine{
   this.mid=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});   // the depth texture hangs on the first buffer, so the pass that reads it must write elsewhere
   this.aaPasses={};this.lensPass=new EffectPass(this.camera,this.lens);C.addPass(this.lensPass);
   r.autoClear=true;                    // the composer turns this off; the menu stage needs it
-  G.renderer=r;G.scene=S;G.camera=this.camera;G.engine=this;
+  G.renderer=r;G.scene=S;G.engine=this;
   this.scale=1;this.autoScale=!navigator.webdriver;this.fps=60;this._drop=0;this._n=0;this._t=performance.now();this._p={late:0,load:0,calm:0,hold:2,age:0,up:false,cap:2,capT:0,rest:60,wait:15,from:null};this.gpu=new GpuClock(r.getContext());this._statics=[];
-  this.hurt=0;this.dash=0;this.pop=0;this.grey=0;
-  this.setSky({});this.setQuality(G.settings?.quality||'high');
-  bus.on('hit',e=>{if(e.v&&e.v===G.me)this.hurt=Math.min(1,this.hurt+.25+(e.dmg||0)/70);});
-  bus.on('dash',e=>{if(e.a&&e.a===G.me)this.dash=1});bus.on('pad',e=>{if(e.a&&e.a===G.me)this.dash=Math.max(this.dash,.6)});bus.on('slam',e=>{if(e.a&&e.a===G.me)this.dash=Math.max(this.dash,.7)});
-  bus.on('ko',e=>{if(e.a&&e.a===G.me&&e.v!==G.me)this.pop=1});bus.on('spawn',e=>{if(e.a&&e.a===G.me)this.hurt=0});
+    this.setSky({});this.setQuality(G.settings?.quality||'high');
+  const of=(n,f)=>bus.on(n,e=>{const s=seatOf(n==='hit'?e.v:e.a);if(s)f(s.fb,e)});
+  of('hit',(b,e)=>{b.hurt=Math.min(1,b.hurt+.25+(e.dmg||0)/70)});
+  of('dash',b=>{b.dash=1});of('pad',b=>{b.dash=Math.max(b.dash,.6)});of('slam',b=>{b.dash=Math.max(b.dash,.7)});
+  of('ko',(b,e)=>{if(e.v!==e.a)b.pop=1});of('spawn',b=>{b.hurt=0});
   canvas.addEventListener('webglcontextlost',e=>e.preventDefault());canvas.addEventListener('webglcontextrestored',()=>{dropSkies();this.gpu=new GpuClock(r.getContext());this._size='';if(this.level)this.setLevel(this.level);else this.setSky({})});
  }
  /** Sky, sun, haze and reflections from a map's sky block. */
@@ -193,7 +193,7 @@ export class Engine{
   this.lens.uniforms.get('uSharp').value=q.sharp;this.bloom.resolution.scale=t==='low'?.35:.5;
   const s=this.sunLive.shadow;if(s.mapSize.x!==q.live){s.mapSize.set(q.live,q.live);s.map?.dispose();s.map=null}this._bakeSun();this.renderer.autoClear=true}
  resize(){const c=this.canvas,w=Math.max(2,c.clientWidth||innerWidth),h=Math.max(2,c.clientHeight||innerHeight),user=clamp(+(G.settings?.resScale??G.settings?.resolution??G.settings?.renderScale??1)||1,.4,1.5),pr=Math.min(devicePixelRatio||1,this.q.dpr)*this.scale*user;
-  const r=this.renderer,size=w+'x'+h+'@'+pr.toFixed(4)+this.tier;if(size===this._size)return;this._size=size;if(r.getSize(_v2).x!==w||_v2.y!==h){r.setPixelRatio(1);r.setSize(w,h,false)}r.setPixelRatio(pr);this.composer.setSize(w,h,false);r.getDrawingBufferSize(_v2);this.mid.setSize(_v2.x,_v2.y);r.autoClear=true;this.camera.aspect=w/h;this.camera.updateProjectionMatrix()}
+  const r=this.renderer,V=G.seats[0].view,size=w+'x'+h+'@'+pr.toFixed(4)+this.tier+V.w+V.h;if(size===this._size)return;this._size=size;if(r.getSize(_v2).x!==w||_v2.y!==h){r.setPixelRatio(1);r.setSize(w,h,false)}r.setPixelRatio(pr);r.getDrawingBufferSize(_v2);{const C=this.composer,x=Math.max(2,Math.floor(_v2.x*V.w)),y=Math.max(2,Math.floor(_v2.y*V.h));for(const t of[C.inputBuffer,C.outputBuffer,this.mid])t.setSize(x,y);for(const q of C.passes)q.setSize(x,y)}   /* all pictures are as big as one person's view */ r.autoClear=true;this.camera.aspect=w*V.w/(h*V.h);this.camera.updateProjectionMatrix()}
  /** Compile the materials of things that are hidden or not in the scene yet (weapons, effects), so their first appearance does not stutter.
   *  Same target and tone mapping as the real picture, or three.js would build a different shader and compile again later. */
  prewarm(list){const r=this.renderer,tm=r.toneMapping,rt=r.getRenderTarget();r.toneMapping=THREE.NoToneMapping;r.setRenderTarget(this.composer.inputBuffer);
@@ -227,23 +227,31 @@ export class Engine{
  _lower(load){if(this._drop<ORDER.indexOf(this.wanted)&&(load>1.7||this.scale<=.64)){this._drop++;if(load<=1.7)this.scale=.86;this._apply();this.resize();return true}
   if(this.scale>.6){this.scale=Math.max(.6,Math.round(this.scale*clamp(Math.sqrt(.8/load),load>1.3?.85:.92,.97)*100)/100);this.resize();return true}return false}
  /** Glows, smoke, tracers and shields leave no depth, so over a blurred sky they would melt with it: they get their own layer and are drawn after the blur. */
- _sortFx(){const L=this._fx||=[];L.length=0;for(const c of this.scene.children)if(c!==this.camera&&c!==this.sky.group)c.traverse(o=>{if(o.isLight){o.layers.enable(1);return}const m=o.material;if(o.isMesh&&m&&m.transparent&&!m.depthWrite&&!m.polygonOffset&&(m.isShaderMaterial||m.isMeshBasicMaterial)){o.layers.set(1);L.push(o)}})}
- render(dt=1/60){const r=this.renderer,cam=this.camera,S=this.scene,me=G.me;this._pace();this._n++;this.gpu.begin(this._n);
+ _sortFx(){const L=this._fx||=[];L.length=0;for(const c of this.scene.children)if(!c.isCamera&&c!==this.sky.group)c.traverse(o=>{if(o.isLight){o.layers.enable(1);return}const m=o.material;if(o.isMesh&&m&&m.transparent&&!m.depthWrite&&!m.polygonOffset&&(m.isShaderMaterial||m.isMeshBasicMaterial)){o.layers.set(1);L.push(o)}})}
+ /** One picture: every person's view, each drawn with this.camera (the lens), which borrows that person's eyes. */
+ render(dt=1/60){const r=this.renderer,L=G.seats,n=L.length;this._pace();this._n++;this.gpu.begin(this._n);const pr=r.getPixelRatio();r.info.autoReset=false;r.info.reset();
+  try{for(const s of L){const v=s.view,W=this.canvas.clientWidth||innerWidth,H=this.canvas.clientHeight||innerHeight;
+    for(const t of L){t.camera.visible=t===s;const p=t.actor?.puppet;if(n>1&&p?.root)p.root.visible=t!==s||!!t.rig?.third}     // nobody sees their own body, everybody sees the others'
+    r.setViewport(v.x*W,(1-v.y-v.h)*H,v.w*W,v.h*H);r.setScissorTest(n>1);if(n>1)r.setScissor(v.x*W,(1-v.y-v.h)*H,v.w*W,v.h*H);
+    this._lens(s);withSeat(s,()=>this._view(dt,s,n))}}
+  finally{r.setScissorTest(false);r.setViewport(0,0,this.canvas.clientWidth||innerWidth,this.canvas.clientHeight||innerHeight);for(const t of L)t.camera.visible=true;r.info.autoReset=true;this.gpu.end()}}
+ _lens(s){const c=this.camera,e=s.camera;e.aspect=this.camera.aspect;c.position.copy(e.position);c.quaternion.copy(e.quaternion);if(c.fov!==e.fov||c.near!==e.near||c.far!==e.far){c.fov=e.fov;c.near=e.near;c.far=e.far;c.updateProjectionMatrix()}}
+ _view(dt,seat,n){const r=this.renderer,cam=this.camera,S=this.scene,me=seat.actor,b=seat.fb;
   // feedback the picture itself gives
-  const k=Math.min(dt,.05);this.hurt=Math.max(0,this.hurt-k*2.2);this.dash=Math.max(0,this.dash-k*4);this.pop=Math.max(0,this.pop-k*3.5);
-  const hp=me&&me.alive&&G.phase==='play'?me.hp/(me.maxHp||100):1,low=G.mode==='practice'?0:clamp((.35-hp)/.35,0,1);this.low=damp(this.low||0,low,5,k);this.grey=damp(this.grey,me&&!me.alive&&G.phase==='play'?.45:low*.22,4,k);
-  const l=this.lens.uniforms,f=this.film.uniforms;l.get('uBlur').value=this.dash*this.dash*(G.settings?.shake??1);l.get('uHurt').value=this.hurt*.55;l.get('uLow').value=this.low*(.32+.1*Math.sin(performance.now()*.006));f.get('uGrey').value=this.grey;f.get('uPop').value=this.pop*this.pop*.5;
+  const k=Math.min(dt,.05);b.hurt=Math.max(0,b.hurt-k*2.2);b.dash=Math.max(0,b.dash-k*4);b.pop=Math.max(0,b.pop-k*3.5);
+  const hp=me&&me.alive&&G.phase==='play'?me.hp/(me.maxHp||100):1,low=G.mode==='practice'?0:clamp((.35-hp)/.35,0,1);b.low=damp(b.low||0,low,5,k);b.grey=damp(b.grey,me&&!me.alive&&G.phase==='play'?.45:low*.22,4,k);
+  const l=this.lens.uniforms,f=this.film.uniforms;l.get('uBlur').value=b.dash*b.dash*(G.settings?.shake??1);l.get('uHurt').value=b.hurt*.55;l.get('uLow').value=b.low*(.32+.1*Math.sin(performance.now()*.006));f.get('uGrey').value=b.grey;f.get('uPop').value=b.pop*b.pop*.5;
   if(!cam.parent)S.add(cam);cam.updateMatrixWorld();this.sky.update(cam,k);this.haze.aim(cam);
-  const gun=G.vm?.gun;if(gun!==this._gun||this._n%90===0){this._gun=gun;for(const c of cam.children)c.traverse(o=>{if(o.castShadow&&o.isMesh)o.castShadow=false});       // your own gun is too close to the eye for the shadow map
+  const gun=G.vm?.gun;if(gun!==seat._gun||this._n%90===0){seat._gun=gun;for(const c of seat.camera.children)c.traverse(o=>{if(o.castShadow&&o.isMesh)o.castShadow=false});       // your own gun is too close to the eye for the shadow map
    if(G.vm?.guns)for(const e of G.vm.guns.values())if(e.g&&!e.g._lazy){e.g._lazy=true;e.g.updateMatrixWorld=lazyMatrix}}                                              // the 27 guns you are not holding need no sums either
-  if(this._n%this.q.every===0){       // moving-things shadow: a box ahead of the camera, snapped to whole texels so edges never crawl
+  if(n>1||this._n%this.q.every===0){       // moving-things shadow: a box ahead of the camera, snapped to whole texels so edges never crawl
    const e=cam.matrixWorld.elements;c0.set(-e[8],0,-e[10]).normalize().multiplyScalar(LIVE*.55);c0.x+=e[12];c0.y=e[13]-1;c0.z+=e[14];X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);const tx=LIVE*2/this.q.live;
    const a=Math.round(c0.dot(X)/tx)*tx,b=Math.round(c0.dot(Y)/tx)*tx,d=c0.dot(this.sunDir);c0.copy(X).multiplyScalar(a).addScaledVector(Y,b).addScaledVector(this.sunDir,d);this._aim(this.sunLive,c0,LIVE,110);this.sunLive.shadow.needsUpdate=true}
-  const tm=r.toneMapping,ac=r.autoClear;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;r.info.reset();
+  const tm=r.toneMapping,ac=r.autoClear;r.toneMapping=THREE.NoToneMapping;
   try{const A=this.composer.inputBuffer,B=this.composer.outputBuffer,M=this.mid;let src=A;const dof=this.blur.aim(cam,k,this.tier,A.height,A.width),late=dof&&!this.blur.w.all;if(late&&this._n%40===1||!this._fx)this._sortFx();cam.layers.mask=late?1:3;
    this.renderPass.render(r,A,B,k);if(this.ao.enabled){this.ao.render(r,A,B,k);src=B}
    if(dof){this.hazePass.render(r,src,M,k);this.blur.render(r,M,this.composer.depthTexture,B,this.tier);src=B;
     if(late&&this._fx.some(o=>o.visible)){this.blur.over(r,B,A);cam.layers.mask=2;S.matrixWorldAutoUpdate=false;r.autoClear=false;r.setRenderTarget(A);r.render(S,cam);r.autoClear=ac;src=A}
     this.gradePass.render(r,src,M,k)}
-   else this.mainPass.render(r,src,M,k);src=M;if(this.aa){this.aa.render(r,M,B,k);src=B}this.lensPass.render(r,src,null,k)}finally{S.matrixWorldAutoUpdate=true;cam.layers.mask=3;r.toneMapping=tm;r.autoClear=ac;r.info.autoReset=true;r.setRenderTarget(null);this.gpu.end()}}
+   else this.mainPass.render(r,src,M,k);src=M;if(this.aa){this.aa.render(r,M,B,k);src=B}this.lensPass.render(r,src,null,k)}finally{S.matrixWorldAutoUpdate=true;cam.layers.mask=3;r.toneMapping=tm;r.autoClear=ac;r.setRenderTarget(null)}}
 }

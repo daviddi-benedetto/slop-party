@@ -1,7 +1,7 @@
 # Slop Party, browser edition: the contract
 
-A first-person party shooter that runs from a link. Two modes only: **Practice** (free play, any weapon and card) and
-**Rounds** (free-for-all; every knockout lets the victim draft a power-up card that stacks). Plain ES modules, three.js r180,
+A first-person party shooter that runs from a link and as its own Windows app, for **1 to 6 people on one screen**. Three modes: **Playground** (id `practice`; free play, any weapon and card),
+**Rounds** (free-for-all; every knockout lets the victim draft a power-up card that stacks) and **Zombies** (everybody together against endless nights of zombies; `js/game/zombies/`). Plain ES modules, three.js r180,
 no build step, no bundling, nothing minified, no network except our own files.
 
 **The bar (the owner's words):** the premium, cute feel of *Party Animals*; the first-person look of the latest *Doom*
@@ -25,14 +25,25 @@ textures or arrays per frame.
 1. **You own exactly the files your task names. Never edit, move or delete any other file**, not even to fix a bug: put it in your final
    report in one line (file, problem, fix). Never run git. Never start a server or a browser of your own.
 2. Read this file, `js/kit.js`, and the code your task names. Do not read the whole repo.
-3. Look at your work (below), be your own harshest critic, improve it 2 to 4 times. Then stop. **Hard limit: be finished 9 minutes after you start** (note `date` first); the shared browser is busy, so take few, small pictures.
+3. Look at your work (below), be your own harshest critic, improve it 2 to 4 times. Then stop. **Hard limit: be finished 22 minutes after you start** (note `date` first), whatever is left goes into your report; about 25 others share 4 processor cores and one browser with you, so take few, small pictures and never run something heavy twice.
 4. Your last message: at most 5 short lines (what you made, anything broken elsewhere).
-5. The old Unreal game is at `/home/user/ref` (read-only; code and docs only, its art files are not there). Useful: `Tools/combat/make_weapons.py`
    (stats, comments quoting the owner's taste), `docs/design/DECISIONS.md`. The older Godot game is `/home/user/slop-party/scripts`.
 6. Metres, seconds, radians. **-Z is forward, +Y up, +X right.** Compact readable code with a one-line comment at the top of each file.
 
 ## Post while you work (the owner reads a live timeline, like Twitter, and wants full transparency)
 Post: (1) what you decided to make and why, (2) **every picture worth seeing with `--pic`, the ugly first tries too**, with what is wrong with it, (3) every change of mind, thing thrown away, worry or question, (4) at the end
+
+## The look since 1.3 (the owner's list; it wins over anything older in this file)
+- **The middle of the picture belongs to the game.** Guns sit low and to the right like in Doom; the HUD is small and in the corners; the crosshair is one thin light grey ring and nothing else.
+
+## Several people at one screen (`js/game/seats.js`, read it: 60 lines)
+`G.seats` = everybody at this screen (always at least one). A seat has `actor, camera, rig, vm, view {x,y,w,h}, el (a div exactly over the view), device, tap, ls, rs, fb`. Grid: 1; 2 side by side; 3 and 4 in quarters; 5 and 6 in 3 x 2.
+- **`e.a===G.me` is wrong now** wherever something is meant for "the person who did it": use `const s=seatOf(e.a)` and speak to `s`. `G.me` is seat 0's toy outside a view, and the current person's inside `withSeat(s,f)` (main.js runs camera and gun that way, engine.js every view).
+- A toy with `isMe` is a person at this screen (up to six). For the world (damage, bots, score) treat them alike.
+- DOM that belongs to one person goes into `seat.el` and is sized with `var(--vw)`/`var(--vh)` (1% of that view), shared things (countdown, winner) over the whole screen. A view can be a sixth of the screen: test at 1, 2, 4 and 6.
+- In split screen the world never stops or slows for one person (no hitstop), and a sound is heard from the nearest person's ears.
+- With one person any device plays. With more, `seat.device` says whose: read `seat.tap.has('a')`, `seat.ls`, `seat.rs` (written by input.js each picture, also in menus), never the global key events, for things only that person may press.
+- Try it: `index.html?auto=Castle&mode=rounds&bots=3&players=4` (bots hold the other pads). `node tools/tests/sofa.mjs 4 Castle rounds /tmp/<you>/` plays 6 s and takes a picture.
 
 ## Looking at your work
 A shared browser is already running. `tools/shot.sh out.jpg "<page>" [w] [h]` (run it in `/home/user/slop-party/web`), then Read the picture. Save to `/tmp/<your-id>/`.
@@ -103,8 +114,10 @@ World frame yaw 0 looks toward -Z; forward = (-sin yaw, 0, -cos yaw), right = (c
 | `game/nav.js` | `buildNav(level,world)->nav`, `nav.path(from,to)->[Vector3]`, `nav.random()`, `nav.near(pos)` |
 | `game/bot.js` | `class Bot{constructor(actor,difficulty) think(dt)}` fills `actor.intent`, yaw and pitch |
 | `game/puppet.js` | `class Puppet{constructor(actor) update(dt) dispose()}` animates the third-person toy and the gun it holds |
-| `game/viewmodel.js` | `class ViewModel{update(dt)}` your own gun on screen |
-| `game/camera.js` | `class CameraRig{update(dt)}` + `shake(amount)`, FOV, tilt, landing dip, death camera |
+| `game/viewmodel.js` | `class ViewModel{constructor(seat) update(dt)}` one per person: their own gun on screen; `muzzleWorld(out,next,actor)` |
+| `game/camera.js` | `class CameraRig{constructor(seat) update(dt)}` one per person + `shake(amount,actor?)`, FOV, tilt, landing dip, death camera |
+| `game/seats.js` | the people at this screen: `seats, seatOf(actor), withSeat(seat,f), join(device), leave(seat), layout()`; events `join{seat}` `leave{seat}` `seats{n}` |
+| `game/modes.js` | the list of modes (name, words, options for the menu, own module if it has one) |
 | `game/shrine.js` | mystery boxes (summoning circle with a weapon that changes every second), jump pads, health tins: `buildSpots(level)`, `stepSpots(dt)` |
 | `engine.js` | `class Engine{constructor(canvas) setLevel(level) render(dt) resize() setQuality(q)}`; sun, sky, fog, environment light, post-processing |
 | `input.js` | `class Input{update(dt) lock() unlock()}` keyboard + mouse + gamepad + touch -> `G.me.intent`, `yaw`, `pitch`; `input.device`, `prompt(action)` -> 'SPACE' / 'A' |
@@ -121,9 +134,9 @@ World frame yaw 0 looks toward -Z; forward = (-sin yaw, 0, -cos yaw), right = (c
 Run 10 m/s, sprint 13.5, crouch 5; ground accel 93 m/s², air accel 32 (never slows you below take-off speed); gravity 15.7 m/s² (a bit more when falling), jump 6.35 m/s (1.3 m), double jump 8.0;
 slide 1.3 s, starts at 1.35x speed, loses 8 m/s per s, slope adds up to 24 m/s²; wall run 17.5 m/s for up to 1.6 s, each wall +2 m/s up to 22; wall jump keeps direction and adds push; coyote .14 s, jump buffer .15 s;
 vault ledges up to chest height; dash 26 m/s for .16 s, cooldown 3 s, exits at 10+; shield 1.5 s, cooldown 4 s, front 75 degrees each side, reflects shots; knife 55 damage, 1.9 m reach, .5 s swing.
-Health 100, respawn 3 s in Rounds (.8 in Practice), spawn protection 1.5 s. Hitstop .05 s on knockouts by you. In Practice you never die (health stops at 1 and refills) and ammo is endless.
-Rounds: first to 10 knockouts by default (15, 20, 30 selectable). Bots 1 to 7, difficulties Easy, Normal, Hard, Brutal.
-Controls: WASD, Space, Shift sprint, Ctrl or C crouch/slide, Q or mouse 4 dash, E or F shield, V knife, R reload, 1-9/wheel weapons, Tab playground (Practice), Esc pause. Pad: LS, RS, A jump, B crouch, X reload, Y next weapon, RB dash, LB shield, RT fire, LT aim, R3 knife, View playground, Start pause.
+Health 100, respawn 3 s in Rounds (.8 in Practice), spawn protection 1.5 s. Hitstop .05 s on knockouts by you. In the Playground you never die (health stops at 1 and refills) and ammo is endless.
+Kills to win: endless, 5, 10 (default in Rounds), 15, 20, 30, 50; `target` 0 = endless (default in the Playground). Your gun stays yours when you are knocked out. Bots 1 to 7, difficulties Easy, Normal, Hard, Brutal.
+Controls: WASD, Space, Shift sprint, Ctrl or C crouch/slide, Q or mouse 4 dash, E or F shield, V knife, R reload, 1-9/wheel weapons, Tab weapons and cards, Esc pause. Pad: LS, RS, A jump, B crouch, X reload, Y next weapon, RB dash, LB shield, RT fire, LT aim, R3 knife, View playground, Start pause.
 
 ### UI style
 DOM + CSS over the canvas. Fonts: `Fredoka` (text), `Lilita One` (numbers, titles), declared in `ui/style.css`. Cream panels (#fff1d6), charcoal text (#2e333d), thick soft edges, 14 to 22 px corners, one amber accent (#ffb52e), team colours as the only strong colours.
