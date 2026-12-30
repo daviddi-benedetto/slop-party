@@ -6,7 +6,7 @@ import {G} from '../game/state.js';import {clamp,DEG} from '../util.js';
 
 /** Colours of each arena, from the Unreal game's sky table (linear light): hor = at the horizon, top = overhead, amount of cumulus, high = thin ice clouds, lit / shade = the clouds' own tints, seed = which sky. */
 export const LOOKS={
- Castle:{hor:[1,.64,.31],top:[.085,.25,.56],amount:.62,high:.5,lit:[1.42,1.08,.72],shade:[.42,.43,.64],seed:3},        // late gold under evening blue
+ Castle:{hor:[.74,.86,1],top:[.085,.25,.56],amount:.62,high:.5,lit:[1.36,1.22,1.0],shade:[.46,.56,.74],seed:3},        // late gold under evening blue
  Suburb:{hor:[.70,.90,1],top:[.045,.27,.72],amount:.46,high:.3,lit:[1.36,1.29,1.14],shade:[.56,.68,.88],seed:11},       // a clear blue summer morning
  Stadium:{hor:[.56,.80,1],top:[.03,.20,.66],amount:.6,high:.25,lit:[1.34,1.24,1.08],shade:[.40,.52,.72],seed:5},        // clear blue match day
  NeonYard:{hor:[1,.44,.36],top:[.12,.13,.38],amount:.6,high:.9,lit:[1.35,.82,.62],shade:[.38,.27,.47],seed:21},         // the city lights are about to come on

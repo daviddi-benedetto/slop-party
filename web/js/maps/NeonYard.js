@@ -309,7 +309,7 @@ export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a cran
   const row=(n,f)=>Array.from({length:n},(_,i)=>f(i));L.scatter(group(mesh(rbox(.16,1.2,.16,.04,1),yel,0,.6,0),mesh(rbox(2,.12,.12,.04,1),yel,1,1.15,0),mesh(rbox(2,.09,.09,.03,1),yel,1,.72,0)),
    [...row(4,i=>[9+i*2,.2,-20.2]),...row(6,i=>[17.2,.2,-20.2-i*2,PI/2]),...row(14,i=>[17.1+i*1.95,.2,-32.2]),...row(13,i=>[44.4,.2,-32.2+i*1.97,-PI/2])]);
   L.box(12.7,0,-20.2,8.6,.35,.5,conc);L.box(17.2,0,-26.3,.5,.35,12.4,conc);L.box(30.8,0,-32.2,27.6,.35,.5,conc);L.box(44.4,0,-19.4,.5,.35,25.8,conc);
-  const ring=group(mesh(torus(.36,.1,20),plastic(C.coral)),...[0,1,2,3].map(i=>mesh(torus(.36,.106,8),matte(C.cream),0,0,0,0,0,i*PI/2)));ring.children.slice(1).forEach(m=>m.geometry=new THREE.TorusGeometry(.36,.106,10,6,.5));L.scatter(ring,[[14,1,-20],[21,1,-32],[44.2,1,-14.4,-PI/2]]);
+  const buoy=group(mesh(torus(.36,.1,20),plastic(C.coral)),...[0,1,2,3].map(i=>mesh(torus(.36,.106,8),matte(C.cream),0,0,0,0,0,i*PI/2)));buoy.children.slice(1).forEach(m=>m.geometry=new THREE.TorusGeometry(.36,.106,10,6,.5));L.scatter(buoy,[[14,1,-20],[21,1,-32],[44.2,1,-14.4,-PI/2]]);
   /* two signs only: a pink fish over the mezzanine, a cyan anchor on the office */
   const board=(w,h)=>mesh(rbox(w,h,.24,.12),mat(0x27303c,{rough:.6}));const pk=glow(0xff7fae,2.6),cy=glow(0x58dcea,2.4),wm=glow(0xffd9a0,2.2);
   const fp0=[[1.9,.8,.2],[1.1,.05,.2],[.2,.75,.2],[-.9,.72,.2],[-1.9,0,.2],[-.9,-.72,.2],[.2,-.75,.2],[1.1,-.05,.2],[1.9,-.8,.2],[1.7,0,.2],[1.9,.8,.2]],off=mesh(tube(fp0,.09,60),mat(0x5a3044,{rough:.35}),-1,7.1,19.55,0,PI);off.castShadow=off.visible=false;L.live(off);

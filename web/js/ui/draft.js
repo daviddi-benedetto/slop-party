@@ -185,7 +185,7 @@ class Deal{
  update(dt){if(!this.cards.length)return;this.age+=dt;const {age,cards,mouse,dr,W,H}=this;if(this.live)this.pad();if(!this.cards.length)return;const s=this.seat;this.left=this.o.left?.()??s.draft?.left??(!many()?G.match?.draft?.left:null)??this.left-dt;
   if(this.sel>=0&&!this.picked&&this.left<=.12){const c=cards[this.sel];this.take(c,true);this.give(c.id)}      // the clock takes the card in your hand (a little early, or the match would choose)
   const pad=onPad(s);if(pad!==this.onPad){this.onPad=pad;dr.classList.toggle('pad',pad);const k=G.input?.kind,t=k==='sony'?'\u2715':k==='nintendo'?'B':'A';for(const c of cards){const e=c.d.querySelector('.dr-a');e.textContent=t;e.style.setProperty('--kc',k==='sony'?'#5b86d6':'#5fb548')}}
-  dr.classList.toggle('bare',this.brief&&age>1.6&&this.left>5);
+  dr.classList.toggle('bare',(this.brief||dr.classList.contains('multi'))&&age>1.6&&this.left>5);
   if(this.sel<0&&age>.45&&!this.picked&&!mouse.on&&(many()||document.documentElement.dataset.device==='pad'))this.choose((cards.length-1)/2|0,true);      // with a gamepad one card is always in your hand
   const lock=!!document.pointerLockElement&&mouse.on&&!this.picked;if(lock!==dr.classList.contains('locked'))dr.classList.toggle('locked',lock);
   if(!this.picked){const q=Math.ceil(this.left),on=this.left<5&&this.left>0;this.time.classList.toggle('on',on);if(on&&this.time._s!==q){this.time._s=q;this.time.textContent=q;this.tick('tick')}}

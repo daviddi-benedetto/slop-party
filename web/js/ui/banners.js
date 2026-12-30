@@ -230,15 +230,17 @@ function picture0(root){const own=()=>{let i=0;const w=(t,c)=>{const e=toy(t,c);
 const painted=()=>new Promise(r=>{let n=0;const f=()=>++n>2?r():requestAnimationFrame(f);requestAnimationFrame(f);setTimeout(r,500)});
 // The bar is one long animation, planned from how long this map took last time: it glides to 88% in that time, then ever slower towards 98%. Real progress only makes it run faster or slower, so it cannot jump or stop, even while nothing else moves.
 const SPAN=5,where=x=>x<1?.03+.85*x**.92:.88+.1*(1-Math.exp(-(x-1)*1.3)),shift=p=>`translate3d(${((p-1)*100).toFixed(2)}%,0,0)`,at=()=>where((+L.run?.currentTime||0)/L.T);
+/** A first start on this map compiles its looks once: whoever waits longer than ten seconds hears why. */
+const late=()=>L.first&&performance.now()-L.t0>1e4?'First time here takes longer. The next one is quick':'';
 /** loading(0..1, map name, mode name): the first call shows the picture and returns a promise, done when it is really on the screen. Later calls steer the bar. */
 export function loading(p=0,map,mode){p=clamp(p,0,1);let first=null;
  if(!L.on){clear();for(const id in WEAPONS)src(id);L.on=true;L.t0=performance.now();for(const x of[L.sky,L.logo,L.mode,L.card,L.load])x.getAnimations().forEach(y=>y.id==='bye'&&y.cancel());
-  const known=load('loadMs',{}),all=Object.values(known);L.key=(map||'?')+(G.level?.map?.name===map?' again':'')+G.seats.length;L.T=clamp(known[L.key]||(all.length?all.reduce((a,b)=>a+b)/all.length:7000),900,60000);
+  const known=load('loadMs',{}),all=Object.values(known);L.key=(map||'?')+(G.level?.map?.name===map?' again':'')+G.seats.length;L.T=clamp(known[L.key]||(all.length?Math.max(9000,all.reduce((a,b)=>a+b)/all.length*1.5):22000),900,60000);L.first=!known[L.key];
   L.zom=/zombie/i.test(mode||'');L.tag.textContent=/practice/i.test(mode||'')?modeOf('practice').name:mode||'';L.mode.hidden=!mode;L.line.textContent=MODES.find(m=>m.name===L.tag.textContent)?.line||'';L.name.textContent=map||'Slop Party';for(const j of L.jokes)j.textContent=joke();
   L.run?.cancel();L.run=L.fill.animate(Array.from({length:41},(_,i)=>({transform:shift(where(i/40*SPAN))})),{duration:L.T*SPAN,fill:'both',easing:'linear'});L.el.classList.add('on');
-  first=painted();clearInterval(L.watch);L.watch=setInterval(()=>{if(G.phase==='menu')loaded()},300)}                  // a match that failed to start goes back to the menu: never leave the picture up
+  first=painted();clearInterval(L.watch);L.watch=setInterval(()=>{if(G.phase==='menu')loaded();else if(L.on&&late()&&L.step.textContent!==late())L.step.textContent=late()},300)}                  // a match that failed to start goes back to the menu: never leave the picture up
  else if(p<1){const d=p-at();L.run?.updatePlaybackRate(d>.1?1.7:d<-.3?.55:1)}
- let s='';for(const[t,x]of L.zom?NIGHT:STEP)if(p>=t)s=x;if(L.step.textContent!==s)L.step.textContent=s;return first}
+ let s='';for(const[t,x]of L.zom?NIGHT:STEP)if(p>=t)s=x;if(p<1)s=late()||s;if(L.step.textContent!==s)L.step.textContent=s;return first}
 /** The bar runs full, the logo jumps away, the sky opens. */
 export function loaded(){clearInterval(L.watch);if(!L.on)return;L.on=false;const ok=G.phase!=='menu',ms=performance.now()-L.t0;if(ok&&!hold){const k=load('loadMs',{});k[L.key]=Math.round(k[L.key]?k[L.key]*.4+ms*.6:ms);save('loadMs',k)}
  const from=at();L.run?.cancel();L.run=L.fill.animate([{transform:shift(from)},{transform:shift(1)}],{duration:170,fill:'both',easing:'ease-out'});L.el.style.pointerEvents='none';

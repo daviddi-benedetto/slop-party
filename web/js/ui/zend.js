@@ -14,7 +14,7 @@ let dropAt=-99,words=0;                                                // second
 /** when(a) = does it matter to this person now (may return the thing it is about) · say = the words · urgent = pushes another line away · once = reading it is enough */
 export const TIPS=[
  {id:'help',urgent:1,when:a=>standing(a)&&team().find(b=>b!==a&&b.down&&b.pos.distanceTo(a.pos)<45),say:(a,b)=>`Run to ${b.name} and hold {use}`},
- {id:'down',urgent:1,when:a=>a.down&&(a.down.need>0||team().some(b=>b!==a&&standing(b))),say:a=>a.down?.need>0?`Knock out ${a.down.need} from down here and you stand up`:'You can still shoot'},
+ {id:'down',urgent:1,when:a=>a.down&&(a.down.need>0||team().some(b=>b!==a&&standing(b))),say:a=>a.down?.need>0?'Shoot them from down here to get up':'You can still shoot'},
  {id:'start',once:1,when:a=>standing(a)&&Z.round<2,say:()=>'Hits earn tickets. Tickets buy guns and doors'},
  {id:'ammo',when:a=>{const w=a.weapon,d=w?.def;return standing(a)&&d&&d.cls!=='melee'&&a.reserve&&a.reserve[d.id]===0&&w.ammo<=(a.stats?.mag||d.mag)*.4&&Z.plan?.guns?.some(g=>g.id===d.id)},say:()=>'Low on bullets? Buy more where this gun hangs'},
  {id:'drop',when:a=>standing(a)&&G.time-dropAt<14,say:()=>'Run through the golden thing. It helps everybody'},

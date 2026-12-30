@@ -145,7 +145,7 @@ class Pool{constructor(geo,vs,fs,n,o={}){this.n=n;this.h=0;this.top=0;this.end=-
 let LOBE,ROCK,CRYS,CARD,RING,MARK,FLASH,scene0=null;const lights=[];
 const lumpy=()=>{let g=new THREE.IcosahedronGeometry(.5,2);g.deleteAttribute('uv');g.deleteAttribute('normal');g=mergeVertices(g,1e-4);const p=g.attributes.position,v=new THREE.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const m=Math.max(Math.abs(v.x),Math.abs(v.y)*1.15,Math.abs(v.z)*.9),k=.4/m*.55+.42;v.multiplyScalar(k*(1+.07*Math.sin(v.x*9+v.y*7)+.06*Math.sin(v.z*11)));p.setXYZ(i,v.x,v.y*.85,v.z)}g.computeVertexNormals();return g};
 export function init(scene){scene=scene||G.scene;if(!scene||LOBE)return;scene0=scene;
- let s=new THREE.IcosahedronGeometry(1,5);s.deleteAttribute('uv');s.deleteAttribute('normal');s=mergeVertices(s,1e-4);
+ let s=new THREE.IcosahedronGeometry(1,3);s.deleteAttribute('uv');s.deleteAttribute('normal');s=mergeVertices(s,1e-4);
  LOBE=new Pool(s,lobeV,lobeF,420,{side:THREE.DoubleSide});ROCK=new Pool(lumpy(),bitV,bitF,160);
  const cr=new THREE.LatheGeometry([[0,0],[.2,0],[.27,.55],[.2,.8],[0,1]].map(a=>new THREE.Vector2(...a)),6).toNonIndexed();cr.computeVertexNormals();CRYS=new Pool(cr,bitV,bitF,120);
  CARD=new Pool(new RoundedBoxGeometry(1,.6,.14,1,.06),bitV,bitF,260);

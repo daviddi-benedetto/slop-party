@@ -164,7 +164,7 @@ export async function init(){WEAPONS=(await import('../weapons/index.js').catch(
  to('z:tickets',(o,e)=>o.tickets(e));to('z:nope',(o,e)=>o.nope(e));bus.on('z:gift',e=>{const s=seatOf(e?.to),h=s&&all.get(s);h?.on.gift(e)});
  const word=(o,e)=>o.say('Round '+e.n,(twist?.n===e.n&&(twist.text||TWIST[twist.kind]))||SUB[e.kind]||(e.n===1?'Hold out together':''),twist?.n===e.n&&twist.kind!=='gang'?'#c9b8ff':KIND[e.kind]);
  bus.on('z:round',e=>{last=e;each(o=>{o.round(e.n,e.kind);word(o,e)})});bus.on('z:twist',e=>{twist=e;if(last?.n===e?.n)each(o=>word(o,last))});           // whichever comes first
- bus.on('z:clear',e=>{clear=e.n});bus.on('z:break',e=>{if(clear){each(o=>o.say('Round '+clear+' done',(extra?'Extra life! ':'')+'Next round in '+Math.round(e.left)+' seconds','#bfe8a0'));clear=0;extra=false}});
+ bus.on('z:clear',e=>{clear=e.n});bus.on('z:break',e=>{if(clear){each(o=>o.say('Round '+clear+' done',(extra?'Extra life! ':'')+'Next round soon','#bfe8a0'));clear=0;extra=false}});
  bus.on('z:life',e=>{if(e.more){extra=true;return}each(o=>o.say('Everybody up!',e.left>1?e.left+' shared lives left':e.left===1?'One shared life left':'That was the last life','#ffd35a'))});
  for(const n of['z:start','levelready'])bus.on(n,()=>{clear=0;extra=false;twist=last=null;each(o=>o.reset())});ready=1}
 export function update(dt){if(!ready)return;const on=G.mode==='zombies'&&Z.on;if(!on&&!all.size)return;const show=on&&showing();
