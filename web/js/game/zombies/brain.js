@@ -76,7 +76,8 @@ const mode=(z,m)=>{z.mode=m;z.modeT=0};
 /** The watchdog, for every mode: who does not get anywhere and has nothing to do is helped after HELP seconds, and after AWAY comes in again somewhere else. */
 function guard(z,dt){if(!z.alive)return;const x=z.pos.x-z.ix,q=z.pos.z-z.iz,own=z.def.solo?2:1;
  if(z.stun>0||(z.status.frost||0)>.4)return;if(x*x+q*q>.4||z.attack>=0||!list.length||z.mode==='chase'&&near(z,z.def.reach+.8)){z.ix=z.pos.x;z.iz=z.pos.z;z.idle=0;z.helped=false;return}
- z.idle+=dt;if(z.idle>HELP*own&&!z.helped){z.helped=true;stats.helped++;if(z.mode==='window')freer(z,true);else if(z.mode!=='chase'){leaveWindow(z);z.win=null;z.onGround=true;mode(z,'chase')}else{z.wayT=0;z.turnSide*=-1;if(!z.def.solo&&ahead(z,A1,4))leap(z,A1,{up:1,wind:.1,force:true})}}
+ z.idle+=dt;if(z.bb?.act==='walk'&&z.idle>1.4&&!(z.bb.stuck>2.2)){z.bb.stuck=2.3;z.bb.hop=0}                                    // the boss is wedged: he hops out now, not when his next hop is due
+ if(z.idle>HELP*own&&!z.helped){z.helped=true;stats.helped++;if(z.mode==='window')freer(z,true);else if(z.mode!=='chase'){leaveWindow(z);z.win=null;z.onGround=true;mode(z,'chase')}else{z.wayT=0;z.turnSide*=-1;if(!z.def.solo&&ahead(z,A1,4))leap(z,A1,{up:1,wind:.1,force:true})}}
  if(z.idle>AWAY*own){puff(z);stats.away++;relocate(z)}}
 export const stats={helped:0,away:0,burst:0};                                          // for tests: how often the watchdog had to help
 /** The spot n steps further along the way, else the nearest piece of floor. */
@@ -100,7 +101,7 @@ function go(z,dt,x,q,v,turnRate=6,elbows=true){v*=1-(z.status.frost||0);if(z.stu
   const c=z.turnSide*block*1.1;x+=sx*.9-q*c;q+=sq*.9+(x-sx*.9+q*c)*c;const l=hypot(x,q);if(l>1){x/=l;q/=l}}
  const k=exp(-(z.onGround?z.knocked>0?6:9:1.2)*dt);z.vel.x=z.vel.x*k+x*v*(1-k);z.vel.z=z.vel.z*k+q*v*(1-k);if(turnRate)face(z,x,q,dt,z.stun>0?1:turnRate);
  const air=!z.onGround;if(air){z.vel.y-=GRAV*1.15*dt;z.airT+=dt}else if(z.vel.y<0)z.vel.y=0;
- const X=z.pos.x,Q=z.pos.z,h=z.height,s=z.scale,r=z.radius;z.height=min(h,1.62);z.scale=min(s,1);z.radius=min(r,z.def.wall||.42);G.world.move(z,dt);z.height=h;z.scale=s;z.radius=r;cost.moves++;      // big bodies walk as if small: every door that people fit through is wide enough
+ const X=z.pos.x,Q=z.pos.z,h=z.height,s=z.scale,r=z.radius;z.radius=min(r,z.def.wall||.42);z.height=min(max(h,z.radius*2+.44),1.62);z.scale=min(s,1);G.world.move(z,dt);z.height=h;z.scale=s;z.radius=r;cost.moves++;      // big bodies walk as if small: every door that people fit through is wide enough. Low ones (crawlers, leftovers) as if knee-high: the mover lets a body climb its height minus two radii, for them that was 5 cm, and every kerb stopped them for good
  if(air&&z.onGround){if(z.airT>.45){z.stun=max(z.stun,.35);bus.emit('z:land',{v:z,speed:z.airT*GRAV})}z.airT=0}
  const m=hypot(z.pos.x-X,z.pos.z-Q);if(m<1){z.speed+=(m/dt-z.speed)*min(1,10*dt);z.step+=m*Math.PI/((z.run&&!z.crawl?1.05:.55)*max(.6,min(s,2)))}z.vx=z.vel.x;z.vz=z.vel.z;z.stood=z.onGround;
  if(z.pos.y<max(-25,(G.level?.killY??-25)))relocate(z)}
@@ -114,7 +115,7 @@ function chase(z,dt,o=null){z.pickT-=dt;let t=z.target;if(!t||z.pickT<=0||!stand
  if(near&&!o?.noAttack&&swipe(z,t))return swing(z,dt,t,v,dx/flat,dz/flat,flat);
  // where to walk
  if((z.wayT-=dt)<=0){z.wayT=.1+.05*z.seed;z.straight=flat<9&&abs(dy)<1.6&&!!G.nav?.walk(z.pos,t.pos);
-  if(!z.straight&&G.nav&&p?.f){let f=p.f;z.left=f.way(z.pos,z.to);if(z.flank&&p.k.live&&z.left>6&&z.left<INF){const q=p.k.left(z.pos);if(q<z.left*2.6+14){p.k.way(z.pos,z.to);z.around=true}}}
+  if(!z.straight&&G.nav&&p?.f){let f=p.f;z.left=f.way(z.pos,z.to);if(z.flank&&p.k.live&&z.left>6&&z.left<INF){const q=p.k.left(z.pos);if(q<z.left*1.7+9){p.k.way(z.pos,z.to);z.around=true}}}
   else if(z.straight){z.left=flat;z.to.leap=null}}
  let x=dx/flat,q=dz/flat,far=flat;
  if(z.straight){const lead=min(1,flat/7)*(z.seed>.55?.55:.15);const ax=dx+t.vel.x*lead,az=dz+t.vel.z*lead,l=hypot(ax,az)||1;x=ax/l;q=az/l;if(near||flat<(z.radius+t.radius)*1.05){const c=z.turnSide*.3,ox=x;x=x*.15-q*c;q=q*.15+ox*c;z.pose='reach';z.poseP=(clock*1.1+z.seed)%1}}                                      // not their turn yet: arms out, sideways around you

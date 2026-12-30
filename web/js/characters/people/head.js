@@ -1,6 +1,6 @@
 // Heads. People: one tall soft shape, cheeks running straight down into the neck. The skull is a formula every hat, hairdo and mouth is fitted to; then ears, nose, cheeks and small calm bean eyes.
 import {THREE,bake} from '../../kit.js';
-import {sin,cos,abs,min,max,sqrt,PI,hypot,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';import {hexOf} from '../look.js';import {buildMouth} from './mouths.js';import {beard} from './beards.js';import {glasses} from './glasses.js';import {buildBrows} from './brows.js';import {fur,eyes as glossy} from '../plush.js';
+import {FIN,sin,cos,abs,min,max,sqrt,PI,hypot,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';import {hexOf} from '../look.js';import {buildMouth} from './mouths.js';import {beard} from './beards.js';import {glasses} from './glasses.js';import {buildBrows} from './brows.js';import {fur,eyes as glossy} from '../plush.js';
 // W, D = half width and depth, top = bare crown above the neck joint, T = crown to ears, m = how full the crown is (2 = egg), q = how square seen from above (1 = round), neck = neck width against the head, jowl = fuller cheeks low down
 const SHAPE={round:{W:.158,D:.15,top:.455,T:.172,m:2.2,neck:.85},egg:{W:.148,D:.143,top:.475,T:.192,m:2,neck:.87},square:{W:.156,D:.147,top:.45,T:.166,m:2.5,q:.88,neck:.9},wide:{W:.174,D:.156,top:.436,T:.16,m:2.2,neck:.82},long:{W:.142,D:.138,top:.5,T:.19,m:2.3,neck:.92},pear:{W:.15,D:.146,top:.458,T:.178,m:2.05,neck:.94,jowl:.1}};
 const EYEH={dot:1.25,big:1.65,wide:1.56,crossed:1.56,sleepy:1.35,sharp:1.3,lashes:1.65};
@@ -19,6 +19,18 @@ export function skull(look,k=1){const s=SHAPE[look.head],W=s.W*k,T=s.T*k,D=s.D*k
 /** Skin shades of one tone. Dark skin gets its shape from warmer light, never from pale features. */
 export function skins(hex){const l=new THREE.Color(hex).getHSL({},THREE.SRGBColorSpace).l,dark=step(.55,.25,l);return{base:hex,lit:tone(hex,1.04+.34*dark,1+.08*dark,.005),deep:tone(hex,.86+.04*(1-dark),mix(.85,1.08,dark),-.01),warm:blend(hex,dark>.5?0xc2502c:0xf0604a,.26-.06*dark),lip:blend(tone(hex,mix(.8,.7,dark),mix(.62,1.05,dark),-.025),0xb0444a,mix(.38,.3,dark)),line:tone(hex,.36-.1*dark,.9,-.01),dark}}
 const V=new THREE.Vector3(),INK=0x1a1210;
+/** Skin that is not plastic: light creeps through it (warm red where it turns away from you and from the sun), a peach-fuzz rim, a breath of uneven colour and a tiny grain, like matte clay that was touched by hands. Takes the place of the plain finish in sculpt.js. */
+FIN.skin=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.66,sheen:.42,sheenRoughness:.48,sheenColor:new THREE.Color(1,.74,.6)});
+FIN.skin.onBeforeCompile=s=>{const N='varying vec3 vSk;\n';s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+N).replace('#include <begin_vertex>','#include <begin_vertex>\nvSk=position;');
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+N+`float skH(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float skN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(skH(i),skH(i+vec3(1,0,0)),f.x),mix(skH(i+vec3(0,1,0)),skH(i+vec3(1,1,0)),f.x),f.y),mix(mix(skH(i+vec3(0,0,1)),skH(i+vec3(1,0,1)),f.x),mix(skH(i+vec3(0,1,1)),skH(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+ .replace('#include <color_fragment>',`#include <color_fragment>
+{float m=skN(vSk*16.)*.6+skN(vSk*41.)*.4-.5;diffuseColor.rgb*=1.+m*vec3(.1,.2,.22);}`)
+ .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+{float skNear=1.-smoothstep(1.5,5.,length(vViewPosition));if(skNear>0.){vec3 q=vSk*150.;float a=skN(q);normal=normalize(normal+skNear*.075*(vec3(skN(q+vec3(.6,0,0)),skN(q+vec3(0,.6,0)),skN(q+vec3(0,0,.6)))-a));}}`)
+ .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+{float e=1.-saturate(dot(normal,normalize(vViewPosition)));vec3 k=diffuseColor.rgb;/* as bright as the air around it, so nobody glows at night */float air=min(1.,2.*dot(reflectedLight.indirectDiffuse,vec3(.333))/max(.02,dot(k,vec3(.333))));reflectedLight.indirectDiffuse+=air*k*vec3(1.,.36,.22)*(.05+.3*e*e)*(.35+.65*saturate(1.-dot(reflectedLight.directDiffuse,vec3(.4))));}`)};
+FIN.skin.customProgramCacheKey=()=>'toyskin';
 
 /** One eye in its own frame: x right, y up, -z out of the face, unit = r. */
 function eye(kind,s,r,K,iris){const g=new THREE.Group(),ink=blend(tone(INK,1-.45*K.dark),iris,(kind==='big'?.11:.07)*(1-.5*K.dark)),li=1+.4*K.dark,white=blend(0xf7f0e8,K.base,.12+.2*K.dark),lidC=blend(K.base,K.deep,.35);
@@ -36,9 +48,10 @@ function eye(kind,s,r,K,iris){const g=new THREE.Group(),ink=blend(tone(INK,1-.45
  return g}
 
 /** Head and neck. k = size of this head (1 = normal). parts.eyes = {open, ko, lids (shut), happy (two little arches)}: only one of them is shown. */
-export function buildHead(look,k,parts){const S=skull(look,k),K=skins(hexOf(look,'skin')),head=parts.head,F=new THREE.Group(),{W,T,D,cy,P,at,ex,ey,my,ny,big:b}=S,hc=hexOf(look,'hairColor'),blush=look.cheeks==='blush'?.95:.22;
+export function buildHead(look,k,parts){const S=skull(look,k),K=skins(hexOf(look,'skin')),head=parts.head,F=new THREE.Group(),{W,T,D,cy,P,at,ex,ey,my,ny,big:b}=S,hc=hexOf(look,'hairColor'),blush=look.cheeks==='blush'?.95:.36;
  // crown to collar in one skin; rows close together where it bends. A breath of red on the cheeks, a soft shade above the collar
- const rows=[...[...Array(13)].map((_,i)=>cy+T*cos(i/13*PI/2)),...[...Array(13)].map((_,i)=>mix(cy,-.13*k,i/12))],skin=(x,y,z)=>{const c=blend(K.base,K.warm,z<0?blush*bell(hypot(abs(x)-ex*1.55,(y-ny+.055*b)*1.15),.075*b):0);const g=K.dark*.95*(z<0?bell(hypot(x*.62,y-ey+.09*b),.27*b):0);return blend(g>.01?blend(c,K.lit,g):c,K.deep,.45*step(.1*k,-.01,y))};
+ const rows=[...[...Array(13)].map((_,i)=>cy+T*cos(i/13*PI/2)),...[...Array(13)].map((_,i)=>mix(cy,-.13*k,i/12))],skin=(x,y,z)=>{const c=blend(K.base,K.warm,z<0?blush*bell(hypot(abs(x)-ex*1.55,(y-ny+.055*b)*1.15),.075*b):0);const g=K.dark*.95*(z<0?bell(hypot(x*.62,y-ey+.09*b),.27*b):0);/* painted by hand: a lighter forehead, warmth round the eyes and towards the ears, a soft shade under the nose and the hair */const sh=z<0?.3*bell(hypot(x*.8,y-ny+.052*b),.036*b):0,wm=.2*step(.5,.95,abs(x)/W)+(z<0?.2*bell(hypot(abs(x)-ex,(y-ey)*1.1),.052*b):0),li=z<0?.45*bell(hypot(x*.7,y-ey-.125*b),.1*b):0;
+  return blend(blend(blend(g>.01?blend(c,K.lit,g):c,K.lit,li),K.warm,wm),K.deep,min(.7,sh+.45*step(.1*k,-.01,y)))};
  put(F,sheet(40,rows.length-1,(u,v)=>{const y=rows[Math.round(v*(rows.length-1))],a=u*TAU-PI;if(y>=cy)return P(a,S.E(y));const w=W*S.K(y),x=sin(a),q=at(sign(x)*pow(abs(x),SHAPE[look.head].q||1)*w,y);return[q[0],y,cos(a)<0?D*S.K(y)*pow(abs(cos(a)),SHAPE[look.head].q||1):q[2]]}),'skin',skin);
  // ears: a small soft shell with a shallow dish
  for(const s of[-1,1]){const prof=[[0,-.5],[.62,-.42],[.95,-.12],[1,.1],[.92,.27],[.76,.31],[.56,.24],[.3,.17],[0,.15]],g=sheet(18,prof.length-1,(u,v)=>{const[r,h]=prof[Math.round(v*(prof.length-1))],a=u*TAU;return[s*(h*.062*b+.004*b),sin(a)*r*.078*b,cos(a)*r*.056*b]});put(F,g,'skin',(x,y,z)=>blend(K.warm,hypot(y/.078,z/.056)<.6*b&&x*s>0?K.deep:K.base,.8),s*S.ear[0],S.ear[1],S.ear[2],0,s*.42,-s*.1)}
@@ -61,9 +74,9 @@ export function face(look,S,K,F,hc,parts,o={}){const {at,ex,ey,my,ny,big:b}=S,he
  const gl=kind==='plush',q=gl?1.5:1;if(gl)O.add(glossyEyes(S,iris));
  for(const s of[-1,1]){const E=S.eyeAt?.(s),p=E?.p||at(s*ex,ey),n=at(s*ex,ey,.01),ry=E?.ry??-Math.atan2(n[0]-p[0],p[2]-n[2]),set=(G,g,o=0)=>{g.position.set(p[0],p[1],p[2]+o*r);g.rotation.set(E?.rx??-.03,ry,0);g.scale.setScalar(q);G.add(g)};
   if(!gl)set(O,eye(kind,s,r,K,iris),.12);
-  const arc=(h,y)=>{const g=new THREE.Group();put(g,rope([-1,-.6,0,.6,1].map(x=>[x*1.35*r,(y+h*(1-x*x))*r,(-.12+.18*x*x)*r]),t=>.24*r*(1-.4*pow(abs(t*2-1),3)),14,7),'clay',INK);return g};
+  const arc=(h,y)=>{const g=new THREE.Group();put(g,rope([-1,-.6,0,.6,1].map(x=>[x*1.35*r,(y+h*(1-x*x))*r,(-.12+.18*x*x)*r]),t=>.24*r*(1-.4*pow(abs(t*2-1),3)),9,5),'clay',INK);return g};
   set(L,arc(-.62,.1));set(Y,arc(1.05,-.35));
-  const c=new THREE.Group();for(const a of[-1,1])put(c,rope([[-1.05*r,-a*1.05*r,.02*r],[0,0,-.14*r],[1.05*r,a*1.05*r,.02*r]],.25*r,6,7),'clay',INK);set(X,c)}
+  const c=new THREE.Group();for(const a of[-1,1])put(c,rope([[-1.05*r,-a*1.05*r,.02*r],[0,0,-.14*r],[1.05*r,a*1.05*r,.02*r]],.25*r,4,5),'clay',INK);set(X,c)}
  beard(look,S,M,F,hc,parts);glasses(look,S,F,parts,r);
  head.add(...bake(F).children);const E={open:bake(O),ko:bake(X),lids:bake(L),happy:bake(Y)};E.ko.visible=E.lids.visible=E.happy.visible=false;head.add(E.open,E.ko,E.lids,E.happy);parts.eyes=E}
 
@@ -81,7 +94,7 @@ export function plushSkull(look,k=1,{W=.34,D=.315,T=.33,B=.31,cy=.3,m=2.1,mb=m,e
 export const bump=(x0,y0,z0,a,b,c)=>(x,y)=>{const q=1-((x-x0)/a)**2-((y-y0)/b)**2;return q>0?z0-c*sqrt(q):null};
 export const bumps=(...f)=>(x,y)=>{let z=null;for(const q of f){const v=q(x,y);if(v!==null&&(z===null||v<z))z=v}return z};
 /** The closed skin of a plush skull. warp(p,a,y) may push points around. */
-export const skullSkin=(S,{n=40,m=23,warp}={})=>sheet(n,m,(u,v)=>{const a=u*TAU-PI,e=PI/2-v*PI,y=S.cy+(e>=0?S.T:S.B)*sin(e),p=v===0||v===1?[0,y,0]:S.P(a,e);return warp?warp(p,a,y):p});
+export const skullSkin=(S,{n=36,m=20,warp}={})=>sheet(n,m,(u,v)=>{const a=u*TAU-PI,e=PI/2-v*PI,y=S.cy+(e>=0?S.T:S.B)*sin(e),p=v===0||v===1?[0,y,0]:S.P(a,e);return warp?warp(p,a,y):p});
 /** Fur on a group: geometry, colour, crease(x,y,z) -> 0..1 dark (seams, folds). */
 export function fuzz(G,g,hex,crease,x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1){const p=g.attributes.position,d=new Float32Array(p.count*3);if(crease)for(let i=0;i<p.count;i++)d[i*3]=d[i*3+1]=d[i*3+2]=crease(p.getX(i),p.getY(i),p.getZ(i));g.setAttribute('color',new THREE.BufferAttribute(d,3));const m=new THREE.Mesh(g,fur(hex));m.position.set(x,y,z);m.rotation.set(rx,ry,rz);Array.isArray(s)?m.scale.set(...s):m.scale.setScalar(s);m.castShadow=m.receiveShadow=true;G.add(m);return m}
 /** A furry ellipsoid. */
@@ -93,9 +106,13 @@ export function cut(g,field){g=g.index?g.toNonIndexed():g;if(!field.coarse)g=fin
  const root=(i,j,fi)=>{let lo=0,hi=1;for(let q=0;q<6;q++){const t=(lo+hi)/2,P=[0,1,2].map(k=>A[0][i*3+k]+(A[0][j*3+k]-A[0][i*3+k])*t);if(field(...P)>0===fi>0)lo=t;else hi=t}return(lo+hi)/2};
  for(let t=0;t<n;t++){const I=[t*3,t*3+1,t*3+2],f=I.map(i=>field(A[0][i*3],A[0][i*3+1],A[0][i*3+2])),up=f.map(v=>v>0),c=up.filter(Boolean).length;if(c===0||c===3){add(c?0:1,...I.map(i=>V(i)));continue}
   const k=up.indexOf(c===1),a=I[k],b=I[(k+1)%3],d=I[(k+2)%3],fa=f[k],p=V(a,root(a,b,fa),b),q=V(a,root(a,d,fa),d);add(c===1?0:1,V(a),p,q);add(c===1?1:0,p,V(b),V(d),p,V(d),q)}
+ // slivers along the cut melt away: corners closer than 9 mm become one, the same one on both sides, points on the cut line first
+ const T=new Map(),S=.009,near=(x,y,z)=>{const i=Math.floor(x/S),j=Math.floor(y/S),k=Math.floor(z/S);let b=null,bd=S*S;for(let a=-1;a<2;a++)for(let c=-1;c<2;c++)for(let e=-1;e<2;e++)for(const q of T.get((i+a)*73856093^(j+c)*19349663^(k+e)*83492791)||[]){const d=(q[0]-x)**2+(q[1]-y)**2+(q[2]-z)**2;if(d<bd){bd=d;b=q}}if(b)return b;const h=i*73856093^j*19349663^k*83492791,q=[x,y,z];(T.get(h)||T.set(h,[]).get(h)).push(q);return q};
+ if(O[0][0].length&&O[1][0].length){const line=new Set,key=(p,i)=>p[i].toFixed(6)+p[i+1].toFixed(6)+p[i+2].toFixed(6),has=new Set;for(let i=0;i<O[1][0].length;i+=3)has.add(key(O[1][0],i));for(let i=0;i<O[0][0].length;i+=3){const k=key(O[0][0],i);if(has.has(k)&&!line.has(k)){line.add(k);near(O[0][0][i],O[0][0][i+1],O[0][0][i+2])}}
+  for(const o of O){const P=[],M=[],[p,m]=o;for(let i=0;i<p.length;i+=9){const q=[0,3,6].map(k=>near(p[i+k],p[i+k+1],p[i+k+2]));if(q[0]===q[1]||q[1]===q[2]||q[0]===q[2])continue;for(let k=0;k<3;k++){P.push(...q[k]);M.push(m[i+k*3],m[i+k*3+1],m[i+k*3+2])}}o[0]=P;o[1]=M}}
  return O.map(([p,m])=>{if(!p.length)return null;const o=new THREE.BufferGeometry();o.setAttribute('position',new THREE.Float32BufferAttribute(p,3));o.setAttribute('normal',new THREE.Float32BufferAttribute(m,3));return o})}
 /** Smaller triangles where the edge of a marking runs, so that it comes out round. */
-function fine(g,field){let A=['position','normal'].map(n=>[...g.attributes[n].array]);for(let l=0;l<1;l++){const B=[[],[]],n=A[0].length/9,min2=.0008;for(let t=0;t<n;t++){const V=[0,1,2].map(i=>A.map(a=>a.slice(t*9+i*3,t*9+i*3+3))),M=[0,1,2].map(i=>V[i].map((p,k)=>p.map((v,j)=>(v+V[(i+1)%3][k][j])/2))),e=max(...[0,1,2].map(i=>V[i][0].reduce((s,v,j)=>s+(v-V[(i+1)%3][0][j])**2,0))),c=[0,1,2].map(j=>(V[0][0][j]+V[1][0][j]+V[2][0][j])/3),F=[...V,...M].map(q=>field(...q[0])>0).concat(field(...c)>0),mixed=F.some(f=>f!==F[0]);
+function fine(g,field){let A=['position','normal'].map(n=>[...g.attributes[n].array]);for(let l=0;l<1;l++){const B=[[],[]],n=A[0].length/9,min2=.0012;for(let t=0;t<n;t++){const V=[0,1,2].map(i=>A.map(a=>a.slice(t*9+i*3,t*9+i*3+3))),M=[0,1,2].map(i=>V[i].map((p,k)=>p.map((v,j)=>(v+V[(i+1)%3][k][j])/2))),e=max(...[0,1,2].map(i=>V[i][0].reduce((s,v,j)=>s+(v-V[(i+1)%3][0][j])**2,0))),c=[0,1,2].map(j=>(V[0][0][j]+V[1][0][j]+V[2][0][j])/3),F=[...V,...M].map(q=>field(...q[0])>0).concat(field(...c)>0),mixed=F.some(f=>f!==F[0]);
   for(const T of mixed&&e>min2?[[V[0],M[0],M[2]],[M[0],V[1],M[1]],[M[2],M[1],V[2]],[M[0],M[1],M[2]]]:[V])for(const q of T)for(let k=0;k<2;k++)B[k].push(...q[k])}A=B}
  const o=new THREE.BufferGeometry();A.forEach((a,k)=>o.setAttribute(k?'normal':'position',new THREE.Float32BufferAttribute(a,3)));return o}
 /** A skin in both colours of this look: coat2 where field > 0, coat elsewhere. field null = all coat. */
@@ -117,9 +134,9 @@ export function stitches(G,S,hex){const c=blend(hex,0x1a1210,.55);for(let i=0;i<
 export function noseOf(G,S,look,hex=0x1f1618,s=1){const b=S.k*s,[x,y,z]=S.at(0,S.ny),N=look.nose,o=(dx,dy,dz,w,h,d,rz=0)=>blob(G,'shiny',hex,x+dx*b,y+dy*b,z+dz*b,w*b,h*b,d*b,0,0,rz,16);
  if(N==='potato'){o(0,0,-.012,.07,.05,.046);o(0,-.022,-.012,.045,.036,.036)}else if(N==='wide'){o(0,0,-.004,.076,.031,.034)}else if(N==='pointy'){o(0,.002,-.004,.034,.026,.026);o(0,-.01,-.005,.02,.02,.02)}
  else if(N==='long'){for(const q of[-1,1])o(q*.02,.006,-.008,.034,.028,.03,q*.5);o(0,-.014,-.008,.026,.03,.026)}else{o(0,.004,-.006,.054,.032,.032);o(0,-.013,-.009,.033,.028,.026)}
- const m=blob(G,'shiny',blend(hex,0xffffff,.75),x-.016*b,y+.018*b,z-.036*b,.012*b,.006*b,.004*b,0,0,.3,8);m.castShadow=false}
+ blob(G,'shiny',blend(hex,0xffffff,.75),x-.016*b,y+.018*b,z-.036*b,.012*b,.006*b,.004*b,0,0,.3,8)}
 /** The sewn line from the nose down to the mouth. */
-export function lip(G,S,K){const y1=S.ny-.03*S.k,y0=S.my-.010*S.big;put(G,rope([S.at(0,y1,.001),S.at(0,(y0+y1)/2,.001),S.at(0,y0,.001)],.0052*S.k,6,6),'clay',blend(K.line,0x140b0a,.74))}
+export function lip(G,S,K){const y1=S.ny-.03*S.k,y0=S.my-.010*S.big;put(G,rope([S.at(0,y1,.001),S.at(0,(y0+y1)/2,.001),S.at(0,y0,.001)],.0052*S.k,6,6),'matte',blend(K.line,0x140b0a,.74))}
 /** Today's big glossy plush eyes, as one slot choice among the others. */
 function glossyEyes(S,iris){const G=new THREE.Group(),r=.0555*S.k,x=S.ex,p=S.eyeAt?.(1),z=p?.p[2]??S.at(x,S.ey)[2],E=glossy(G,{x:p?.p[0]??x,y:p?.p[1]??S.ey,z:z+r*.16,r:r/1.12,color:iris===0x2a1a12?0x1a1512:iris});return E.open}
 /** Tufts of plush on the crown (look.hair on animals). Hair made for people works too, it just looks silly, which is allowed. */

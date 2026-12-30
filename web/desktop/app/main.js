@@ -7,12 +7,13 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const CSP="default-src 'self' blob: data:; font-src 'self' slop:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'";
 const R={ok:false,app:app.getVersion(),game:null,electron:process.versions.electron,chrome:process.versions.chrome,started:new Date(T0).toISOString(),args:process.argv.slice(1),profile:null,gpu:null,screen:null,computer:null,loadSeconds:null,bench:null,script:null,shot:null,page:null,errors:[]};
 const DRIVEN=app.commandLine.hasSwitch('remote-debugging-port');   // an agent drives this copy: Playwright needs eval inside the page
+const TRACE=(process.argv.find(a=>a.startsWith('--trace='))||'').slice(8),NOHUD=process.argv.includes('--nohud');   // for desktop/pc/freezetest.py: record what every part of the app does while the benchmark plays; play without any text or buttons
 let win=null,done=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),note=t=>{if(R.errors.length<50&&!R.errors.includes(t))R.errors.push(String(t).slice(0,900))};
 
 // --- before Chromium starts: which card, which speed limits ---
 const S=(k,v)=>app.commandLine.appendSwitch(k,v);
-S('force_high_performance_gpu');S('ignore-gpu-blocklist');S('enable-gpu-rasterization');S('autoplay-policy','no-user-gesture-required');
+S('force_high_performance_gpu');S('ignore-gpu-blocklist');if(!app.commandLine.hasSwitch('disable-gpu-rasterization'))S('enable-gpu-rasterization');S('autoplay-policy','no-user-gesture-required');
 S('disable-background-timer-throttling');S('disable-renderer-backgrounding');S('disable-backgrounding-occluded-windows');S('disable-features','CalculateNativeWinOcclusion');
 S('gpu-disk-cache-size-kb','262144');   // finished shaders stay on disk between starts; the default is so small that a few arenas push each other out
 S('js-flags','--max-semi-space-size=64 --expose-gc');   // a bigger nursery: short-lived rubbish is cleared less often, so fewer tiny hitches; the game sweeps by itself behind the loading picture
@@ -67,7 +68,7 @@ async function start(){
  if(O.agent)setTimeout(()=>{note(`timed out after ${O.timeout} s`);finish(2)},O.timeout*1000);
  if(O.match){const all=maps(),m=all.find(n=>n.toLowerCase()===O.match.auto.toLowerCase());if(!m){note(`There is no map called "${O.match.auto}". Maps: ${all.join(', ')}`);return finish(1)}O.match.auto=m}
  const m=O.match||{},own=fs.existsSync(path.join(GAME,'js/bench.js'));   // with bench= in the address the game skips the menu and plays its own benchmark match
- const q=O.bench&&own?'?'+new URLSearchParams(Object.entries({bench:O.bench,map:m.auto||'Castle',mode:m.mode||'rounds',bots:m.bots??5,diff:m.diff,char:m.char,quality:O.quality,limit:O.uncapped?'max':O.limit}).filter(e=>e[1]!=null)):O.match||O.bench?'?'+new URLSearchParams({auto:'Castle',...O.match}):'';
+ const q=O.bench&&own?'?'+new URLSearchParams(Object.entries({bench:O.bench,map:m.auto||'Castle',mode:m.mode||'rounds',bots:m.bots??5,diff:m.diff,char:m.char,quality:O.quality,limit:O.uncapped?'max':O.limit,nohud:NOHUD?1:null,marks:TRACE?1:null}).filter(e=>e[1]!=null)):O.match||O.bench?'?'+new URLSearchParams({auto:'Castle',...O.match}):'';
  win.loadURL(HOME+'index.html'+q).catch(e=>note('load: '+e.message));
  if(O.agent)work().catch(e=>{note('agent run: '+(e.stack||e));finish(1)})}
 
@@ -98,15 +99,23 @@ const COUNT=`(async s=>{const d=[];let l=performance.now();const e=l+s*1000;awai
 async function work(){
  for(;;){await wait(100);if(done)return;const r=await js('self.__ready?1:0').catch(()=>0);if(r)break}
  while(O.bench&&!done&&await js("/loading|countdown/.test(self.G?.phase)").catch(()=>false))await wait(200);   // ready means: the fight is on
- R.loadSeconds=+((Date.now()-T0)/1000).toFixed(2);
+ R.loadSeconds=+((Date.now()-T0)/1000).toFixed(2);if(TRACE)await record();
  if(O.quitAfter!==null)setTimeout(()=>finish(),O.quitAfter*1000);
  if(O.quality&&!O.bench)await js(`G.settings.quality=${JSON.stringify(O.quality)};bus.emit('settings',{})`).catch(e=>note('quality: '+e.message));
  if(O.script)R.script=await js(`(async()=>{${fs.readFileSync(O.script,'utf8')}\n})()`).catch(e=>{note('script: '+e.message);return null});
  if(O.bench){R.bench=await js(`(async()=>{const r=self.__bench?self.__report||await self.__bench(${O.bench}):await ${COUNT}(${O.bench});document.getElementById('bench')?.remove();return r})()`).catch(e=>{note('bench: '+e.message);return null});
   if(R.bench?.ok===false)note('bench: '+(R.bench.error||`only ${R.bench.frames} pictures in ${R.bench.seconds} s, too few to judge`));await wait(400)}
+ if(TRACE)await recorded();
  if(O.shot){if(!O.bench&&!O.script||'shotAt' in O.given)await wait(O.shotAt*1000);const i=await win.webContents.capturePage();if(i.isEmpty())note('shot: the picture came back empty');else{fs.mkdirSync(path.dirname(O.shot),{recursive:true});fs.writeFileSync(O.shot,/\.jpe?g$/i.test(O.shot)?i.toJPEG(88):i.toPNG());R.shot=O.shot}}
  await snapshot();write(!R.errors.length);
  if(O.jobs&&O.quitAfter===null&&!O.stay)finish()}
+/** --trace=file: Chromium writes down what its threads do, from the first second of the fight to the end of the benchmark. Read by desktop/pc/freezetest.py. */
+const WATCH=['gpu','gpu.angle','disabled-by-default-gpu.service','disabled-by-default-gpu.decoder','viz','cc','toplevel','blink','blink.user_timing','devtools.timeline','loading','disk_cache','skia','skia.gpu','v8','ipc'];
+// Electron's own contentTracing writes a binary format since 2026, so this asks the way the developer tools do and gets readable JSON.
+async function record(){const d=win.webContents.debugger;try{d.attach('1.3');await d.sendCommand('Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:400000,includedCategories:WATCH,excludedCategories:['*','disabled-by-default-cpu_profiler']}});R.trace={from:Date.now()-T0}}catch(e){note('trace: '+e.message)}}
+async function recorded(){if(!R.trace)return;const d=win.webContents.debugger,f=path.resolve(TRACE);try{R.trace.seconds=(Date.now()-T0-R.trace.from)/1000;fs.mkdirSync(path.dirname(f),{recursive:true});
+ const over=new Promise((ok,no)=>{d.on('message',(e,m,p)=>{if(m==='Tracing.tracingComplete')ok(p)});setTimeout(()=>no(new Error('the recording did not come within 60 s')),60000)});await d.sendCommand('Tracing.end');const p=await over;R.trace.full=!!p.dataLossOccurred;
+ const o=fs.openSync(f,'w');for(;;){const c=await d.sendCommand('IO.read',{handle:p.stream,size:4<<20});fs.writeSync(o,c.base64Encoded?Buffer.from(c.data,'base64'):c.data);if(c.eof)break}fs.closeSync(o);d.detach();R.trace.file=f;R.trace.MB=Math.round(fs.statSync(f).size/1e5)/10}catch(e){note('trace: '+e.message)}}
 /** Where the match stood when we looked, in a few numbers. */
 async function snapshot(){R.page=await js(`(()=>{const g=self.G||{},c=document.querySelector('#game');return{phase:g.phase,mode:g.mode,map:g.map?.id||g.map?.name,actors:g.actors?.length,quality:g.settings?.quality,canvas:c&&[c.width,c.height],window:[innerWidth,innerHeight],pixelRatio:devicePixelRatio,seconds:g.time,table:g.actors?.map(a=>({name:a.name,kos:a.kos,deaths:a.deaths}))}})()`).catch(()=>null);
  try{const f=app.getGPUFeatureStatus();R.gpu={...R.gpu,webgl:f.webgl,rasterization:f.rasterization,devices:(await app.getGPUInfo('basic')).gpuDevice}}catch{}   // on a laptop with two cards: which one is awake

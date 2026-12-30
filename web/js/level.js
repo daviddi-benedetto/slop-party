@@ -41,7 +41,8 @@ const shapes=new WeakMap();
 /** Any geometry as plain indexed arrays, worked out once. */
 function shape(g){let s=shapes.get(g);if(s)return s;if(!g.attributes.normal)g.computeVertexNormals();let q=g;if(!g.index){q=new THREE.BufferGeometry();for(const k of['position','normal','uv','color'])if(g.attributes[k])q.setAttribute(k,g.attributes[k]);q=weld(q)}
  const A=q.attributes,n=A.position.count;let I=q.index?.array;if(!I){I=new Uint32Array(n);for(let i=0;i<n;i++)I[i]=i}
- s={P:A.position.array,N:A.normal.array,U:A.uv?.array,K:A.color?.array,kz:A.color?.itemSize,n,I};shapes.set(g,s);return s}
+ const nz=A.normal.itemSize;let N=A.normal.array;if(nz!==3||A.normal.normalized){const f=A.normal;N=new Float32Array(n*3);for(let i=0;i<n;i++){N[i*3]=f.getX(i);N[i*3+1]=f.getY(i);N[i*3+2]=f.getZ(i)}}      // an already baked piece carries packed normals
+ s={P:A.position.array,N,U:A.uv?.array,K:A.color?.array,kz:A.color?.itemSize,n,I};shapes.set(g,s);return s}
 const m3=new THREE.Matrix3(),bx=new THREE.Box3();
 /** All meshes under root as pieces in root's space. Lamps, points and things marked keep are handed back in keep. */
 function pieces(root,out=[],keep=[]){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert();const walk=o=>{if(o.userData.keep||o.isInstancedMesh||o.isLight||o.isPoints||o.isSprite){keep.push(o);return}if(!o.visible)return;
@@ -49,7 +50,7 @@ function pieces(root,out=[],keep=[]){root.updateMatrixWorld(true);const inv=root
 /** Move a piece into place: fills W (corners), Q (normals), I (triangles that survive). hide(ax..cz)->true drops a triangle. cell>0: melt corners closer than that together (far scenery). */
 function place(p,hide,cell){const s=shape(p.g),{P,N,n}=s,e=p.M.elements,W=new Float32Array(n*3),Q=new Float32Array(n*3);m3.getNormalMatrix(p.M);const k=m3.elements;let I=s.I;
  for(let i=0;i<n*3;i+=3){const x=P[i],y=P[i+1],z=P[i+2],a=N[i],b=N[i+1],c=N[i+2];W[i]=e[0]*x+e[4]*y+e[8]*z+e[12];W[i+1]=e[1]*x+e[5]*y+e[9]*z+e[13];W[i+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
-  const u=k[0]*a+k[3]*b+k[6]*c,v=k[1]*a+k[4]*b+k[7]*c,w=k[2]*a+k[5]*b+k[8]*c,l=1/(Math.sqrt(u*u+v*v+w*w)||1);Q[i]=u*l;Q[i+1]=v*l;Q[i+2]=w*l}
+  const u=k[0]*a+k[3]*b+k[6]*c,v=k[1]*a+k[4]*b+k[7]*c,w=k[2]*a+k[5]*b+k[8]*c,L=Math.sqrt(u*u+v*v+w*w),l=1/L;if(!(L>1e-6)){Q[i+1]=1;continue}Q[i]=u*l;Q[i+1]=v*l;Q[i+2]=w*l}
  if(p.M.determinant()<0){I=I.slice();for(let i=0;i<I.length;i+=3){const t=I[i+1];I[i+1]=I[i+2];I[i+2]=t}}
  if(cell){const cs=new Map(),to=new Int32Array(n),at=new Map(),q=x=>Math.round(x/cell);
   for(let i=0;i<n;i++){const j=i*3,c=q(W[j])+','+q(W[j+1])+','+q(W[j+2]);let a=at.get(c);if(!a)at.set(c,a=[0,0,0,0]);a[0]+=W[j];a[1]+=W[j+1];a[2]+=W[j+2];a[3]++;const X=Math.abs(Q[j]),Y=Math.abs(Q[j+1]),Z=Math.abs(Q[j+2]),f=Y>=X&&Y>=Z?(Q[j+1]>0?0:1):X>=Z?(Q[j]>0?2:3):Q[j+2]>0?4:5,d=c+'/'+f;let t=cs.get(d);if(t===undefined)cs.set(d,t=[i,a]);to[i]=t[0];}

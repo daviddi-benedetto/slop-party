@@ -79,7 +79,8 @@ async function run(seconds,{map='Castle',mode='rounds',bots=5,quality,limit,diff
  const me=G.me,match=G.match;me.bot=new self.M.bot.Bot(me,diff);                                       // your toy plays by itself, the camera stays in its head
  const max=Math.ceil(seconds*520),A={};for(const k of['iv','js','gpu','calls','tris','scale','budget',...PARTS])A[k]=new Float32Array(max);const hit=[],cost=new Int32Array(max*4),heap=performance.memory;
  let n=0,start=0,prevT=0,seen=0,dealt=0,sP=R.info.programs.length,sG=R.info.memory.geometries,sT=R.info.memory.textures,sW=R.domElement.width,sH=R.domElement.height,sTier=E.tier,mem=heap?.usedJSHeapSize||0,changes=0,lowest=1,note='',freed=0;
- late.start();const spy=new Spy();let quietSky=!E.skyBusy,envWas=E.env;const off=['ko','explode','draft','spawn','shrine','card','slam','equip','countdown'].map(e=>bus.on(e,()=>{note=note.includes(e)||note.length>40?note:(note?note+' + ':'')+e}));
+ late.start();const spy=new Spy(),marks=new URLSearchParams(location.search).has('marks');   // ?marks=1: every late picture also leaves a flag in Chromium's own recording (desktop: --trace)
+ let quietSky=!E.skyBusy,envWas=E.env;const off=['ko','explode','draft','spawn','shrine','card','slam','equip','countdown'].map(e=>bus.on(e,()=>{note=note.includes(e)||note.length>40?note:(note?note+' + ':'')+e}));
  probe.gpu=(f,ms)=>{const i=f-base;if(i>=0&&i<max)A.gpu[i]=ms};let base=-1;
  const done=new Promise(res=>{probe.on=(t,js)=>{                                                            // runs after every picture; reads numbers only, builds nothing unless something went wrong
    if(!start){start=prevT=t;base=E._n+1;return}if(n>=max||(t-start)/1000>=seconds||G.phase!=='play'||G.match!==match){res();return}
@@ -87,7 +88,7 @@ async function run(seconds,{map='Castle',mode='rounds',bots=5,quality,limit,diff
    const m=R.info.memory,p=R.info.programs.length,c=i*4;if(p>sP){cost[c]=p-sP;late.look()}sP=p;if(!quietSky&&!E.skyBusy){quietSky=true;note+=(note?' + ':'')+'clouds finished'}if(E.env!==envWas){envWas=E.env;note+=(note?' + ':'')+'new reflections'}if(m.textures>sT)cost[c+1]=m.textures-sT;if(m.geometries>sG)cost[c+2]=m.geometries-sG;sT=m.textures;sG=m.geometries;
    if(R.domElement.width!==sW||R.domElement.height!==sH||E.tier!==sTier){cost[c+3]=1;changes++;sW=R.domElement.width;sH=R.domElement.height;sTier=E.tier}
    const h=heap?.usedJSHeapSize||0;freed=Math.max(0,mem-h)/1048576;mem=h;
-   if(A.iv[i]>Math.max(A.budget[i]*1.5,20)&&hit.length<400)hit.push({i,t:(t-start)/1000,ms:A.iv[i],freed,note,who:spy.look()});note='';spy.next();
+   if(A.iv[i]>Math.max(A.budget[i]*1.5,20)&&hit.length<400)hit.push({i,t:(t-start)/1000,ms:A.iv[i],freed,note,who:spy.look()});if(marks&&A.iv[i]>99){performance.mark('slop-freeze:'+Math.round(A.iv[i]));performance.clearMarks()}note='';spy.next();
    if(me._m?.hand){dealt++;if(dealt>50){dealt=0;self.M.mat.pickCard(me,me._m.hand[dealt%me._m.hand.length])}}else dealt=0;if(me.alive&&!me.bot)me.bot=new self.M.bot.Bot(me,diff)};
   const w=setInterval(()=>{if(n===seen&&n){probe.on&&res()}seen=n},8000);setTimeout(res,seconds*1000+20000);done0=()=>clearInterval(w)});
  await done;done0?.();const ended=performance.now();probe.on=null;late.stop();spy.stop();await wait(300);probe.gpu=null;off.forEach(f=>f());
