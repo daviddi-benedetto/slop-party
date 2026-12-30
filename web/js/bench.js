@@ -54,6 +54,17 @@ export class LateList{
  owner(f){let r='';G.scene.traverse(m=>{if(r||!m.isMesh||!f(m))return;let k=m,n='';for(let i=0;i<6&&k&&!n;i++,k=k.parent)n=k.name;r=(n||'nameless')+' / '+mats(m).map(x=>x.name||x.type.replace(/^Mesh|Material$/g,'')+' #'+(x.color?.getHexString?.()||'')).join()});return r}}
 const mats=m=>[].concat(m.material||[]);
 export const late=new LateList();
+/** Names the culprit: while it is on, every job of the loop (main.js) and every event is timed, and the slowest of each in a picture is kept. gap = longest piece of work between two pictures (photos, sounds being unpacked). */
+class Spy{
+ constructor(){this.now={job:'',jm:0,ev:'',em:0,gap:0};this.was={...this.now};const J=self.__jobs||{},S=this;this.undo=[];
+  for(const k in J){const f=J[k];J[k]=function(a,b,c){const t=performance.now();try{return f(a,b,c)}finally{const d=performance.now()-t,n=S.now;if(d>n.jm&&k!=='draw'){n.jm=d;n.job=k}}};this.undo.push(()=>{J[k]=f})}
+  const em=bus.emit;bus.emit=function(n,e){const t=performance.now();em.call(bus,n,e);const d=performance.now()-t,q=S.now;if(d>q.em){q.em=d;q.ev=n}};this.undo.push(()=>{bus.emit=em});
+  try{this.po=new PerformanceObserver(l=>{for(const e of l.getEntries())S.now.gap=Math.max(S.now.gap,e.duration)});this.po.observe({entryTypes:['longtask']})}catch{}}
+ /** Call once per picture. Returns the slowest job and event of this picture or the one before, in words. */
+ look(){const a=this.now,b=this.was,j=a.jm>b.jm?a:b,e=a.em>b.em?a:b,out=[];if(j.jm>4)out.push(`${JOB[j.job]||j.job} ${j.jm.toFixed(0)} ms`);if(e.em>4)out.push(`everything that answers "${e.ev}" ${e.em.toFixed(0)} ms`);const g=Math.max(a.gap,b.gap);if(!out.length&&g>50)out.push(`one piece of work of ${g.toFixed(0)} ms between two pictures`);return out.join(', of that ')}
+ next(){const w=this.was;this.was=this.now;Object.assign(this.now=w,{job:'',jm:0,ev:'',em:0,gap:0})}
+ stop(){this.po?.disconnect();for(const f of this.undo.reverse())f()}}
+const JOB={think:'the thinking of the rivals',move:'moving the toys through the world',shoot:'firing the guns',proj:'the shots in the air',match:'the match rules',spots:'mystery circles, pads and tins',tick:'the moving parts of the map',puppet:'the bodies of the toys',camera:'the camera',vm:'the gun in your hand',look:'camera and gun',eyes:'camera and gun',update:'effects or screen text',ears:'the ears',input:'the controls'};
 const PARTS=['input','sim','toys','ui','draw'],PART={input:'reading the controls',sim:'the game rules, rivals and physics',toys:'moving the toys and effects',ui:'the text on screen',draw:'sending the picture to the graphics card'};
 const pct=(a,p)=>a.length?+a[Math.min(a.length-1,Math.floor(a.length*p))].toFixed(2):0,r2=v=>Math.round(v*100)/100,wait=ms=>new Promise(r=>setTimeout(r,ms));
 export function gpuName(){const g=G.renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER))}
@@ -68,7 +79,7 @@ async function run(seconds,{map='Castle',mode='rounds',bots=5,quality,limit,diff
  const me=G.me,match=G.match;me.bot=new self.M.bot.Bot(me,diff);                                       // your toy plays by itself, the camera stays in its head
  const max=Math.ceil(seconds*520),A={};for(const k of['iv','js','gpu','calls','tris','scale','budget',...PARTS])A[k]=new Float32Array(max);const hit=[],cost=new Int32Array(max*4),heap=performance.memory;
  let n=0,start=0,prevT=0,seen=0,dealt=0,sP=R.info.programs.length,sG=R.info.memory.geometries,sT=R.info.memory.textures,sW=R.domElement.width,sH=R.domElement.height,sTier=E.tier,mem=heap?.usedJSHeapSize||0,changes=0,lowest=1,note='',freed=0;
- late.start();let quietSky=!E.skyBusy,envWas=E.env;const off=['ko','explode','draft','spawn','shrine','card','slam','equip','countdown'].map(e=>bus.on(e,()=>{note=note.includes(e)||note.length>40?note:(note?note+' + ':'')+e}));
+ late.start();const spy=new Spy();let quietSky=!E.skyBusy,envWas=E.env;const off=['ko','explode','draft','spawn','shrine','card','slam','equip','countdown'].map(e=>bus.on(e,()=>{note=note.includes(e)||note.length>40?note:(note?note+' + ':'')+e}));
  probe.gpu=(f,ms)=>{const i=f-base;if(i>=0&&i<max)A.gpu[i]=ms};let base=-1;
  const done=new Promise(res=>{probe.on=(t,js)=>{                                                            // runs after every picture; reads numbers only, builds nothing unless something went wrong
    if(!start){start=prevT=t;base=E._n+1;return}if(n>=max||(t-start)/1000>=seconds||G.phase!=='play'||G.match!==match){res();return}
@@ -76,15 +87,15 @@ async function run(seconds,{map='Castle',mode='rounds',bots=5,quality,limit,diff
    const m=R.info.memory,p=R.info.programs.length,c=i*4;if(p>sP){cost[c]=p-sP;late.look()}sP=p;if(!quietSky&&!E.skyBusy){quietSky=true;note+=(note?' + ':'')+'clouds finished'}if(E.env!==envWas){envWas=E.env;note+=(note?' + ':'')+'new reflections'}if(m.textures>sT)cost[c+1]=m.textures-sT;if(m.geometries>sG)cost[c+2]=m.geometries-sG;sT=m.textures;sG=m.geometries;
    if(R.domElement.width!==sW||R.domElement.height!==sH||E.tier!==sTier){cost[c+3]=1;changes++;sW=R.domElement.width;sH=R.domElement.height;sTier=E.tier}
    const h=heap?.usedJSHeapSize||0;freed=Math.max(0,mem-h)/1048576;mem=h;
-   if(A.iv[i]>Math.max(A.budget[i]*1.5,20)&&hit.length<400)hit.push({i,t:(t-start)/1000,ms:A.iv[i],freed,note});note='';
+   if(A.iv[i]>Math.max(A.budget[i]*1.5,20)&&hit.length<400)hit.push({i,t:(t-start)/1000,ms:A.iv[i],freed,note,who:spy.look()});note='';spy.next();
    if(me._m?.hand){dealt++;if(dealt>50){dealt=0;self.M.mat.pickCard(me,me._m.hand[dealt%me._m.hand.length])}}else dealt=0;if(me.alive&&!me.bot)me.bot=new self.M.bot.Bot(me,diff)};
   const w=setInterval(()=>{if(n===seen&&n){probe.on&&res()}seen=n},8000);setTimeout(res,seconds*1000+20000);done0=()=>clearInterval(w)});
- await done;done0?.();const ended=performance.now();probe.on=null;late.stop();await wait(300);probe.gpu=null;off.forEach(f=>f());
+ await done;done0?.();const ended=performance.now();probe.on=null;late.stop();spy.stop();await wait(300);probe.gpu=null;off.forEach(f=>f());
  const cut=k=>A[k].subarray(0,n),srt=k=>Array.from(cut(k)).filter(v=>v>0).sort(num),iv=srt('iv'),js=srt('js'),gpu=srt('gpu'),avg=k=>{let s=0;for(const v of cut(k))s+=v;return n?s/n:0},total=iv.reduce((a,b)=>a+b,0),budget=n?A.budget[n-1]:16.7;
  let judder=0;for(let i=1;i<n;i++)judder+=Math.abs(A.iv[i]-A.iv[i-1]);
  const why=(h)=>{const i=h.i,p=Math.max(0,i-1),out=[];for(const j of p===i?[i]:[p,i]){const c=j*4;if(cost[c])out.push(`prepared ${cost[c]} new surface program${cost[c]>1?'s':''}`);if(cost[c+1])out.push(`loaded ${cost[c+1]} picture${cost[c+1]>1?'s':''} onto the card`);if(cost[c+2])out.push(`loaded ${cost[c+2]} new shape${cost[c+2]>1?'s':''}`);if(cost[c+3])out.push('changed the sharpness')}
   if(h.freed>3)out.push(`tidied up ${h.freed.toFixed(0)} MB of memory`);const b=A.budget[i],J=Math.max(A.js[p],A.js[i]),q=A.js[p]>=A.js[i]?p:i,gp=Math.max(A.gpu[p],A.gpu[Math.max(0,p-1)]);
-  if(J>b*.7){let k='sim';for(const x of PARTS)if(A[x][q]>A[k][q])k=x;out.push(`processor busy for ${J.toFixed(0)} ms, mostly ${PART[k]}`)}if(gp>b*.9)out.push(`graphics card busy for ${gp.toFixed(0)} ms`);
+  if(J>b*.7){let k='sim';for(const x of PARTS)if(A[x][q]>A[k][q])k=x;out.push(`processor busy for ${J.toFixed(0)} ms, mostly ${PART[k]}${h.who?' ('+h.who+')':''}`)}else if(h.who&&A.iv[i]>b*2)out.push(h.who);if(gp>b*.9)out.push(`graphics card busy for ${gp.toFixed(0)} ms`);
   return{cause:[...new Set(out)].join('; ')||'outside the game (the system, the browser or another program)',kind:out.length?(cost[p*4]||cost[i*4]?'shader':cost[p*4+1]||cost[i*4+1]||cost[p*4+2]||cost[i*4+2]?'upload':cost[p*4+3]||cost[i*4+3]?'resize':J>b*.7?'processor':gp>b*.9?'graphics':'memory'):'outside'}};
  const hitches=hit.map(h=>({at:r2(h.t),ms:r2(h.ms),...why(h),during:h.note||undefined})),kinds={};for(const h of hitches)kinds[h.kind]=(kinds[h.kind]||0)+1;const over=iv.filter(v=>v>17.5).length;
  const soft=/swiftshader|llvmpipe|software|basic render/i.test(gpuName());

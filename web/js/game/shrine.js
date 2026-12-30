@@ -3,7 +3,7 @@
 import * as K from '../kit.js';
 import {surface} from '../surfaces.js';
 import {WEAPONS,TIERS} from '../weapons/index.js';
-import {G} from './state.js';
+import {G} from './state.js';import {worldGun} from './viewmodel.js';
 import {bus,clamp,damp,lerp,smooth,easeOutBack,rand,TAU,Spring} from '../util.js';
 const {THREE,C,mesh,group,rbox,cyl,ball,torus,lathe,extrude,tube,mat,plastic,matte,metal}=K;
 export const REFILL=12,HEAL_TIME=15,HEAL=50;
@@ -114,8 +114,10 @@ function mergeRunes(list){let n=0;for(const g of list)n+=g.attributes.position.c
 
 // ---------- the weapons on show ----------
 const shows={};
-/** One display copy per weapon, centred, about a metre long. Built once, lent to one circle at a time. */
-function show(id){if(id in shows)return shows[id];const d=WEAPONS[id];let o=null;try{const g=d.build(K),h=new THREE.Group();box.setFromObject(g);const s=box.getSize(new THREE.Vector3()),k=Math.min(1.15/Math.max(s.x,s.y,s.z),3);box.getCenter(g.position).multiplyScalar(-1);h.add(g);h.scale.setScalar(k);const sh=shadowBody(g);if(sh)g.add(sh);const w=new THREE.Group();w.add(h);w.userData={g,d,used:null};w.visible=false;o=w}catch(e){console.warn('shrine show '+id,e.message)}return shows[id]=o}
+/** One display copy per weapon (a twin of the one gun viewmodel.js built), centred, about a metre long. Made once, lent to one circle at a time. */
+function show(id){if(id in shows)return shows[id];const d=WEAPONS[id];let o=null;try{const g=worldGun(d),h=new THREE.Group();box.setFromObject(g);const s=box.getSize(new THREE.Vector3()),k=Math.min(1.15/Math.max(s.x,s.y,s.z),3);box.getCenter(g.position).multiplyScalar(-1);h.add(g);h.scale.setScalar(k);const sh=shadowBody(g);if(sh)g.add(sh);const w=new THREE.Group();w.add(h);w.userData={g,d,used:null};w.visible=false;o=w}catch(e){console.warn('shrine show '+id,e.message)}return shows[id]=o}
+/** For view.html?kind=obj&file=game/shrine.js&fn=onShow&arg=RayGun: the gun as a circle shows it. */
+export const onShow=id=>{const o=show(id);if(o)o.visible=true;return o};
 const held=a=>a?.weapon?.def?.tier??0,WT=[0,5,4.5,2.5,1.5];
 /** Next weapon to show: rarer tiers less often, never below minTier, not what the taker holds, not shown elsewhere or lately. */
 function nextId(s,a){const min=a?held(a):0,mine=a?.weapon?.def?.id;let list=Object.keys(WEAPONS).filter(id=>{const d=WEAPONS[id];return d.tier>=Math.max(1,min)&&id!==mine&&!s.last.includes(id)&&!shrines.some(o=>o!==s&&o.id===id)});

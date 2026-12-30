@@ -1,4 +1,5 @@
 // Everything the game shouts. For one person, inside their own view: the knockout stamp, streaks, who got you. For the whole screen, once: 3-2-1-FIGHT!, match point, the winner, the feed.
+// Zombies: no 'who got you', no leader, no winner. A friend goes down, gets up or is out; the last one standing; many at once with one shot; and at the end the night won.
 // And the loading picture: the same blue sky as the boot screen and the menu. It moves with CSS animations of transform and opacity only, which run beside the main thread, so it stays even while the map is built.
 // Every class here starts with wd- or wl-: an older name, 'st', was also the settings screen's, and every double knockout borrowed its dark backdrop.
 import {bus,clamp,pick,save,load} from '../util.js';import {G} from '../game/state.js';import {h,hex,icon,iconSVG} from './kit.js';import {weaponImage} from './cardpics.js';import {WEAPONS} from '../weapons/index.js';
@@ -15,7 +16,7 @@ const CSS=`
 .wd-pill{display:inline-flex;align-items:center;gap:.5em;padding:.28em .9em .34em;border-radius:1.1em;color:var(--cream-hi);font-weight:600;white-space:nowrap;background:linear-gradient(#4a515f,#31363f 48%);box-shadow:inset 0 .1em 0 rgba(255,255,255,.22),0 .18em 0 #171a20}
 /* the whole screen: countdown and match news */
 .wd-mid{left:0;right:0;top:42%;height:0;display:flex;align-items:center;justify-content:center}.wd-mid .wd-t{position:absolute;font-size:9rem}.wd-mid .wd-t.wd-go{font-size:min(6.6rem,15vw)}
-.wd-mid .wd-pill{position:absolute;top:5.6rem;font-size:1rem}.wd-ring{position:absolute;width:12rem;height:12rem;border-radius:50%;border:.8rem solid #fff1d6;opacity:0;will-change:transform,opacity}
+.wd-mid .wd-t.wd-long{font-size:min(4.6rem,10vw)}.wd-mid .wd-pill{position:absolute;top:5.6rem;font-size:1rem}.wd-ring{position:absolute;width:12rem;height:12rem;border-radius:50%;border:.8rem solid #fff1d6;opacity:0;will-change:transform,opacity}
 .wd-top{left:0;right:0;top:14.5vh;display:flex;flex-direction:column;align-items:center;gap:.4em;text-align:center}.wd-seat .wd-top{top:15%}.wd[data-n="2"] .wd-top,.wd[data-n="3"] .wd-top,.wd[data-n="4"] .wd-top{top:3.6vh}
 .wd-top .wd-t{font-size:min(2.7rem,7vh)}.wd-top .wd-t.wd-win{font-size:min(4.4rem,10vh)}.wd-top .wd-pill{font-size:.95em}
 .wd-note{display:flex;align-items:stretch;border-radius:.8em;background:linear-gradient(#fffaf0,#fff1d6 45%);box-shadow:inset 0 .1em 0 #fff,0 .22em 0 var(--cream-side);overflow:hidden}
@@ -34,7 +35,7 @@ const CSS=`
 .wd-feed{right:var(--mx,5vw);top:var(--my,5vh);width:0;height:0;font-size:.86rem}.wd[data-n="3"] .wd-feed,.wd[data-n="4"] .wd-feed,.wd[data-n="5"] .wd-feed,.wd[data-n="6"] .wd-feed{font-size:.72rem;right:1.2vw;top:1.6vh}
 .wd-fr{position:absolute;right:0;top:0;height:2em;display:flex;align-items:center;gap:.15em;padding:0 .8em .1em;border-radius:.75em;white-space:nowrap;font:600 1em/1 var(--font);color:var(--cream-hi);background:linear-gradient(rgba(74,81,95,.9),rgba(43,48,57,.9) 48%);box-shadow:inset 0 .09em 0 rgba(255,255,255,.2),0 .15em 0 rgba(20,22,28,.85);transition:transform .22s var(--out),opacity .25s;will-change:transform}
 .wd-fr.me{color:var(--ink);background:linear-gradient(#fffaf0,#ffe9bd 48%);box-shadow:inset 0 .1em 0 #fff,0 .16em 0 var(--amber-side)}
-.wd-fr span{color:color-mix(in srgb,var(--c),#fff 42%)}.wd-fr.me span{color:color-mix(in srgb,var(--c),#1d2129 42%)}.wd-fr canvas{width:3em;height:3em;margin:-.6em -.05em}.wd-fr .sp-ico{font-size:1em;margin:0 .22em}.wd-fr [hidden]{display:none!important}
+.wd-fr span{color:color-mix(in srgb,var(--c),#fff 42%)}.wd-fr.me span{color:color-mix(in srgb,var(--c),#1d2129 42%)}.wd-fr canvas{width:3em;height:3em;margin:-.6em -.05em}.wd-fr .sp-ico{font-size:1em;margin:0 .22em}.wd-fr em{font-style:normal;margin-left:.3em}.wd-fr [hidden]{display:none!important}
 .wd-fr u{text-decoration:none;font:400 .92em/1.4 var(--num);padding:0 .42em;margin:0 .1em;border-radius:.55em;color:var(--ink);background:var(--amber)}
 /* loading: 1em is about 19 px on a 1080p screen, like the boot picture. .on = showing, .go = leaving */
 .wl{--b:clamp(9.5px,min(1vw,1.7778vh),40px);position:absolute;inset:0;z-index:60;overflow:hidden;contain:strict;pointer-events:none;visibility:hidden;color:#2a3450;font:500 calc(var(--b)*1.05)/1.3 var(--font)}.wl.on{visibility:visible;pointer-events:auto}.wl:not(.on) *{animation-play-state:paused!important}
@@ -91,7 +92,7 @@ function count(n){const mid=E.mid;for(const o of[...mid.querySelectorAll('.wd-t'
  if(n>0){const t=toy(String(n),['','#6cc04a','#ffb52e','#ef4b3f'][n]);mid.append(t);slam(t,260,2.2);ring(.9);an(t,[{transform:'none',opacity:1},{transform:'scale(.35)',opacity:0}],{duration:130,delay:640,easing:'ease-in',fill:'forwards'});
   if(!E.goal&&G.match?.target>0){mid.append(E.goal=h('div.wd-pill',icon('target',{color:true}),`First to ${G.match.target} knockouts`));an(E.goal,[{transform:'translateY(1.5em)',opacity:0},{transform:'none',opacity:1}],260)}return}
  if(E.goal){gone(E.goal,120);E.goal=null}
- const t=toy('FIGHT!','#ffb52e','wd-go');mid.append(t);const L=[...t.children],c=(L.length-1)/2;ring(1.5);   // half a second, then the letters fly apart and the view is free
+ const zom=G.mode==='zombies',t=toy(zom?'HOLD OUT!':'FIGHT!','#ffb52e',zom?'wd-long':'wd-go');mid.append(t);const L=[...t.children],c=(L.length-1)/2;ring(1.5);   // half a second, then the letters fly apart and the view is free
  L.forEach((b,i)=>an(b,[{transform:'scale(2)',opacity:0,easing:'cubic-bezier(.6,0,1,.6)'},{transform:'scale(1.2,.78)',opacity:1,offset:.12},{transform:'scale(.94,1.1)',offset:.2},{transform:'none',offset:.3},{transform:'none',opacity:1,offset:.56,easing:'cubic-bezier(.5,0,1,.6)'},{transform:`translate(${(i-c)*1.5}em,${-.6-.14*Math.abs(i-c)}em) rotate(${(i-c)*17}deg) scale(1.3)`,opacity:0}],{duration:740,delay:i*14,easing:'linear'}));
  after(860,()=>t.remove())}
 const ring=s=>an(E.ring,[{transform:'scale(.3)',opacity:.9},{transform:`scale(${s*1.5})`,opacity:0}],380);
@@ -127,34 +128,57 @@ function ungot(P){drop(P.gotT);if(P.got.hidden)return;an(P.got,[{opacity:1},{opa
 // ---- the feed: a few rows, reused for ever. Fewer when several people share the screen: each of them already sees their own news
 const LIFE=5.5,rowsMax=()=>innerHeight<480?3:[5,5,3,2,2,2,2][G.seats.length]||2;
 function feed(e,n){const a=e.a&&e.a!==e.v?e.a:null,v=e.v,c=cause(e);let r=E.rows.find(x=>x.t<=0)||M.feed[M.feed.length-1];const i=M.feed.indexOf(r);if(i>=0)M.feed.splice(i,1);
- r.t=LIFE;r.a=a;r.A.hidden=!a;if(a){r.A.textContent=called(a);r.A.style.setProperty('--c',hex(a.team))}r.V.textContent=called(v);r.V.style.setProperty('--c',hex(v.team));
+ r.t=LIFE;r.a=a;r.A.hidden=!a;if(a){r.A.textContent=called(a);r.A.style.setProperty('--c',hex(a.team))}r.V.textContent=called(v);r.V.style.setProperty('--c',hex(v.team));r.W.hidden=true;
  r.el.classList.toggle('me',alone()&&!!(a?.isMe||v.isMe));r.pic.hidden=!c[0];r.ico.hidden=!!c[0];if(c[0])photo(r.pic,c[0]);else r.ico.innerHTML=iconSVG(c[1],{color:true,outline:true});r.head.hidden=!e.head;r.n.hidden=n<2;r.n.textContent='x'+n;
  r.el.hidden=false;r.el.style.opacity=1;M.feed.unshift(r);M.feed.forEach((x,k)=>{x.el.style.transform=`translateY(${k*2.5}em)`;if(k>=rowsMax()&&x.t>.25)x.t=.25});
  an(r.el,[{translate:'60% 0',opacity:0},{translate:'-3% 0',opacity:1,offset:.65},{translate:'0 0',opacity:1}],{duration:260,fill:'none'})}
+/** A row in plain words, for things that are no knockout: [who] picture [whom] words. */
+function tell(a,ic,v,words){const r=E.rows.find(x=>x.t<=0)||M.feed[M.feed.length-1],i=M.feed.indexOf(r);if(i>=0)M.feed.splice(i,1);r.t=LIFE;r.a=null;r.A.hidden=!a;if(a){r.A.textContent=called(a);r.A.style.setProperty('--c',hex(a.team))}r.V.textContent=called(v);r.V.style.setProperty('--c',hex(v.team));
+ r.W.textContent=words||'';r.W.hidden=!words;r.pic.hidden=r.head.hidden=r.n.hidden=true;r.ico.hidden=false;r.ico.innerHTML=iconSVG(ic,{color:true,outline:true});r.el.classList.toggle('me',alone()&&!!(a?.isMe||v.isMe));r.el.hidden=false;r.el.style.opacity=1;M.feed.unshift(r);M.feed.forEach((x,k)=>{x.el.style.transform=`translateY(${k*2.5}em)`;if(k>=rowsMax()&&x.t>.25)x.t=.25});
+ an(r.el,[{translate:'60% 0',opacity:0},{translate:'-3% 0',opacity:1,offset:.65},{translate:'0 0',opacity:1}],{duration:260,fill:'none'})}
 function mark(a,n){const r=M.feed[0];if(r&&r.a===a&&r.t>LIFE-.05){r.n.hidden=false;r.n.textContent='x'+n}}
 
+// ---- Zombies
+const BIG=6,PAUSE=9;
+/** Knockouts close together add up; a third of a second after the last one it is told, if it was a crowd. */
+function many(P){P.sum=(P.sum||0)+1;P.sumT=.34}
+function atOnce(P){const n=P.sum,t=performance.now();P.sum=0;if(n<BIG||t<(P.rest||0))return;P.rest=t+PAUSE*1000;const w=toy(n+' AT ONCE!',HUE[Math.min(8,2+(n/4|0))],'wd-word');w.style.setProperty('--sz',Math.min(2.6,1.7+n*.04)+'em');drop(P.koT);P.ko.replaceChildren(w);hop(w,18);P.koT=after(1300,()=>gone(w,160))}
+function nightOver(text){const n=G.Z?.round|0;clear();M.dawn=true;news(E,{big:1,win:1,text,color:'#ffb52e',sub:n?`You made it to round ${n}`:'',time:0})}
+const crew=()=>G.actors.filter(a=>a.side==='sofa'),up=a=>a.alive&&!a.down&&!a.out;
+/** The same line in the view of everybody on the team but one. */
+const others=(not,o)=>{for(const s of G.seats)if(s.actor&&s.actor!==not&&up(s.actor))news(panel(s),{...o,big:0})};
+/** One left on their feet: that person hears it, once until somebody is up again. */
+function lastOne(){const L=crew(),U=L.filter(up);if(L.length<2||U.length!==1){M.last=null;return}const a=U[0],s=seatOf(a);if(M.last===a)return;M.last=a;if(s)news(panel(s),{big:1,text:'LAST ONE STANDING',color:'#ff8a2b',sub:L.some(x=>x.down)?'Help somebody up':'Hold out until the round ends',time:2.2})}
+function zombies(){const on=(n,f)=>bus.on(n,e=>{if(E&&e&&G.mode==='zombies'&&(G.phase==='play'||n==='z:over'))f(e)});
+ bus.on('z:start',()=>{M.dawn=false;M.last=null});on('z:over',()=>nightOver('THE NIGHT WON'));
+ on('z:down',({a})=>{tell(null,'down',a,'is down');others(a,{text:called(a)+' is down',sub:'Help them up',color:a.team,time:1.9});lastOne()});
+ on('z:up',({a,by})=>{const s=seatOf(a);M.last=null;if(by&&by!==a){tell(by,'heart',a);if(s)news(panel(s),{text:called(by)+' helped you up',color:by.team,time:1.7})}else{tell(null,'heart',a,'is up again');if(s)news(panel(s),{text:'You are up again',color:a.team,time:1.5})}lastOne()});
+ on('z:out',({a})=>{const s=seatOf(a);tell(null,'skull',a,'is out');if(s)news(panel(s),{text:'You are out',sub:'You come back when the round ends',color:a.team,time:4});lastOne()})}
+
 // ---- wiring
-function clear(){if(!E)return;for(const t of timers)clearTimeout(t);timers.clear();M.led=null;M.chain.clear();E.q.length=0;E.now=null;E.top.replaceChildren();panels(p=>{p.q.length=0;p.now=p.pend=null;p.top.replaceChildren();p.ko.replaceChildren();p.got.hidden=true});for(const o of[...E.mid.querySelectorAll('.wd-t,.wd-pill')])o.remove();E.goal=null;for(const r of E.rows){r.t=0;r.el.hidden=true}M.feed.length=0;seated()}
+function clear(){if(!E)return;for(const t of timers)clearTimeout(t);timers.clear();M.led=null;M.chain.clear();E.q.length=0;E.now=null;E.top.replaceChildren();panels(p=>{p.q.length=0;p.now=p.pend=null;p.sum=0;p.rest=0;p.top.replaceChildren();p.ko.replaceChildren();p.got.hidden=true});for(const o of[...E.mid.querySelectorAll('.wd-t,.wd-pill')])o.remove();E.goal=null;for(const r of E.rows){r.t=0;r.el.hidden=true}M.feed.length=0;seated()}
 const seated=()=>{E.el.dataset.n=G.seats.length;for(const s of G.seats)panel(s)};
 export function init(root){if(E)return;document.head.append(h('style',CSS));E={q:[],now:null};
- E.rows=Array.from({length:7},()=>{const r={t:0,a:null,A:h('span'),V:h('span'),pic:h('canvas'),ico:h('div'),head:h('div',icon('target',{color:true,outline:true})),n:h('u')};r.pic.width=r.pic.height=112;r.el=h('div.wd-fr',{hidden:true},r.A,r.n,r.pic,r.ico,r.head,r.V);return r});
+ E.rows=Array.from({length:7},()=>{const r={t:0,a:null,A:h('span'),V:h('span'),pic:h('canvas'),ico:h('div'),head:h('div',icon('target',{color:true,outline:true})),n:h('u'),W:h('em')};r.pic.width=r.pic.height=112;r.el=h('div.wd-fr',{hidden:true},r.A,r.n,r.pic,r.ico,r.head,r.V,r.W);return r});
  root.append(E.el=h('div.wd',{'aria-live':'polite'},E.feed=h('div.wd-feed',E.rows.map(r=>r.el)),E.top=h('div.wd-top'),E.mid=h('div.wd-mid',E.ring=h('div.wd-ring'))));seated();picture0(root);
  for(const n of['join','leave','seats'])bus.on(n,seated);
  bus.on('countdown',e=>count(e.n));
  // a knockout and its streak arrive in either order in the same step: the stamp is made once, at the next picture (update)
  bus.on('streak',e=>{M.chain.set(e.a,{n:e.n,at:performance.now()});mark(e.a,e.n);const s=seatOf(e.a),P=s&&panel(s);if(P?.pend)P.pend.n=e.n});
  bus.on('ko',e=>{if(!e?.v)return;const ch=M.chain.get(e.a),n=ch&&performance.now()-ch.at<40?ch.n:1,v=seatOf(e.v),a=e.a!==e.v&&seatOf(e.a);if(e.v.isMe&&G.mode==='practice')return;
-  const horde=G.mode==='zombies'&&!e.v.isMe;if(!horde)feed(e,n);                                       // a horde falls by the dozen: only streaks and people are news
-  if(v){const P=panel(v);P.pend=null;P.ko.replaceChildren();gotMe(P,e)}if(a)panel(a).pend={e,n,horde}});
- bus.on('matchpoint',e=>{const you=e.a.isMe&&alone();news(E,{big:1,text:'MATCH POINT',color:e.a.team,sub:you?'One more and you win':`${e.a.name} needs one more. Stop that toy!`,time:2.3})});
- bus.on('lead',e=>{const was=M.led;M.led=e.a;const you=e.a.isMe&&alone();news(E,you?{big:1,text:'YOU LEAD',color:e.a.team,time:1.4}:{text:`${e.a.name} took the lead`,sub:was?.isMe&&alone()?'From you. Take it back':'',color:e.a.team})});
+  if(G.mode==='zombies'){if(e.v.horde&&a)many(panel(a));return}                                          // a horde falls by the dozen: only many at once are news; people go down, see below
+  feed(e,n);
+  if(v){const P=panel(v);P.pend=null;P.ko.replaceChildren();gotMe(P,e)}if(a)panel(a).pend={e,n}});
+ zombies();
+ bus.on('matchpoint',e=>{if(G.mode==='zombies')return;const you=e.a.isMe&&alone();news(E,{big:1,text:'MATCH POINT',color:e.a.team,sub:you?'One more and you win':`${e.a.name} needs one more. Stop that toy!`,time:2.3})});
+ bus.on('lead',e=>{if(G.mode==='zombies')return;const was=M.led;M.led=e.a;const you=e.a.isMe&&alone();news(E,you?{big:1,text:'YOU LEAD',color:e.a.team,time:1.4}:{text:`${e.a.name} took the lead`,sub:was?.isMe&&alone()?'From you. Take it back':'',color:e.a.team})});
  bus.on('notice',e=>{if(!e?.text)return;const s=!alone()&&e.a&&seatOf(e.a);news(s?panel(s):E,{...e,big:0})});
- bus.on('finalko',e=>{clear();if(e?.a)news(E,{big:1,win:1,text:e.a.isMe&&alone()?'YOU WIN!':e.a.name.toUpperCase()+' WINS',color:e.a.team,time:0})});
+ bus.on('finalko',e=>{if(G.mode==='zombies'){if(!M.dawn)nightOver('GOOD NIGHT');return}clear();if(e?.a)news(E,{big:1,win:1,text:e.a.isMe&&alone()?'YOU WIN!':e.a.name.toUpperCase()+' WINS',color:e.a.team,time:0})});
  const his=(e,f)=>{const s=e?.seat||seatOf(e?.a);if(s?._words)f(s._words)};
  bus.on('draft',e=>his(e,P=>P.got.classList.add('low')));bus.on('drafted',e=>his(e,ungot));bus.on('spawn',e=>his(e,P=>{ungot(P);if(!e.podium){P.pend=null;P.ko.replaceChildren()}}));
  bus.on('pause',e=>{const v=e?.on?'hidden':'';E.el.style.visibility=v;panels(p=>p.el.style.visibility=v)});for(const n of['menu','matchend','levelready'])bus.on(n,clear)}
 export function update(dt){if(!E)return;
- for(const s of G.seats){const P=s._words,q=P?.pend;if(q){P.pend=null;if(!q.horde||q.n>=3)stamp(P,q.e,q.n)}}
+ for(const s of G.seats){const P=s._words,q=P?.pend;if(q){P.pend=null;stamp(P,q.e,q.n)}if(P?.sum&&(P.sumT-=dt)<=0)atOnce(P)}
  for(let i=M.feed.length-1;i>=0;i--){const r=M.feed[i];if((r.t-=dt)<=0){r.el.hidden=true;M.feed.splice(i,1)}else if(r.t<.25)r.el.style.opacity=0}
  if(waiting.size)for(const[cv,id]of waiting)if(SRC[id].classList.contains('ready')||!cv.isConnected){if(cv.isConnected)photo(cv,id);else waiting.delete(cv)}}
 
@@ -162,7 +186,7 @@ export function update(dt){if(!E)return;
 const PUFF=[[74,136,58],[132,108,73],[200,88,87],[266,108,71],[330,134,60],[164,142,67],[234,146,67]],FLAT=[[60,140,46],[116,122,58],[184,106,70],[250,118,60],[318,126,54],[356,142,38],[150,148,50],[220,150,54]];
 const cloud=(P,w,top,o,t,at)=>{const g=(c,dy,k)=>`<g fill="url(#${c})">${P.map(([x,y,r])=>`<circle cx="${x}" cy="${y-dy}" r="${r*k}"/>`).join('')}</g>`;return h('i.wl-c',{style:{width:w+'vw',top:top+'vh',opacity:o,'--t':t+'s','--o':-at+'s'},html:`<svg viewBox="0 0 400 180">${g('wl-s',0,1)}${g('wl-w',15,.91)}</svg>`})};
 const DEFS=`<svg width="0" height="0" style="position:absolute"><defs><radialGradient id="wl-w"><stop stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".94"/><stop offset=".75" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="wl-s"><stop stop-color="#c3dbef"/><stop offset=".5" stop-color="#c9dff1" stop-opacity=".8"/><stop offset="1" stop-color="#d5e6f3" stop-opacity="0"/></radialGradient></defs></svg>`;
-const L={},STEP=[[0,'Building the arena'],[.5,'Sweeping up the last party'],[.65,'Teaching the bots to walk'],[.8,'Polishing the sun'],[.9,'Handing out the guns'],[1,'Go go go']];
+const L={},STEP=[[0,'Building the arena'],[.5,'Sweeping up the last party'],[.65,'Teaching the bots to walk'],[.8,'Polishing the sun'],[.9,'Handing out the guns'],[1,'Go go go']],NIGHT=[[0,'Unlocking the palace'],[.5,'Looking for the light switch'],[.65,'Waking up the guests'],[.8,'Hanging up the moon'],[.9,'Boarding up the windows'],[1,'They are here']];
 /** Built once at the start and kept hidden, so showing it costs one picture. The logo is js/ui/logo.js, else the boot screen's, else plain toy letters. */
 function picture0(root){const own=()=>{let i=0;const w=(t,c)=>{const e=toy(t,c);for(const b of e.children)b.style.setProperty('--i',i++);return e};return h('div.wl-own',w('SLOP','#fff1d6'),w('PARTY','#ff5a52'))};
  const B=document.getElementById('boot'),bl=B?.querySelector('.bt-logo');let mark=null;if(bl){mark=h('div',[...B.querySelectorAll('svg[width="0"]')].map(x=>x.cloneNode(true)),bl.cloneNode(true));mark.style.cssText='width:100%';mark.querySelectorAll('[id^="bt-"]').forEach(x=>x.removeAttribute('id'))}
@@ -176,11 +200,11 @@ const SPAN=5,where=x=>x<1?.03+.85*x**.92:.88+.1*(1-Math.exp(-(x-1)*1.3)),shift=p
 export function loading(p=0,map,mode){p=clamp(p,0,1);let first=null;
  if(!L.on){clear();for(const id in WEAPONS)src(id);L.on=true;L.t0=performance.now();for(const x of[L.sky,L.logo,L.mode,L.card,L.load])x.getAnimations().forEach(y=>y.id==='bye'&&y.cancel());
   const known=load('loadMs',{}),all=Object.values(known);L.key=(map||'?')+(G.level?.map?.name===map?' again':'')+G.seats.length;L.T=clamp(known[L.key]||(all.length?all.reduce((a,b)=>a+b)/all.length:7000),900,60000);
-  L.tag.textContent=/practice/i.test(mode||'')?modeOf('practice').name:mode||'';L.mode.hidden=!mode;L.name.textContent=map||'Slop Party';for(const j of L.jokes)j.textContent=joke();
+  L.zom=/zombie/i.test(mode||'');L.tag.textContent=/practice/i.test(mode||'')?modeOf('practice').name:mode||'';L.mode.hidden=!mode;L.name.textContent=map||'Slop Party';for(const j of L.jokes)j.textContent=joke();
   L.run?.cancel();L.run=L.fill.animate(Array.from({length:41},(_,i)=>({transform:shift(where(i/40*SPAN))})),{duration:L.T*SPAN,fill:'both',easing:'linear'});L.el.classList.add('on');
   first=painted();clearInterval(L.watch);L.watch=setInterval(()=>{if(G.phase==='menu')loaded()},300)}                  // a match that failed to start goes back to the menu: never leave the picture up
  else if(p<1){const d=p-at();L.run?.updatePlaybackRate(d>.1?1.7:d<-.3?.55:1)}
- let s='';for(const[t,x]of STEP)if(p>=t)s=x;if(L.step.textContent!==s)L.step.textContent=s;return first}
+ let s='';for(const[t,x]of L.zom?NIGHT:STEP)if(p>=t)s=x;if(L.step.textContent!==s)L.step.textContent=s;return first}
 /** The bar runs full, the logo jumps away, the sky opens. */
 export function loaded(){clearInterval(L.watch);if(!L.on)return;L.on=false;const ok=G.phase!=='menu',ms=performance.now()-L.t0;if(ok&&!hold){const k=load('loadMs',{});k[L.key]=Math.round(k[L.key]?k[L.key]*.4+ms*.6:ms);save('loadMs',k)}
  const from=at();L.run?.cancel();L.run=L.fill.animate([{transform:shift(from)},{transform:shift(1)}],{duration:170,fill:'both',easing:'ease-out'});L.el.style.pointerEvents='none';
@@ -189,12 +213,14 @@ export function loaded(){clearInterval(L.watch);if(!L.on)return;L.on=false;const
  bye(L.logo,[{transform:'none',opacity:1},{transform:'translate3d(0,3%,0) scale(1.05,.93)',opacity:1,offset:.3,easing:'cubic-bezier(.5,0,.9,.5)'},{transform:'translate3d(0,-60%,0) scale(.9,1.08)',opacity:0}],{duration:380,delay:90});
  bye(L.sky,[{opacity:1},{opacity:0}],{duration:420,delay:200,easing:'ease-in-out'}).onfinish=()=>{if(!L.on){L.el.classList.remove('on');L.el.style.pointerEvents='';L.run?.cancel()}}}
 
-// ---------------------------------------------------------------- view.html?kind=ui&file=banners&state=ko|streak|got|count|fight|point|lead|notice|win|loading[&players=4]
+// ---------------------------------------------------------------- view.html?kind=ui&file=banners&state=ko|streak|got|count|fight|point|lead|notice|win|loading|down|up|out|last|crowd|over (Zombies)[&players=4]
 export async function preview(state='ko'){hold=1;const T=[0xef4b3f,0x2f8bff,0xffc629,0x3fb950,0x9a5bd6],mk=(name,i,isMe)=>({name,team:T[i],isMe:!!isMe}),A=['Bruno','Mochi','Dumpling','Admiral'].map((n,i)=>mk(n,(i+1)%5)),many=+(new URLSearchParams(location.search).get('players')||1);
  const box=h('div',{style:{position:'absolute',inset:0}});E.el.parentNode.prepend(box);for(let i=1;i<many;i++)join({kind:'pad',pad:-1});layout(box);G.seats.forEach((s,i)=>{s.actor=mk(['Ada','Kofi','Noodle','Bea','Olaf','Zuri'][i],i%5,1);if(many>1)s.el.style.outline='1px solid #fff8'});seated();
  G.phase='play';G.mode='rounds';G.match={target:10};const me=G.me=G.seats[0].actor,last=G.seats.at(-1).actor,ids=Object.keys(WEAPONS),d=i=>WEAPONS[ids[i%ids.length]];await new Promise(r=>setTimeout(r,300));
  const ko=(a,v,i,o={})=>bus.emit('ko',{a,v,def:d(i),kind:'bullet',...o}),loop=()=>{update(0);requestAnimationFrame(loop)};loop();const freeze=ms=>setTimeout(()=>document.getAnimations().forEach(x=>x.pause()),ms);
  if(state==='loading')return loading(.05,'Castle','Rounds');
+ if(/^(down|up|out|last|crowd|over)$/.test(state)){G.mode='zombies';G.Z={round:12};G.actors=[...G.seats.map(s=>s.actor),...A.slice(0,2)];for(const a of G.actors){a.side='sofa';a.alive=true}bus.emit('z:start',{});const go=(n,a,o)=>{if(n==='z:down')a.down={};if(n==='z:up')a.down=null;bus.emit(n,{a,...o})};
+  if(state==='down')go('z:down',A[0]);if(state==='up'){me.down={};go('z:up',me,{by:A[1]})}if(state==='out'){me.out=true;go('z:out',me)}if(state==='last')for(const a of G.actors)if(a!==me)go('z:down',a);if(state==='crowd'){for(let i=0;i<11;i++)bus.emit('ko',{a:me,v:{horde:true,name:'Party guest'},def:d(0),kind:'explode'});update(.4)}if(state==='over')bus.emit('z:over',{n:12});return}
  ko(A[0],A[1],1,{head:true});ko(null,A[2],0,{fall:true,kind:'fall'});ko(A[3],A[0],2,{melee:true,kind:'melee'});
  if(state==='ko')ko(me,A[1],0);if(state==='streak'){ko(me,A[2],3);bus.emit('streak',{a:me,n:3});if(many>1){ko(A[1],last,1);bus.emit('streak',{a:G.seats[1].actor,n:2});ko(G.seats[1].actor,A[0],4);bus.emit('streak',{a:G.seats[1].actor,n:2})}}if(state==='got')ko(A[1],me,1,{head:true});
  if(state==='count')count(3);if(state==='fight'){count(0);freeze(300)}if(state==='point')bus.emit('matchpoint',{a:A[1]});if(state==='lead')bus.emit('lead',{a:me});if(state==='notice')bus.emit('notice',{a:me,text:'Payback!',sub:'Mochi had it coming',color:T[0]});if(state==='win')bus.emit('finalko',{a:A[2],v:me})}

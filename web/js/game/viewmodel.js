@@ -81,6 +81,13 @@ export function twin(src){const M=new Map(),A=[],kept=[],own=m=>{if(M.has(m))ret
  A.forEach((o,i)=>{B[i].userData=deep(kept[i])});
  A.forEach((o,i)=>{if(!o.isMesh)return;const c=B[i];c.material=Array.isArray(o.material)?o.material.map(m=>M.get(m)||m):M.get(o.material)||o.material;if(M.has(o.geometry))c.geometry=M.get(o.geometry)});return g}
 
+/** Every gun is built from its file exactly once and then lent out: to the first hand that wants it (used) and as twins to everybody else and to the circles on the floor (shrine.js). Building one takes 20 to 200 ms, a twin under 2, and the graphics card keeps one set of shapes.
+ *  cast = which parts throw a shadow by nature; on screen none may. */
+const CAST=new Map();
+export function castGun(def){let r=CAST.get(def);if(r)return r;let g;try{g=def.build(kit)}catch(err){console.error('gun '+def.id,err);g=new THREE.Group()}try{def.anim?.(g,{t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0,shots:0},.016)}catch{}   // in its resting shape before it is measured
+ const cast=[];g.traverse(o=>{if(o.isMesh)cast.push(o.castShadow)});CAST.set(def,r={g,cast,used:false});return r}
+/** A copy for somewhere in the world, with its shadows. */
+export function worldGun(def){const r=castGun(def),g=twin(r.g);let i=0;g.traverse(o=>{if(o.isMesh){o.castShadow=r.cast[i++];o.frustumCulled=true}});g.visible=true;return g}
 /** The knife and the shields: carved once, then copied. */
 const CARVED=new Map(),shared=(id,make)=>{const f=CARVED.get(id);if(f)return twin(f);const o=make();CARVED.set(id,o);return o};
 
@@ -102,9 +109,9 @@ export class ViewModel{
  get me(){return this.seat.actor}
  /** Nothing on screen casts shadows (the shadow map is far too coarse for it) and nothing is culled. */
  dress(o){o.traverse(m=>{if(m.isMesh){m.castShadow=false;m.frustumCulled=false}});return o}
- get(def){let e=this.guns.get(def);if(e)return e;let f=FIRST.get(def),g;
-  if(f)try{g=twin(f.g)}catch(err){console.error('viewmodel twin '+def.id,err)}
-  if(!g){try{g=def.build(kit)}catch(err){console.error('viewmodel build '+def.id,err);g=new THREE.Group()}try{def.anim?.(g,{t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0,shots:0},.016)}catch{}}   // in its resting shape before it is measured
+ get(def){let e=this.guns.get(def);if(e)return e;let f=FIRST.get(def),g;const r=castGun(def);
+  if(r.used)try{g=twin(r.g)}catch(err){console.error('viewmodel twin '+def.id,err)}
+  g||=r.g;r.used=true;
   this.dress(g);
   if(!f){const b=new THREE.Box3().setFromObject(g);if(b.isEmpty())b.set(new V(-.03,-.05,-.3),new V(.03,.06,.1));const u=g.userData,h=holdOf(def),
    muzzle=u.muzzle?.clone()||new V(0,(b.min.y+b.max.y)/2,b.min.z),sight=u.sight?.clone()||new V(0,b.max.y+.012,0),S=SIZE[def.cls]||1;
@@ -117,7 +124,7 @@ export class ViewModel{
  /** Build guns behind the loading screen and let them be drawn once there, so no swap ever stutters. */
  warm(){const t0=performance.now(),want=[...(this.me?.slots||[]).map(i=>WEAPONS[i]),this.me?.weapon?.def,...Object.values(WEAPONS)];   // seat 0 sews them all, the others get twins, which takes a blink
   for(const d of want){if(!d)continue;if(!this.guns.has(d)){const twin=FIRST.has(d);this.get(d).g.visible=!twin}if(performance.now()-t0>1600)break}
-  this.attach();this.root.visible=true;this.warming=true}
+  if(this.me)this.shieldFor(this.me.team).visible=true;this.attach();this.root.visible=true;this.warming=true}   // the shield too: carving it when it is first raised took 25 ms
  attach(){const c=this.seat.camera;if(!c||this.cam===c)return;this.cam=c;c.add(this.root);if(!c.parent)G.scene?.add(c)}
  makeSwoosh(){const n=this.N=18,g=new THREE.BufferGeometry(),ix=[];this.sPos=new Float32Array(n*6);this.sCol=new Float32Array(n*8);
   for(let i=0;i<n-1;i++){const a=i*2;ix.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(ix);g.setAttribute('position',new THREE.BufferAttribute(this.sPos,3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('color',new THREE.BufferAttribute(this.sCol,4).setUsage(THREE.DynamicDrawUsage));
@@ -159,7 +166,7 @@ export class ViewModel{
  thunk(w){this.dy.kick(-2.1*w);this.dr.kick(-7*w);this.krz.kick(2.6*w);this.sq.kick(-3.6*w);this.kz.kick(.6*w)}
 
  update(dt){const a=this.me,c=this.seat.camera;this.attach();if(!a||!c)return;
-  if(this.warming){this.warming=false;for(const e of this.guns.values())e.g.visible=false;if(this.gun)this.gun.g.visible=true}
+  if(this.warming){this.warming=false;for(const e of this.guns.values())e.g.visible=false;if(this.shieldNow)this.shieldNow.visible=false;if(this.gun)this.gun.g.visible=true}
   const show=a.alive&&!this.ended&&!this.seat.rig?.third&&G.phase!=='menu'&&eyePos(a,_eye).distanceToSquared(c.position)<.8;   // not while the camera is outside your head
   const wp=a.weapon||{};this.root.visible=show&&!(a.ads>.8&&wp.def?.aim==='scope');if(!show){this.yaw=a.yaw;this.pitch=a.pitch;return}
   dt=Math.min(dt,.05);this.t+=dt;const t=this.t,def=wp.def;

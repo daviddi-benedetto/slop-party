@@ -1,8 +1,9 @@
 // End of a match: winner ribbon, score table, silly award rosettes, the cards you collected, Rematch and Menu. The middle stays open for the 3D podium.
 // Several people at one screen: a plate each along the bottom, everybody votes for the rematch (A), leaving takes two presses of B.
+// A Zombies night has no winner: the big word is the round you reached, with your best for this map and this many people, what everybody did, and one silly title each.
 // Also here: the live standings in the empty quarter when three (or five) people play (#seats .spare).
 // The room answers: click the open middle for a confetti cannon, click a toy in the table to cheer for it in its own colour.
-import {bus,rand,clamp} from '../util.js';import {G} from '../game/state.js';import {seats,seatOf,grid,join,layout as layViews} from '../game/seats.js';import {WEAPONS} from '../weapons/index.js';
+import {bus,rand,clamp,save,load} from '../util.js';import {G} from '../game/state.js';import {seats,seatOf,grid,join,layout as layViews} from '../game/seats.js';import {WEAPONS} from '../weapons/index.js';
 import {h,hex,icon,button,panel,cardFrame,focusable,focusScope,replay,keycap} from './kit.js';
 const soft=p=>import(p).catch(e=>(console.warn('results: '+p,e.message),{}));
 const LOCK=1000;                                                     // ms: the click that was still a shot must not skip the party
@@ -78,6 +79,14 @@ const CSS=`
 .rs-hand>div{flex:0 1 9.8em;min-width:0;height:11.4em;animation:rs-deal .4s var(--pop) backwards}.rs-hand>div:last-child{flex:none;width:9em}.rs-hand>div:hover{z-index:4;position:relative}
 .rs-tell{max-width:100%;text-align:center;line-height:1.15}.rs-tell b{font:400 1.1em/1 var(--num);color:var(--amber);margin-right:.4em}
 .rs-hand .sp-card-count{right:auto;left:-.4em;z-index:2}
+/* a Zombies night */
+.rs.night{background:radial-gradient(ellipse 45% 64% at 50% 54%,transparent 42%,#1b2f558c 92%,#101d3ad9 140%)}
+.rs.night .rs-rib{padding:0 .7rem 0 1.7rem;gap:1rem}.rs-num{position:relative;display:grid;place-items:center;width:5.6rem;height:5.6rem;margin:-1.1rem 0 -1.3rem;animation:rs-ros .55s .45s var(--pop) backwards}.rs-num svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 .2rem .12rem rgba(8,18,40,.45))}
+.rs-num b{position:relative;font:400 2.9rem/1 var(--num);color:#3a2503;text-shadow:0 .05em 0 #fff6;margin-top:-.42rem}.rs-num b.w3{font-size:2.2rem}
+.rs-sub{margin-top:1.35rem;animation:sp-in .35s .9s var(--pop) backwards}.rs-sub b{font:400 1.08em/1 var(--num);color:var(--amber);margin-right:.5em}
+.rs.night .rs-l{width:31rem}.rs.night .rs-cards{left:calc(var(--mx,5vw) + 32rem)}
+.rs-tr.z,.rs-hd.z{grid-template-columns:2.1rem minmax(0,1fr) 4.3rem 2.9rem 2.9rem 2.7rem 3.2rem}.rs-tr.z.c4,.rs-hd.z.c4{grid-template-columns:2.1rem minmax(0,1fr) 4.3rem 3.1rem 3.1rem 3rem}.rs-hd.z{padding:0 .5rem 0 .4rem;margin-top:.1rem}.rs-tr.z{height:2.7rem}.rs-tr.z .rs-name{overflow:hidden;text-overflow:ellipsis}
+.rs-r.tight{gap:.9rem}.rs-r.tight .sp-panel-body{gap:.3rem}.rs-r.tight .rs-aw{min-height:3.05rem;padding-block:.15rem}.rs-r.tight .rs-ros{width:2.8rem;height:2.8rem}.rs-r.tight .rs-ros .rs-face{font-size:1.65rem}
 .rs-hand .sp-card{rotate:var(--a);translate:0 var(--y)}
 @keyframes rs-slam{from{transform:translateY(-9rem) scale(1.25) rotate(-3deg);opacity:0}70%{opacity:1}}@keyframes rs-tail{from{transform:scaleX(0)}}@keyframes rs-hop{0%,55%,100%{transform:none}14%{transform:scale(1.07,.93)}30%{transform:translateY(-.09em) scale(.97,1.04) rotate(-4deg)}44%{transform:scale(1.05,.95)}}
 @keyframes rs-crown{from{transform:translateY(-1.2em) rotate(40deg);opacity:0}}@keyframes rs-let{from{transform:translateY(-.8em) scale(1.5) rotate(12deg);opacity:0}}@keyframes rs-row{from{transform:translateX(-7rem);opacity:0}}@keyframes rs-ros{from{transform:scale(2.1) rotate(-70deg);opacity:0}}@keyframes rs-deal{from{transform:translateY(12em) rotate(24deg);opacity:0}}
@@ -87,6 +96,7 @@ const CSS=`
  .rs-tr,.rs-tr.win{height:2.45rem;grid-template-columns:1.6rem 2rem 1fr 2.9rem 2.2rem 1.7rem;gap:.35rem}.rs-tr>.rs-face{font-size:2rem}.rs-pos{width:1.6rem;height:1.6rem;font-size:.95rem}.rs-name{font-size:1.1rem}.rs-gun{width:2.9rem;height:2.2rem}.rs-gun canvas{width:2.7rem;height:2.7rem}.rs-hd{grid-template-columns:1fr 4.4rem 2rem 1.9rem;gap:.2rem;margin-top:-.7rem;font-size:.78rem}.rs-n{font-size:1.3rem}.rs-n.d{font-size:1.05rem}
  .rs-aw{min-height:3.7rem;grid-template-columns:3.1rem 1fr;gap:.5rem;padding:.2rem .5rem .2rem .3rem}.rs-ros{width:3.2rem;height:3.2rem}.rs-ros .rs-face{font-size:1.9rem}.rs-aw b{font-size:1.02rem}.rs-who{font-size:.72rem;margin-left:.3rem;padding:.08rem .4rem .12rem}.rs-aw p{font-size:.86rem;line-height:1.1;margin-top:.1rem}
  .rs-btns .sp-key{display:none}.rs-btns .sp-cap{font-size:1.4rem!important;min-height:3rem!important;padding:.3rem .9rem!important}.rs-cards{left:20.4rem;right:19.4rem;bottom:.9rem}.rs-hand{font-size:.6rem}}
+@media(max-height:520px){.rs.night .rs-l{width:22rem}.rs.night .rs-cards{display:none}.rs-tr.z,.rs-hd.z{grid-template-columns:1.8rem minmax(0,1fr) 3.4rem 2.3rem 2.4rem 2.3rem 2.7rem}.rs-tr.z.c4,.rs-hd.z.c4{grid-template-columns:1.8rem minmax(0,1fr) 3.4rem 2.4rem 2.5rem 2.4rem}.rs-tr.z{height:2.3rem}.rs-num{width:4.6rem;height:4.6rem}.rs-num b{font-size:2.4rem}.rs-sub{margin-top:.8rem}}
 .touch .rs-btns .sp-key{display:none}
 @media(prefers-reduced-motion:reduce){.rs *{animation-duration:.01s!important;animation-iteration-count:1!important}}`;
 
@@ -110,24 +120,71 @@ function hand(me,tell){const n=new Map();for(const id of me.cards||[])n.set(id,(
  const mid=(list.length-1)/2;return list.map((c,i)=>{const k=mid?(i-mid)/mid:0;c.style.setProperty('--a',(k*Math.min(7,list.length*1.4)).toFixed(1)+'deg');c.style.setProperty('--y',(k*k*.7).toFixed(2)+'em');return h('div',{style:{animationDelay:(1+i*.06)+'s'}},c)})}
 
 // ---------------------------------------------------------------- show and hide
-export function show(e){hide();const tab=e?.table||[];if(!tab.length)return;
+export function show(e){hide();let tab=e?.table||[];if(!tab.length)return;night=e.zombies?dawn(e,tab):null;if(night)tab=night.rows;
  const win=e.winner||tab[0].a,wr=tab.find(r=>r.a===win)||tab[0],me=tab.find(r=>r.isMe),team=many(),mine=team?!!seatOf(win):wr===me,text=mine&&!team?'YOU WIN!':nameOf(wr).toUpperCase()+' WINS!';
  open=true;left=false;age=0;counts=[];hero=win;
  const go=again=>{if(left||!open||age*1000<LOCK*.9)return;left=true;const o=G.playOpts||G.match?.opts||{mode:G.mode};hide();again?bus.emit('play',o):bus.emit('menu')};
  votes=team?{go,at:0}:null;const press=(e,again)=>{if(!team)return go(again);const q=e?.seat||e?.detail?.seat||deskSeat();again?vote(q,'in'):vote(q,'ask')};
- const re=button({label:'Rematch',icon:'restart',kind:'primary',size:'lg',key:{kb:'R',pad:'A'},onClick:e=>press(e,true)}),menu=button({label:'Menu',kind:'dark',size:'lg',sfx:'back',key:{kb:'Esc',pad:'B'},onClick:e=>press(e,false)}),btns=h('div.rs-btns.lock',menu,re);if(votes)votes.b=re;
- const rib=tint(h('div.rs-rib',h('i.rs-tail.l'),h('i.rs-tail.r'),h('div.rs-win.mood-happy',badge(wr),h('span.rs-crown',icon('crown',{color:'#ffc53a',outline:true}))),h('div.rs-title'+(text.length>10?'.long':''),[...text].map((c,i)=>h('span',{style:{animationDelay:.22+i*.03+'s'}},c)))),wr.team);
- const aw=e.awards||[],label=h('span',''),say=(n,d)=>label.replaceChildren(...n?[h('b',n),d||'']:['What you built']),cards=me&&!team?hand(me,say):[];
- el=h('div.rs'+(team?'.many':''),{onpointerdown:v=>{if(v.target===el)pop(v.clientX,v.clientY,colors(wr.team),46)}},conf.c,
-  h('div.rs-top',rib),
-  h('div.rs-l',panel({title:'Final score',icon:'trophy',screws:false},h('div.rs-hd',h('span'),h('span',h('i','Best '),'gun'),h('span','KOs'),h('span','Out')),tab.map((r,i)=>row(r,i,tab.length,wr.a)))),
-  h('div.rs-r',aw.length?panel({title:'Silly awards',icon:'star',screws:false},aw.map(award)):null,btns),
+ const re=button({label:night?'Play again':'Rematch',icon:'restart',kind:'primary',size:'lg',key:{kb:'R',pad:'A'},onClick:e=>press(e,true)}),menu=button({label:'Menu',kind:'dark',size:'lg',sfx:'back',key:{kb:'Esc',pad:'B'},onClick:e=>press(e,false)}),btns=h('div.rs-btns.lock',menu,re);if(votes)votes.b=re;
+ const rib=night?nightRibbon():tint(h('div.rs-rib',h('i.rs-tail.l'),h('i.rs-tail.r'),h('div.rs-win.mood-happy',badge(wr),h('span.rs-crown',icon('crown',{color:'#ffc53a',outline:true}))),h('div.rs-title'+(text.length>10?'.long':''),[...text].map((c,i)=>h('span',{style:{animationDelay:.22+i*.03+'s'}},c)))),wr.team),party=night?NIGHTS:colors(wr.team);
+ const aw=night?titles(tab):e.awards||[],label=h('span',''),say=(n,d)=>label.replaceChildren(...n?[h('b',n),d||'']:[night?'Your cards tonight':'What you built']),cards=me&&!team?hand(me,say):[];
+ el=h('div.rs'+(team?'.many':'')+(night?'.night':''),{onpointerdown:v=>{if(v.target===el)pop(v.clientX,v.clientY,party,46)}},conf.c,
+  h('div.rs-top',rib,night&&h('div.sp-chip.rs-sub',night.fresh&&h('b','New best!'),nightLine())),
+  h('div.rs-l',night?panel({title:'Who did what',icon:'trophy',screws:false},...nightTable(tab)):panel({title:'Final score',icon:'trophy',screws:false},h('div.rs-hd',h('span'),h('span',h('i','Best '),'gun'),h('span','KOs'),h('span','Out')),tab.map((r,i)=>row(r,i,tab.length,wr.a)))),
+  h('div.rs-r'+(aw.length>4?'.tight':''),aw.length?panel({title:night?'Silly titles':'Silly awards',icon:'star',screws:false},aw.map(award)):null,btns),
   team&&h('div.rs-ps.n'+seats.length,seats.map((q,i)=>plate(q,tab,i))),
-  me&&!team&&h('div.rs-cards',h('div.sp-chip.rs-tell',cards.length?label:'No cards: you were never knocked out'),cards.length?h('div.rs-hand',{onpointerleave:()=>say()},cards):null));
+  me&&!team&&(!night||cards.length)&&h('div.rs-cards',h('div.sp-chip.rs-tell',cards.length?label:'No cards: you were never knocked out'),cards.length?h('div.rs-hand',{onpointerleave:()=>say()},cards):null));
  say();root.append(el);resize();
  scope=focusScope(el,{back:()=>go(false),key:v=>{if(age*1000<LOCK)return true;if(team)return teamKey(v);if(v.code==='KeyR'){if(!v.repeat){ui('confirm');go(true)}return true}}});
  later(LOCK,()=>{btns.classList.remove('lock');if(!team)scope?.focus(re)});
- later(260,()=>{const c=colors(wr.team);pop(W*.31,H*1.02,c,60,-1.25);pop(W*.69,H*1.02,c,60,-1.89)});later(1500,()=>{const c=colors(wr.team);pop(W*.5,H*.2,c,40)});rain={c:colors(wr.team),t:mine?14:7,n:0}}
+ later(260,()=>{const c=party;pop(W*.31,H*1.02,c,60,-1.25);pop(W*.69,H*1.02,c,60,-1.89)});later(1500,()=>{if(!night||night.fresh)pop(W*.5,H*.2,party,40)});rain={c:party,t:night?night.fresh?14:3:mine?14:7,n:0}}
+// ---------------------------------------------------------------- a Zombies night: how far you got
+let night=null;                                                      // while that screen is open: {rows,round,time,was (the best before tonight),fresh (tonight is the best)}
+const comma=n=>String(Math.round(n||0)).replace(/\B(?=(\d{3})+$)/g,','),NIGHTS=[['#ffb52e','#c27a0e'],['#ffd98a','#d99a2e'],['#fff6e2','#e4cb9c'],['#8fd05a','#4c8a2c'],['#6fb4ee','#3a74b0']];
+/** The best round on a map with this many people at the screen, or 0. */
+export const bestNight=(map=G.map?.id,n=seats.length)=>load('zbest',{})[map+':'+n]||0;
+const did=new Map(),didOf=a=>did.get(a.id)||did.set(a.id,{nope:0,box:0,drink:0,grab:0,gun:0}).get(a.id);   // what the scoreboard of the mode does not count: things bought and picked up
+/** The rows of the mode's own table, with what this screen needs besides. Keeps the record. */
+function dawn(e,tab){const round=e.round|0,key=G.map?.id+':'+seats.length,all=load('zbest',{}),was=all[key]||0,fresh=round>was&&was>0;if(round>was&&!seats.every(q=>q.auto)){all[key]=round;save('zbest',all)}
+ return{round,was,fresh,time:e.time||0,rows:tab.map((r,i)=>({...r,id:r.a.id,rank:i+1,cards:(r.a.cards||[]).slice(),gun:r.a.weapon?.def?.id||r.a.gun,fun:r.a.fun||{},left:r.a.tickets||0,...didOf(r.a)}))}}
+function nightRibbon(){const n=night.round,b=h('b'+(n>99?'.w3':''),'1'),t=n?'You made it to round':'You left before round';if(n>1)counts.push({e:b,to:n,at:.6,shown:1,from:1,tick:1});
+ return tint(h('div.rs-rib',h('i.rs-tail.l'),h('i.rs-tail.r'),h('div.rs-title.long',[...t].map((c,i)=>h('span',{style:{animationDelay:.2+i*.018+'s'}},c))),h('div.rs-num',{html:`<svg viewBox="0 0 100 100"><path d="${SCALLOP}" fill="#a86a08" transform="translate(0 6)"/><path d="${SCALLOP}" fill="#ffb52e"/><path d="${SCALLOP}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.4" transform="translate(4 4) scale(.92)"/><circle cx="50" cy="50" r="35" fill="#ffdc8c" stroke="#b57912" stroke-width="2.4"/></svg>`},b)),0x3f74b8)}
+function nightLine(){const m=Math.round(night.time/60),t=m<1?'Less than a minute':m===1?'1 minute':m+' minutes',who=seats.length>1?` with ${seats.length} people`:'';
+ return t+' · '+(night.fresh?`your best here${who} was round ${night.was}`:!night.was?`your first night here${who}`:night.round===night.was?`the same as your best here${who}`:`your best here${who}: round ${night.was}`)}
+/** One line for each on the team: tickets earned, knockouts, heads, times down, friends helped (not when you were alone). */
+function nightTable(tab){const C=[['tickets','Tickets'],['kos','KOs'],['heads','Heads'],['downs','Down'],['revives','Helped']];if(tab.length<2)C.pop();const c='.c'+C.length,n=tab.length;
+ return[h('div.rs-hd.z'+c,h('span'),h('span'),C.map(x=>h('span',x[1]))),tab.map((r,i)=>{const wait=.42+(n-1-i)*.075,N=C.map(([k])=>h('span.rs-n'+(k==='tickets'||k==='kos'?'':'.d'),'0'));C.forEach(([k],j)=>counts.push({e:N[j],to:r[k]|0,at:wait+.2+j*.07,shown:0,f:comma}));later(wait*1000+90,()=>ui('tick'));
+  const e=tint(h('div.rs-tr.z'+c,{class:r.isMe?'me':'',style:{animationDelay:wait+'s'},onclick:v=>cheerFor(e,r,v)},badge(r),h('span.rs-name',tagOf(r.a),nameOf(r)),N),r.team);return e})]}
+const n1=(n,w)=>`${n} ${w}${n===1?'':'s'}`,twice=n=>n===1?'once':n===2?'twice':n+' times';
+// [title, smallest value that counts, value of a row (s = sums of the whole team), what it says]. The words state only what this one did, so a second place is never a lie.
+const TITLES=[
+ ['Never paid for a door',1,(r,s)=>!r.doors&&s.doors>1?1.2+s.doors*.12:0,(n,r,s)=>`The others opened ${s.doors} doors. This one walked through`],
+ ['Holds the door',2,r=>r.doors,n=>`Paid for ${n} doors`],
+ ['First aid kit',2,r=>r.revives*1.3,(n,r)=>`Helped friends up ${twice(r.revives)}`],
+ ['Knows every floor',3,r=>r.downs,n=>`Went down ${twice(n)}`],
+ ['Not a scratch',1,(r,s)=>!r.downs&&s.round>=4?.9+s.round*.07:0,()=>'Never went down, not once'],
+ ['Aims high',1,r=>r.heads>=10?r.heads/r.kos/.35:0,(n,r)=>`${r.heads} of ${r.kos} knockouts were head shots`],
+ ['Carpenter',12,r=>r.boards,n=>`Put ${n} boards back up`],
+ ['Piggy bank',2500,r=>r.left,n=>`Still had ${comma(n)} tickets at the end`],
+ ['Big spender',6000,r=>r.tickets-r.left,n=>`Spent about ${comma(Math.round(n/100)*100)} tickets`],
+ ['Party is over',40,r=>r.kos,n=>`Sent ${n} zombies home`],
+ ['Very thirsty',3,r=>r.drink,n=>`Bought ${n} drinks`],
+ ['One more try',3,r=>r.box,n=>`Opened the prize box ${twice(n)}`],
+ ['Just looking',4,r=>r.nope,n=>`Wanted to buy without enough tickets, ${twice(n)}`],
+ ['Finders keepers',3,r=>r.grab,n=>`Picked up ${n} power-ups`],
+ ['Too close',8,r=>r.fun.melee,n=>`${n} knockouts at arm's length`],
+ ['Kaboom',12,r=>r.fun.blast,n=>`${n} knockouts with explosions`],
+ ['Eagle eye',30,r=>r.fun.longest,n=>`Knocked one out from ${Math.round(n)} m away`],
+ ['Spray and pray',1,r=>r.fun.shots>=120&&r.fun.hits/r.fun.shots<.2?.2/Math.max(.03,r.fun.hits/r.fun.shots):0,(n,r)=>`Hit with ${Math.round(100*r.fun.hits/r.fun.shots)}% of ${comma(r.fun.shots)} shots`],
+ ['Own goal',1,r=>r.fun.own,n=>`Hurt themselves the most: ${twice(n)}`],
+ ['Kangaroo',80,r=>r.fun.jumps,n=>`Jumped ${n} times`]];
+const PLAIN=[['Good company','Always there when it got loud'],['Solid work','No complaints'],['Quiet hero','Did not make a fuss'],['Welcome guest','Came, saw, stayed'],['Warming up','Next time for real'],['Team player','A bit of everything'],['Night owl','Stayed up far too late'],['Local legend','Ask anybody']];
+/** One title for everybody, all different: the most unusual feat first. */
+export function titles(rows){const s={doors:rows.reduce((n,r)=>n+(r.doors||0),0),round:night?.round||0},c=[];
+ for(const[title,min,val,line]of TITLES){const L=rows.map(r=>({r,v:+val(r,s)||0})).filter(x=>x.v>=min),top=Math.max(...L.map(x=>x.v));for(const{r,v}of L)c.push({r,title,blurb:line(v,r,s),w:Math.min(3,v/min)*(v===top?1:.6)})}
+ c.sort((p,q)=>q.w-p.w);const got=new Map(),used=new Set();for(const x of c)if(!got.has(x.r)&&!used.has(x.title)){got.set(x.r,x);used.add(x.title)}
+ let i=(s.round+rows.length)%PLAIN.length;return rows.map(r=>{const x=got.get(r)||{title:PLAIN[i%8][0],blurb:r.kos?n1(r.kos,'knockout')+'. '+PLAIN[i++%8][1]:PLAIN[i++%8][1]};return{title:x.title,blurb:x.blurb,a:r.a,name:r.name,char:r.char,look:r.look,team:r.team,isMe:r.isMe}})}
+
 // ---------------------------------------------------------------- several people: everybody has a say
 let votes=null;const SOON=6;
 /** The person with the keyboard and mouse. */
@@ -137,7 +194,7 @@ function plate(q,tab,i){const row=tab.find(t=>t.a===q.actor)||{a:q.actor,name:q.
  q._res={e,go,kb,in:false,ask:0,last:0,what:''};face(q);return e}
 /** What the right end of a plate says. */
 function face(q){const v=q._res;if(!v)return;v.e.classList.toggle('in',v.in);v.e.classList.toggle('ask',v.ask>0&&!v.in);const key=(k,p)=>keycap(v.kb?k:p);
- if(!v.kb)v.go.dataset.pad='1';v.go.replaceChildren(...(v.in?[icon('check'),h('span','Ready')]:v.ask>0?[padcap(v.kb,'Esc','B'),h('span','again: menu')]:[padcap(v.kb,'Enter','A'),h('span','Rematch')]))}
+ if(!v.kb)v.go.dataset.pad='1';v.go.replaceChildren(...(v.in?[icon('check'),h('span','Ready')]:v.ask>0?[padcap(v.kb,'Esc','B'),h('span','again: menu')]:[padcap(v.kb,'Enter','A'),h('span',night?'Again':'Rematch')]))}
 const padcap=(kb,k,p)=>{if(kb)return keycap(k);const c=keycap({pad:p}).firstChild;c.classList.remove('for-pad');return c};
 /** 'in' = ready for the rematch; 'ask' = wants the menu: takes the ready back, or on the second press within 3 s really leaves. */
 function vote(q,what){const v=q?._res;if(!votes||!v||age*1000<LOCK)return;const t=performance.now();if(v.what===what&&t-v.last<180)return;v.last=t;v.what=what;
@@ -149,7 +206,7 @@ function vote(q,what){const v=q?._res;if(!votes||!v||age*1000<LOCK)return;const 
 function teamKey(v){const q=v.seat||(v.isTrusted?deskSeat():null),c=v.code;if(q&&!v.repeat){if(c==='Enter'||c==='NumpadEnter'||c==='Space'||c==='KeyR')vote(q,'in');else if(c==='Escape')vote(q,'ask')}return true}
 function poll(dt){const V=votes;let n=0;for(const q of seats){const v=q._res;if(!v)continue;if(q.auto&&V.at&&!v.in)vote(q,'in');if(q.device?.kind==='pad'&&q.tap){if(q.tap.has('a'))vote(q,'in');else if(q.tap.has('b'))vote(q,'ask');if(votes!==V)return}
   if(v.ask>0&&(v.ask-=dt)<=0)face(q);if(v.in)n++}
- const s=V.at?Math.max(0,Math.ceil(V.at-age)):0,all=n===seats.length;if(all&&V.at>age+.7)V.at=age+.7;const label=V.at?all?'Here we go':`Rematch in ${s}`:'Rematch';if(V.label!==label){V.label=label;V.b.set({label});if(V.at&&!all)ui('tick')}
+ const s=V.at?Math.max(0,Math.ceil(V.at-age)):0,all=n===seats.length;if(all&&V.at>age+.7)V.at=age+.7;const label=V.at?all?'Here we go':`${night?'Again':'Rematch'} in ${s}`:night?'Play again':'Rematch';if(V.label!==label){V.label=label;V.b.set({label});if(V.at&&!all)ui('tick')}
  if(V.at&&age>=V.at)V.go(true)}
 // ---------------------------------------------------------------- three or five people: the free part of the screen shows the race
 let spare=null,rows=new Map(),beat=0;
@@ -157,12 +214,12 @@ let spare=null,rows=new Map(),beat=0;
 function board(){const n=seats.length,[c,r]=grid(n),host=document.getElementById('seats'),on=host&&n>1&&n<c*r&&G.match&&G.phase!=='menu';if(!on){if(spare)spare.hidden=true;return false}
  if(!spare){spare=h('div.spare',h('div.spr',h('div.spr-h',h('span'),h('span')),h('div.spr-l')))}if(spare.parentNode!==host)host.append(spare);spare.hidden=false;
  const W=innerWidth/c,H=innerHeight/r;spare.style.cssText=`left:${n%c/c*100}%;top:${(n/c|0)/r*100}%;width:${100/c}%;height:${100/r}%;font-size:${Math.min(H/30,W/28,20).toFixed(1)}px`;return true}
-function standings(dt){if((beat-=dt)>0)return;beat=.2;if(!board())return;const m=G.match,L=G.actors.filter(a=>a.fun&&(G.mode!=='zombies'||a.isMe)).sort((p,q)=>q.kos-p.kos||p.deaths-q.deaths||p.id-q.id).slice(0,8),[t,c]=spare.querySelector('.spr-h').children,put=(e,v)=>{if(e._v!==v){e._v=v;e.textContent=v;return true}},list=spare.querySelector('.spr-l');
- const T=m.time|0;put(t,m.target>0?`First to ${m.target}`:'Knockouts');put(c,`${T/60|0}:${String(T%60).padStart(2,'0')}`);list.style.height=L.length*2.85-.35+'em';
+function standings(dt){if((beat-=dt)>0)return;beat=.2;if(!board())return;const m=G.match,zom=G.mode==='zombies',L=G.actors.filter(a=>a.fun&&!a.horde).sort((p,q)=>zom?!!q.isMe-!!p.isMe||p.id-q.id:q.kos-p.kos||p.deaths-q.deaths||p.id-q.id).slice(0,8),[t,c]=spare.querySelector('.spr-h').children,put=(e,v)=>{if(e._v!==v){e._v=v;e.textContent=v;return true}},list=spare.querySelector('.spr-l');
+ const T=m.time|0;put(t,zom?G.Z?.round?`Round ${G.Z.round} · tickets`:'Tickets':m.target>0?`First to ${m.target}`:'Knockouts');put(c,`${T/60|0}:${String(T%60).padStart(2,'0')}`);list.style.height=L.length*2.85-.35+'em';
  for(const [a,e] of rows)if(!L.includes(a)){e.remove();rows.delete(a)}
  L.forEach((a,i)=>{let e=rows.get(a);if(!e){e=tint(h('div.spr-r'+(seatOf(a)?'.p':''),h('i'),badge(a),h('b',nameOf(a)),h('em',icon('cards')),h('u')),a.team);rows.set(a,e);list.append(e)}
-  const y=i*2.85+'em';if(e._y!==y){e._y=y;e.style.transform=`translateY(${y})`}put(e.firstChild,String(i+1));if(put(e.lastChild,String(a.kos))&&a.kos)replay(e.lastChild,'rs-pop');
-  const out=!a.alive;if(e._o!==out){e._o=out;e.classList.toggle('out',out);mood(e,out?'mood-hurt':'')}const pk=!!(seatOf(a)?.draft||a._m?.hand);if(e._p!==pk){e._p=pk;e.classList.toggle('pick',pk)}})}
+  const y=i*2.85+'em';if(e._y!==y){e._y=y;e.style.transform=`translateY(${y})`}put(e.firstChild,String(i+1));if(put(e.lastChild,zom?comma(a.tickets):String(a.kos))&&a.kos&&!zom)replay(e.lastChild,'rs-pop');
+  const out=!a.alive||!!a.down||!!a.out;if(e._o!==out){e._o=out;e.classList.toggle('out',out);mood(e,out?'mood-hurt':'')}const pk=!!(seatOf(a)?.draft||a._m?.hand);if(e._p!==pk){e._p=pk;e.classList.toggle('pick',pk)}})}
 export function hide(){timers.forEach(clearTimeout);timers=[];votes=null;if(!el)return;open=false;lens(false);scope?.release();scope=null;el.remove();el=null;rain=null;for(const p of P)p.life=0}
 function cheerFor(e,r,v){if(!open)return;const b=e.getBoundingClientRect();replay(e.querySelector('.rs-face'),'rs-pop');mood(e,'mood-happy');pop(v?.clientX||b.right,v?.clientY||b.top,colors(r.team),22);later(1100,()=>e.classList.contains('win')||mood(e))}
 
@@ -182,16 +239,18 @@ function paper(dt){const g=conf.g;if(!g)return;if(rain&&rain.t>0){rain.t-=dt;rai
 let air=0,hero=null;
 function lens(on,dt=0){const c=G.engine?.camera||G.camera;if(!c?.setViewOffset)return;if(on){const k=1.16,w=innerWidth,h=innerHeight,up=hero?.pos?clamp(hero.pos.y-(G.match?.podium?.pos?.y??hero.pos.y),0,4):0;air+=(up-air)*(1-Math.exp(-14*dt));c.setViewOffset(w,h,-w*(k-1)/2,-h*(.185+.215*air),w*k,h*k)}else{air=0;if(c.view?.enabled)c.clearViewOffset()}}
 export function update(dt){if(!open){standings(dt);return}if(votes){poll(dt);if(!open)return}age+=dt;paper(dt);lens(true,dt);
- for(const c of counts){const v=Math.min(c.to,Math.floor(clamp((age-c.at)/.55,0,1)*c.to+.001));if(v!==c.shown){c.shown=v;c.e.textContent=v;if(v===c.to)replay(c.e,'rs-pop')}}}
+ for(const c of counts){const v=Math.min(c.to,Math.floor(clamp((age-c.at)/.55,0,1)*(c.to-(c.from||0))+(c.from||0)+.001));if(v!==c.shown){c.shown=v;c.e.textContent=c.f?c.f(v):v;if(c.tick)ui('tick');if(v===c.to)replay(c.e,'rs-pop')}}}
 export async function init(r){root=r;document.head.append(h('style',CSS));[hud,stats,pics]=await Promise.all([soft('./hud.js'),soft('../game/stats.js'),soft('./cardpics.js')]);
- bus.on('matchend',show);for(const n of['menu','play','levelready'])bus.on(n,()=>hide());bus.on('matchend',()=>{if(spare)spare.hidden=true});for(const n of['menu','play','seats'])bus.on(n,()=>{for(const e of rows.values())e.remove();rows.clear();beat=0;if(spare)spare.hidden=true});addEventListener('resize',()=>{beat=0;open&&resize()})}
+ bus.on('matchend',show);for(const n of['menu','play','levelready'])bus.on(n,()=>hide());bus.on('matchend',()=>{if(spare)spare.hidden=true});for(const n of['menu','play','seats'])bus.on(n,()=>{for(const e of rows.values())e.remove();rows.clear();beat=0;if(spare)spare.hidden=true});addEventListener('resize',()=>{beat=0;open&&resize()});
+ bus.on('z:start',()=>did.clear());bus.on('z:nope',e=>{if(e?.a&&e.why==='tickets')didOf(e.a).nope++});bus.on('z:grab',e=>{if(e?.a)didOf(e.a).grab++});bus.on('z:buy',e=>{const d=e?.a&&didOf(e.a);if(d&&e.what in d)d[e.what]++})}
 
-/** view.html?kind=ui&file=results&state=me|lose|few|none|2..6 (people at this screen)|spare3|spare5 */
-export async function preview(state){const np=/^(spare)?([2-6])$/.exec(state);const {makeActor}=await import('../game/state.js');if(!document.querySelector('.face'))document.head.append(h('style','.face{display:block;width:100%;height:100%}.face .eh,.face .ey{display:none}.mood-happy .eo{display:none}.mood-happy .ey{display:inline}'));
+/** view.html?kind=ui&file=results&state=me|lose|few|none|2..6 (people at this screen)|spare3|spare5|night|night4|zspare3 (after and during a Zombies game) */
+export async function preview(state){const zn=/^(night|zspare)(\d?)$/.exec(state);if(zn)state=zn[1]==='zspare'?'spare'+(zn[2]||3):zn[2]>1?zn[2]:'few';const np=/^(spare)?([2-6])$/.exec(state);const {makeActor}=await import('../game/state.js');if(!document.querySelector('.face'))document.head.append(h('style','.face{display:block;width:100%;height:100%}.face .eh,.face .ey{display:none}.mood-happy .eo{display:none}.mood-happy .ey{display:inline}'));
  const N=[['Bear','You',0xef4b3f],['Fox','Ziggy',0xff8a2b],['Frog','Gus',0x3fb950],['Duck','Admiral',0xffc629],['Panda','Dumpling',0x9a5bd6],['Cat','Mochi',0x2f8bff],['Bunny','Clover',0xff78b4],['Croc','Chomps',0x19bdb4]],guns=['RayGun','PumpShotgun','RocketLauncher','PewPistol','Longshot','BananaBlaster','Minigun','Vortex'];
  let L=N.map(([char,name,team],i)=>makeActor({char,name,team,isMe:np?i<+np[2]:!i}));if(np){const box=h('div',{id:'seats',style:{position:'absolute',inset:'0'}});root.prepend(box);for(let i=1;i<+np[2];i++)join({kind:'pad',pad:-1});seats[0].device={kind:'kb',pad:-1};layViews(box);seats.forEach((q,i)=>q.actor=L[i]);L=[L[1],L[5],L[0],L[2],L[3],L[4],...L.slice(6)]}if(state==='lose')L=[L[1],L[3],L[0],L[2],...L.slice(4)];if(state==='few')L=L.slice(0,3);
  const cards=(stats.CARDS||[]).map(c=>c.id),mine=state==='none'?[]:state==='few'?cards.slice(0,3):[0,3,3,9,14,14,14,20,26,31].map(i=>cards[i%cards.length]);
  const table=L.map((a,i)=>({a,id:a.id,name:a.name,char:a.char,team:a.team,isMe:a.isMe,rank:i+1,kos:[10,8,7,5,5,3,2,0][i],deaths:[4,6,5,7,6,8,9,10][i],cards:a.isMe?mine.slice(0,np?2+i:99):[],gun:a.isMe&&state!=='none'?'RayGun':'PewPistol',fav:guns[i]}));
- const w=(i,title,blurb)=>({title,blurb,a:L[i],name:L[i].name,char:L[i].char,team:L[i].team,isMe:L[i].isMe});G.me=L.find(a=>a.isMe);G.actors=L;if(np?.[1]){L.forEach((a,i)=>{a.fun={};a.kos=table[i].kos;a.deaths=table[i].deaths;a.alive=i!==2&&i!==5});L[2]._m={hand:['x']};G.match={target:10,time:272};G.phase='play';for(const q of seats){q.el.style.background='#8b98a8';q.el.style.outline='1px solid #333'}self.__res={L,update};update(.3);return}self.__res={vote,seats};
+ const w=(i,title,blurb)=>({title,blurb,a:L[i],name:L[i].name,char:L[i].char,team:L[i].team,isMe:L[i].isMe});G.me=L.find(a=>a.isMe);G.actors=L;if(np?.[1]){L.forEach((a,i)=>{a.fun={};a.kos=table[i].kos;a.deaths=table[i].deaths;a.alive=i!==2&&i!==5});L[2]._m={hand:['x']};G.match={target:10,time:272};G.phase='play';if(zn){G.mode='zombies';G.Z={round:7};L.forEach((a,i)=>{a.tickets=[1240,60,3310,890,2200,450,700,90][i]})}for(const q of seats){q.el.style.background='#8b98a8';q.el.style.outline='1px solid #333'}self.__res={L,update};update(.3);return}self.__res={vote,seats};
  const awards=[w(1,'Kaboom','6 explosive knockouts. Neighbours complained'),w(0,'Eagle eye','Knocked someone out from 41 m away'),w(2,'Own goal','Blew up their own bottom twice')];if(L[7])awards.push(w(7,'Here for the snacks','Zero knockouts, lovely company'));
- show({winner:L[0],table,awards,time:272});let t=performance.now();const f=n=>{update(Math.min(.05,(n-t)/1000));t=n;requestAnimationFrame(f)};requestAnimationFrame(f)}
+ if(zn){G.map={id:'SlopPalace'};save('zbest',{['SlopPalace:'+seats.length]:9});L.length=Math.min(L.length,seats.length+2);const T=L.map((a,i)=>{a.tickets=[1240,4260,310,890,2200,450][i];a.cards=a.isMe?cards.slice(0,3):[];a.gun=guns[i];a.fun={melee:i===2?23:0,blast:0,longest:12,shots:900,hits:i===3?120:500,own:0,jumps:40};return{a,name:a.name,char:a.char,team:a.team,isMe:a.isMe,kos:[142,118,96,61,40,12][i],heads:[58,21,9,4,11,0][i],downs:[1,0,3,6,2,4][i],revives:[1,5,0,1,0,0][i],tickets:[18240,14910,12030,8800,5210,1260][i],doors:[4,1,0,1,0,0][i],boards:[6,31,2,0,14,3][i]}});show({zombies:true,round:12,table:T,time:1690})}
+ else show({winner:L[0],table,awards,time:272});let t=performance.now();const f=n=>{update(Math.min(.05,(n-t)/1000));t=n;requestAnimationFrame(f)};requestAnimationFrame(f)}

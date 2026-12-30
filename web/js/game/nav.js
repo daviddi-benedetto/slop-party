@@ -157,8 +157,43 @@ export class Nav{
  near(pos){const s=pos?this._snap(pos):-1;return s<0?null:this._point(s)}
  /** A random roomy place to stand; with pos, between min and max metres from it when possible. */
  random(pos,min=0,max=1e9){const r=this.roomy;if(!r?.length)return new Vector3();let n=0;for(let i=0;i<24;i++){n=r[Math.random()*r.length|0];if(!pos)break;const d=Math.hypot(this.nX[n]-pos.x,this.nZ[n]-pos.z);if(d>=min&&d<=max)break}return this._point(this.ns[n])}
+ /** A shared map of walking distances toward one place, for crowds: `f=nav.field(pos)` once per target, `f.aim(pos)` when it moved, `f.step(n)` works off at most n spots (true when a fresh map just went live). Then `f.left(p)` and `f.way(p,out)` cost next to nothing for everybody. */
+ field(pos=null){this._back();const f=new Field(this);if(pos){f.aim(pos);while(!f.step(1e4));}return f}
+ /** Links sorted by where they lead, for searching backwards; made once. */
+ _back(){if(this.bl)return;const M=this.lt.length,N=this.at.length-1,lf=this.lf=new Int32Array(M),bat=this.bat=new Int32Array(N+1),bl=this.bl=new Int32Array(M);for(let n=0;n<N;n++)for(let l=this.at[n];l<this.at[n+1];l++){lf[l]=n;bat[this.lt[l]+1]++}
+  for(let n=0;n<N;n++)bat[n+1]+=bat[n];const w=bat.slice();for(let l=0;l<M;l++)bl[w[this.lt[l]]++]=l;this.lk=Uint8Array.from(this.L,l=>l.type)}
+ /** Where a floor sample is. */
+ spot(s,out){return out.set(this._x(s),this.sy[s],this._z(s))}
+ /** Number of the graph spot under (or next to) a point, -1 when there is none within r. */
+ node(p,r=1.6){const s=this._near(p.x,p.y,p.z,r);return s<0?-1:this.sn[s]}
  /** True when you can walk straight from a to b without a wall, a ledge or a jump pad in the way. */
  walk(a,b){const s=this._near(a.x,a.y,a.z,.8),e=this._near(b.x,b.y,b.z,.8);return s>=0&&e>=0&&Math.hypot(this._x(e)-b.x,this._z(e)-b.z)<.6&&this._line(s,e,1)}
  /** True next to a ledge or a jump pad, or off the walkable floor. */
  edge(pos){const s=this._near(pos.x,pos.y,pos.z,.4);return s<0||this.ledge[s]===0}
+}
+
+// ---- 4. fields: one search backwards from a target, shared by a whole crowd -----------------------------------------------
+const NB=128,BW=.5,MAXC=60;                                     // buckets, metres per bucket, dearest single link (NB*BW must stay above it)
+export class Field{
+ constructor(nav){const N=nav.at.length-1;this.nav=nav;this.N=N;this.d=new Float32Array(N).fill(Infinity);this.nx=new Int32Array(N).fill(-1);this.d2=new Float32Array(N);this.nx2=new Int32Array(N);     // d = metres left, nx = the link to take; *2 = the one being worked out
+  this.hd=new Int32Array(NB);this.fw=new Int32Array(N);this.bk=new Int32Array(N);this.in=new Int16Array(N);this.goal=this.goal2=-1;this.live=this.busy=false;this.pos=new Vector3(1e9,0,0);this.ver=-1;this.tax=null}      // tax: optional Float32Array, extra cost factor of every spot
+ /** Start working out the way to a new place. The old map stays in use until the new one is finished. false = nowhere near a floor. */
+ aim(p){const v=this.nav,s=v._snap(p);if(s<0)return false;this.pos.copy(p);this.goal2=s;this.d2.fill(Infinity);this.nx2.fill(-1);this.hd.fill(-1);this.in.fill(-1);const n=v.sn[s];this.d2[n]=0;this.cur=0;this.gap=0;this._put(n,0);this.busy=true;this.ver2=v.ver||0;return true}
+ _put(n,b){const{hd,fw,bk}=this;this.in[n]=b;bk[n]=-1;fw[n]=hd[b];if(hd[b]>=0)bk[hd[b]]=n;hd[b]=n}
+ _cut(n){const b=this.in[n],f=this.fw[n],k=this.bk[n];if(k>=0)this.fw[k]=f;else this.hd[b]=f;if(f>=0)this.bk[f]=k;this.in[n]=-1}
+ step(budget){if(!this.busy)return false;const v=this.nav,{lc,lf,lk,bl,bat}=v,{d2,nx2,hd,tax}=this;
+  while(budget>0){const n=hd[this.cur];if(n<0){this.cur=(this.cur+1)%NB;if(++this.gap>NB){this._swap();return true}continue}
+   this.gap=0;budget--;this._cut(n);const g=d2[n];
+   for(let i=bat[n],e=bat[n+1];i<e;i++){const l=bl[i],m=lf[l];let c=lc[l];if(c===Infinity)continue;if(lk[l])c+=1.5;if(tax)c*=1+tax[m];if(c>MAXC)c=MAXC;const q=g+c;if(q>=d2[m]-1e-3)continue;d2[m]=q;nx2[m]=l;if(this.in[m]>=0)this._cut(m);this._put(m,(q/BW|0)%NB)}}
+  return false}
+ _swap(){let t=this.d;this.d=this.d2;this.d2=t;t=this.nx;this.nx=this.nx2;this.nx2=t;this.goal=this.goal2;this.ver=this.ver2;this.busy=false;this.live=true}
+ /** Metres left to walk from a point (Infinity = no way). */
+ left(p){const n=this.nav.node(p);return n<0?Infinity:this.d[n]}
+ /** What to do next on the way from p: writes the point to walk to into out (as far ahead as you can see in a straight line) and returns the metres left; Infinity = no way.
+  *  out.leap = null, or the jump, drop or pad that starts at out: {type,l (floor number of the landing: nav.spot(l,v)),t}. */
+ way(p,out,look=7){out.leap=null;const v=this.nav,s=v._near(p.x,p.y,p.z,1.6);if(s<0)return Infinity;const a=v.sn[s],D=this.d[a];if(D===Infinity)return D;let n=a,far=-1;
+  for(let k=0;k<look;k++){const l=this.nx[n];if(l<0){if(!k||v._line(s,this.goal,0,true))far=this.goal;break}const L=v.L[l];
+   if(L.type!==WALK){if(!k||L.t===s||v._line(s,L.t,0)){far=L.t;out.leap=L}break}
+   const e=v.ns[L.to];if(v._line(s,e,0,k>0))far=e;else{if(!k)far=L.t>=0&&L.t!==s?L.t:e;break}n=L.to}
+  if(far<0)far=this.goal;v.spot(far,out);return D}
 }

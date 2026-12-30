@@ -7,5 +7,5 @@ const tuck=head=>{for(const m of head.children)if(m.isMesh&&m.material===FIN.ski
 export default {id:'Person',name:'You',build({team=0xef4b3f,look}={}){const l=sanitize(look),g=(x,y,z,p)=>{const o=new THREE.Group();o.position.set(x,y,z);p?.add(o);return o},B=torso(l),root=g(0,0,0),hips=g(0,B.hip,0,root),body=g(0,0,0,hips),head=g(0,.5,0,body),
   parts={hips,body,head,armL:g(-.24,.36,-.02,body),armR:g(.24,.36,-.02,body),legL:g(-B.gap,B.lg,0,root),legR:g(B.gap,B.lg,0,root),hand:g(.24,.2,-.36,body),jiggle:[]};parts.armL.rotation.z=-.35;parts.armR.rotation.z=.35;
   dress(l,B,parts,team);const {S,K,hc}=buildHead(l,HEAD[l.build],parts),top=buildHair(l,S,K,hc,parts,covers(l.hat,l.hair));tuck(head);buildHat(l,S,top,parts,team);
-  if(l.extra==='earrings')for(const s of[-1,1]){const e=g(s*(S.W+.036),S.cy-.075,.004,head);e.name='earring';put(e,torus(.036,.0095,20).rotateY(Math.PI/2*.8),'metal',0xffc53a,0,-.036,0);parts.jiggle.push(e)}
+  if(l.extra==='earrings')for(const s of[-1,1]){const e=g(s*(S.ear[0]+.012*S.big),S.ear[1]-.066*S.big,S.ear[2]-.012*S.big,head);e.name='earring';put(e,torus(.034,.0085,20).rotateY(Math.PI/2-s*.42),'metal',0xffc53a,0,-.029,0);parts.jiggle.push(e)}
   return{root,parts,look:l,name:l.name,colors:{skin:hexOf(l,'skin'),hair:hc}}}};

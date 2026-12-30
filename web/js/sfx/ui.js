@@ -40,10 +40,13 @@ function talk(v,syl,g=.5){const c=actx();for(const[d,t,m,vow,con,m2]of syl){cons
   const body=c.createBiquadFilter(),bg=gain(c,.16);body.type='lowpass';body.frequency.value=f*2.2;src.connect(body);body.connect(bg);bg.connect(e);
   const G2=g*1.25;e.gain.setValueAtTime(.0001,s);e.gain.linearRampToValueAtTime(G2,s+.02);e.gain.linearRampToValueAtTime(G2*.8,s+t*.7);e.gain.exponentialRampToValueAtTime(.0001,s+t+.05);e.connect(v.g);for(const x of[o,o2]){x.start(s);x.stop(s+t+.07)}
   if(con==='t')v.noise({type:'highpass',f:3200,t:.026,g:g*.7,delay:Math.max(0,d-.018)});if(con==='f')v.noise({f:3800,q:.6,t:.08,g:g*.4,delay:Math.max(0,d-.05),a:.03});if(con==='b')v.tone({f:190,f2:90,t:.05,g:g*.9,delay:d});if(con==='s')v.noise({f:6200,q:.9,t:.1,g:g*.4,delay:d+t*.9,a:.02})}return v}
-let IR=null;
-/** Puts a small wooden room around everything the voice plays from now on (stingers only: a tap of space makes them sound produced). */
-function room(v,wet=.22){const c=actx();if(!IR||IR.sampleRate!==c.sampleRate){const n=c.sampleRate*.75|0;IR=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=IR.getChannelData(ch);let y=0;for(let i=0;i<n;i++){const t=i/n,k=.75-.6*t;y+=((Math.random()*2-1)-y)*k;d[i]=i<c.sampleRate*.008?0:y*(1-t)**3.4}}}
- const dry=v.g,inp=gain(c,1),cv=c.createConvolver(),w=gain(c,wet);cv.buffer=IR;inp.connect(dry);inp.connect(cv);cv.connect(w);w.connect(dry);v.g=inp;return v}
+// The small wooden room for stingers: a tap of space makes them sound produced. A browser needs 4 to 40 ms to make one echo (ConvolverNode), so there are four, made behind the loading picture and used in turn.
+const halls=[];let hall=0;
+function halls4(c){if(halls[0]?.context===c)return;halls.length=0;const n=c.sampleRate*.75|0,IR=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=IR.getChannelData(ch);let y=0;for(let i=0;i<n;i++){const t=i/n,k=.75-.6*t;y+=((Math.random()*2-1)-y)*k;d[i]=i<c.sampleRate*.008?0:y*(1-t)**3.4}}
+ for(let i=0;i<4;i++){const v=c.createConvolver();v.buffer=IR;halls.push(v)}}
+for(const e of['levelready','menu'])bus.on(e,()=>{const c=actx();if(c)halls4(c)});
+/** Puts the room around everything the voice plays from now on. */
+function room(v,wet=.22){const c=actx();halls4(c);const dry=v.g,inp=gain(c,1),cv=halls[hall++%4],w=gain(c,wet);cv.disconnect();inp.connect(dry);inp.connect(cv);cv.connect(w);w.connect(dry);v.g=inp;return v}
 
 // ---------- menus ----------
 const U={bus:'ui'};let walk=2;

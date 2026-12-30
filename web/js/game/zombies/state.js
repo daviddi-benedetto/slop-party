@@ -14,21 +14,24 @@ export const Z=G.Z={on:false,ctx:null,plan:null,       // index.js: running?, wh
 };
 export const TEAM='sofa',HORDE='horde';
 // ---- the rules in numbers (zbalance tunes them; use these names, never your own copies)
-export const RULES={START_TICKETS:500,HIT:10,KO:60,HEAD:100,MELEE:130,BOARD:10,BOARD_MAX:60,REVIVE:100,       // tickets for a hit, a knockout, one with a head shot, one with the knife or a blade, a board put back (at most per round), a friend helped up
+export const RULES={START_TICKETS:500,HIT:10,KO:60,HEAD:100,MELEE:130,BOARD:10,BOARD_MAX:60,REVIVE:100,HITS:7,       // tickets for a hit, a knockout, one with a head shot, one with the knife or a blade, a board put back (at most per round), a friend helped up
  FIRST_BREAK:6,BREAK:9,MAX_ALIVE:24,                    // seconds before round 1 and between rounds; zombies on the map at once
- COUNT:(n,p)=>Math.round((n<2?6:n<3?9:n<4?13:n<5?17:Math.min(110,14+n*3.1+n*n*.12))*(1+.45*(p-1))),             // zombies in round n for p people and bots together
- HP:n=>Math.round(n<10?70+45*(n-1):430*1.095**(n-9)),   // health of a plain guest in round n (kinds multiply it)
- SPEED:n=>Math.min(1,.12+.11*(n-1)),                    // 0 = everybody shuffles, 1 = everybody runs
- DAMAGE:34,                                             // one swipe of a guest (people have 100 health, it comes back)
+ COUNT:(n,p)=>Math.min(60+20*p,Math.round((n<5?[8,8,11,14,18][Math.max(0,n)]:8+n*2.9+n*n*.16)*(1+.55*(p-1)))),        // zombies in round n for p people and bots together; the lid keeps late rounds under three minutes
+ HP:n=>Math.round(n<10?90+50*(n-1):490*1.1**(n-9)),   // health of a plain guest in round n (kinds multiply it)
+ SPEED:n=>Math.min(1,.1*n+.05*Math.max(0,n-2)),                    // 0 = everybody shuffles, 1 = everybody runs
+ DAMAGE:40,                                             // one swipe of a guest (people have 100 health, it comes back)
  LIVES:2,DOWN_TIME:30,REVIVE_TIME:3,                    // shared lives (+1 every 5th round), seconds until you bleed glitter out, seconds to help somebody up
  BOX:950,SLOP:5000,SLOP2:2500,AMMO:.5,GUNS:2,DRINKS:4,  // prize box, Slopinator first and next times, wall ammo as a share of the gun's price, guns you carry, drinks you can hold
+ // how strong each gun is against zombies (times its normal damage; zbalance measured them: the price on the wall must be worth it, the first pistol fades from round 4). Everything not named: 1. armory.js puts it into a.mods
+ POWER:{PewPistol:.62,BananaBlaster:1.8,PopcornSMG:1.1,Zapper:1.35,ThrowingKnives:1.8,PlasmaRifle:1.8,GumballCannon:2,Flamethrower:2.6,Twins:1.25,Magnum:2,Tripler:1.8,PumpShotgun:2,Longshot:2,Minigun:1.05,Sticky:1.2,Ripper:1.7,Spear:1.5,Cluster:2.1,AssaultRifle:1.7,PirateCannon:2.5,WarHammer:.9,RocketLauncher:2.3,RayGun:1.7,FrostStaff:3.5,FlameStaff:2.5,StormStaff:3.4,Vortex:2.4},
  PINATA:n=>n===3||n>3&&(n-3)%5===0,BOSS:n=>n>0&&n%5===0,CARD:n=>n%2===0};                                         // which rounds are piñata rounds, boss rounds, and after which a card is dealt
 // ---- events (bus.emit(name,e)); knockouts and hits of zombies are the normal 'ko' and 'hit' with v.horde
 //  z:start{} · z:round{n,kind} · z:clear{n} (last one fell) · z:break{n,left} · z:over{n} (the night won) · z:spawn{v,how:'window'|'dirt'|'hatch'|'gate'} · z:roar{v} (boss enters)
 //  z:tickets{a,n,why,pos} (n may be negative) · z:nope{a,why:'tickets'|'power'|'full'|'have'} · z:buy{a,what:'gun'|'ammo'|'drink'|'door'|'slop'|'box'|'trap',id,cost}
 //  z:door{door,a} · z:board{win,n,a} (n boards now; a = who put one up, null = torn off) · z:power{a} · z:trap{trap,on,a} · z:drink{a,id} · z:lose{a,id} (a drink wears off)
 //  z:slop{a,id,level} (machine took a gun) · z:slopped{a,id,level} (gun is back) · z:box{box,state:'open'|'ready'|'taken'|'shut'|'gone',id,a} · z:drop{id,pos} · z:grab{id,a} · z:dropend{id}
-//  z:down{a,by} · z:up{a,by} · z:out{a} (gone until the round ends) · z:life{left}
+//  z:down{a,by} · z:up{a,by} · z:out{a} (gone until the round ends) · z:life{left,more}
+//  z:swell{v} (gassy) · z:zig{v} (runner) · z:charge{v,state} (bouncer) · z:cake{pos,v} z:candle{v,left,pos} z:stuck{a,on} (boss) · z:ambush{a,n} · z:lever{a} z:lit{room} z:trapready{trap} (power) · z:shout{a,what,to} (friends)
 // ---- a map's plan: L.zom, written by the map (SlopPalace.js) or worked out for any other map by spots.js. Metres; ry = which way the thing faces (0 = toward -Z)
 //  start:[{x,y,z,yaw}] · rooms:[{id,name,x0,z0,x1,z1,y0,y1}] (the first is open at the start)
 //  doors:[{id,x,y,z,w,h,ry,cost,name,rooms:[a,b],junk:bool}] (x,z middle, y bottom, ry 0 = the wall runs along X) · windows:[{id,x,y,z,w,h,ry,room,out:{x,y,z}}] (y = sill; ry looks into the room; out = where they gather outside)
