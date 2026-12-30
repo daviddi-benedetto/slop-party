@@ -36,7 +36,7 @@ const snack={
  dog(){const g=group();for(const s of[-1,1])g.add(mesh(new THREE.CapsuleGeometry(.2,.75,4,12).rotateZ(PI/2),matte(0xe0a050),0,.24,s*.17));g.add(mesh(new THREE.CapsuleGeometry(.15,1,4,12).rotateZ(PI/2),plastic(0xc4523a),0,.42));for(let i=0;i<7;i++)g.add(mesh(ball(.07,8),plastic(C.amber),(i-3)*.17,.57,(i%2-.5)*.1));return g}};
 
 export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid the kiosks.',bot:5,
- sky:{top:0x3f97e0,horizon:0xffe3bd,ground:0x86a858,sun:{az:38,el:36,color:0xffdfae,intensity:3.1},fog:{color:0xf6e2c4,near:70,far:330},ambient:1,clouds:.45},
+ sky:{top:0x3f97e0,horizon:0xffe3bd,ground:0x86a858,sun:{az:38,el:36,color:0xffdfae,intensity:3.1},fog:{color:0xf6e2c4,near:70,far:330},ambient:1,clouds:.45,hemi:{top:0x9cc9ff,ground:0xe4c4b2,k:.85}},
  build(L){home=L;toys=[];goal=null;const treats=[],marks=[],lamps=[];
   const S=L.surface,deck=S('planks',0xe2b070),deckD=S('planks',0xb97b46),wood=S('woodboard',0xd99a56),dark=S('woodboard',0x8a5230),cream=S('woodboard',0xfff1d6),paint=c=>S('woodboard',c),line=matte(0xfff6e4),
    both=f=>{f(1,0);f(-1,PI)},main=s=>s>0?C.red:C.blue,
@@ -50,7 +50,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   // ---- pitch: a real lawn mown in stripes, thick cream lines; boards under the ring, warm paving in the street behind
   for(let i=0;i<10;i++)L.floor(-IX+(i+.5)*4,0,0,4,IZ*2,S('grass',i%2?0xc4eb9c:0xffffff),{shadow:false});
   const pave=S('tiles',0xffdcaa);
-  both(s=>{L.floor(s*(IX+RW/2),0,0,RW,IZ*2,deckD,{shadow:false});L.floor(s*(X+OX)/2,0,0,OX-X,IZ*2,pave,{shadow:false});L.floor(0,0,s*(IZ+OZ)/2,OX*2,OZ-IZ,pave,{shadow:false})});
+  both(s=>{L.floor(s*(IX+RW/2),0,0,RW,IZ*2,deck,{shadow:false});L.floor(s*(X+OX)/2,0,0,OX-X,IZ*2,pave,{shadow:false});L.floor(0,0,s*(IZ+OZ)/2,OX*2,OZ-IZ,pave,{shadow:false})});
   // the running track: red and blue rubber with cream lanes, once round the street under the stands
   {const trR=S('rubber',0xe07a55),trB=S('rubber',0x5f93cf),tx=X+3.2,tz=Z+3.2,h=1.75,fl=(x,z,w,d,y,m)=>L.box(x,0,z,w,y,d,m,{r:0,collide:false,shadow:false});both(s=>{fl(0,s*tz,(tx+h)*2,h*2,.014,s>0?trR:trB);fl(s*tx,0,h*2,(tz-h)*2,.014,s>0?trB:trR);for(const o of[-h,-h/3,h/3,h]){fl(0,s*(tz+o),(tx+o)*2+.09,.09,.021,line);fl(s*(tx+o),0,.09,(tz+o)*2,.021,line)}
    for(let i=0;i<2;i++)for(let q=0;q<7;q++)if((i+q)%2)fl(s*(6.1+i*.5),s*(tz-h+.25+q*.5),.5,.5,.024,line)})}
@@ -80,6 +80,10 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
    for(const q of[-1,1])deco(archBlock(3.6,.62,.5,paint(C.amber)),s*(IX+.25),R-1.02,q*14.75,PI/2);
    // goal: fat round posts, a real net pattern above, tunnel mouth behind
    for(const q of[-1,1])L.cyl(s*(IX-.25),0,q*2.55,.17,2.75,plastic(C.white));deco(mesh(cyl(.17,.17,5.4,18).rotateX(PI/2),plastic(C.white)),s*(IX-.25),2.72,0);for(const q of[-1,1])deco(mesh(ball(.24,16),plastic(C.red)),s*(IX-.25),2.72,q*2.6);
+   // inside the players' tunnel: a cream ceiling between painted beams, and panels in the colours of this half that point the way out
+   {const c=s>0?[C.blue,C.teal]:[C.red,C.coral],cx=s*(IX+RW/2);L.box(cx,R-.46,0,RW-.75,.06,IZ*2-.5,cream,{r:0,collide:false,shadow:false});for(let z=-14.4;z<15;z+=4.8)L.box(cx,R-.6,z,RW-.75,.16,.34,paint(c[0]),{r:.04,collide:false,shadow:false});
+    for(const q of[-1,1])for(let i=0;i<4;i++){const z=q*(3.95+i*2.57);L.box(s*(IX+.53),.45,z,.08,2.15,2.3,paint(c[i%2]),{r:.03,collide:false,shadow:false});deco(mesh(extrude(i%2?star(.6,.29):[[-.45,-.7],[.1,-.7],[.65,0],[.1,.7],[-.45,.7],[.1,0]],.03,.02),matte(0xfff1d6)),s*(IX+.59),1.55,z,s>0?PI/2:-PI/2)}
+    for(const q of[-1,1])L.box(q*(PA+PB)/2,R-.46,s*(IZ+RW/2),PB-PA-.35,.06,RW-.9,cream,{r:0,collide:false,shadow:false})}
    // tunnel lamps
    for(const z of[-9,-4,4,9])deco(group(mesh(cyl(.24,.3,.12,18),plastic(C.navy),0,.06),mesh(ball(.2,14),glow(0xffd890,1.6))),s*(IX+RW/2),R-.58,z);
   });
@@ -182,7 +186,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
    // lamps under the stands
    for(const u of[-17,-10.2,-3.4,3.4,10.2,17]){lamps.push(at(j,u,X+3.6));D(j,group(mesh(cyl(.04,.04,1.25,6),plastic(C.navy),0,.82),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,X+3.6)}
    for(const u of[-16.5,-10.5,10.5,16.5]){lamps.push(at(k,u,Z+3.3));D(k,group(mesh(cyl(.04,.04,1.25,6),plastic(C.navy),0,.82),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,Z+3.3)}});
-  for(const s of[-1,1]){L.light(s*(X+1.9),3.9,0,s>0?0xffe8d0:0xffc080,40,24);L.light(0,2.9,s*(Z+3.2),s>0?0xffc080:0xffe8d0,34,20)}                 // warm light in the middle of each street
+  for(const s of[-1,1]){L.light(s*(X+1.2),2.5,0,s>0?0xfff0dc:0xffd9a8,30,24);L.light(0,1.3,s*(Z+3.2),s>0?0xffd9a8:0xfff0dc,20,20)}                 // warm light in the middle of each street
   // strings of bulbs across the street and over the yards
   const bulb=[glow(0xffd890,1.9),glow(0xffb06a,1.5),glow(0xfff1d6,1.7)],cold=[glow(0xf4f9ff,1.9),glow(0xb9e0ff,1.6),glow(0xfff6e6,1.7)],string=(a,b,n,dip,set=bulb)=>{const p=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-dip*4*t*(1-t),a[2]+(b[2]-a[2])*t],g=group(mesh(tube([0,.2,.4,.6,.8,1].map(p),.018,8),plastic(C.navy)));for(let i=1;i<n;i++){const[x,y,z]=p(i/n);g.add(mesh(ball(.1,6),set[i%3],x,y-.12,z),mesh(cyl(.045,.045,.09,6),plastic(C.navy),x,y-.02,z))}g.traverse(o=>o.castShadow=false);L.add(g)};
   both(s=>{const k=s>0?0:2,j=s>0?1:3,go=(k,u,v0,v1)=>{const[x,z]=at(k,u,v0),[X1,Z1]=at(k,u,v1);string([x,4.1,z],[X1,4.7,Z1],7,.35,half(k,bulb,cold))};for(const u of[-13.6,-6.8,0,6.8,13.6])go(j,u,X+.1,OX);for(const u of[-19,-13.6,-7.9,7.9,13.6,19])go(k,u,Z+.1,OZ);

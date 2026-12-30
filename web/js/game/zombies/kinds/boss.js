@@ -39,7 +39,7 @@ const ACT={
  walk(z,b,dt){const t=b.target,S=BOSS;if(!t){stand(b,dt);return}const d=flat(t.pos,z.pos),high=t.pos.y-z.pos.y,see=d<4?seen(z,t):G.world.los(T1.set(z.pos.x,z.pos.y+3,z.pos.z),T2.set(t.pos.x,t.pos.y+1,t.pos.z));walk(z,b,dt,b.mad?S.WALK*1.15:S.WALK);
   if(b.stamp<=0&&d<S.STAMP.at&&high<1.4&&see){b.stamp=S.STAMP.cd*rand(.85,1.2);go(b,'stamp');say(z,'stamp')}
   else if(b.swing<=0&&d>1.5&&d<S.SWING.at&&high<1.6&&see&&b.duck<.3&&room(z)){b.swing=S.SWING.cd*rand(.8,1.2);go(b,'swing');say(z,'swing')}
-  else if(b.hop<=0&&(b.stuck>2.2||(high>1.3||high<-2)&&d<9&&see&&G.world.ground(t.pos.x,t.pos.y+.3,t.pos.z)!=null)){b.hop=S.HOP.cd;const jam=b.stuck>2.2;b.jams=jam&&b.t<9?(b.jams||0)+1:0;const far=jam&&b.path?.[Math.min(b.path.length-1,b.pi+1+b.jams*2)]||t.pos;b.at.copy(far);b.stuck=0;go(b,'hop')}
+  else if(b.hop<=0&&(b.stuck>2.2||(high>1.3||high<-2)&&d<9&&see&&G.world.ground(t.pos.x,t.pos.y+.3,t.pos.z)!=null))hopTo(z,b,b.stuck>2.2)
   else if(b.cake<=0&&d>S.CAKE.from&&d<S.CAKE.to&&see&&b.duck<.3){b.cake=S.CAKE.cd*rand(.8,1.25)*(b.mad?.8:1);go(b,'throw');say(z,'throw')}},
  stamp(z,b,dt){const S=BOSS.STAMP;stand(b,dt);if(b.t<S.warn*.6&&b.target)face(z,b.target.pos,1.6,dt);if(b.t>=S.warn&&once(b,1))ring(z,z.pos,S.r,S.dmg);if(b.t>S.time)go(b,'walk')},
  /** The present goes round: warning, sweep from his right to his left, then he has to catch his balance. Close to his feet you are safe, and you can jump over it. */
@@ -58,10 +58,12 @@ const ACT={
  /** On his back, kicking: small rings, and he takes half as much again. Then he runs. */
  tantrum(z,b,dt){b.vx=b.vz=0;const k=(b.t-.75)/.62|0;if(b.t>.45&&once(b,1)){thud(z.pos,.7,18);bus.emit('slam',{a:z,pos:z.pos.clone()});say(z,'tantrum')}
   if(b.t>.75&&k<5&&once(b,k+2))ring(z,z.pos,k%2?3.4:4.6,16);if(b.t>BOSS.TANTRUM){z.stats.taken=1;go(b,'run');say(z,'laugh');bus.emit('z:roar',{v:z,small:true})}},
- run(z,b,dt){walk(z,b,dt,BOSS.RUN,3.6);for(const a of team())if(standing(a)&&flat(a.pos,z.pos)<1.75&&Math.abs(a.pos.y-z.pos.y)<2.2&&!(b.bump>0)){b.bump=.9;hurt(z,a,BOSS.BUMP,z.pos,13,5.5);thud(a.pos,.5,8)}
+ run(z,b,dt){walk(z,b,dt,BOSS.RUN,3.6);if(b.stuck>.9&&b.target&&(flat(b.target.pos,z.pos)>2.4||!seen(z,b.target)))return hopTo(z,b,true);for(const a of team())if(standing(a)&&flat(a.pos,z.pos)<1.75&&Math.abs(a.pos.y-z.pos.y)<2.2&&!(b.bump>0)){b.bump=.9;hurt(z,a,BOSS.BUMP,z.pos,13,5.5);thud(a.pos,.5,8)}
   for(const q of Z.horde)if(q!==z&&q.alive&&!boss(q)&&flat(q.pos,z.pos)<1.9&&!(q.stun>.2)){T1.copy(q.pos).sub(z.pos).setY(0).normalize();q.stun=.7;shove(q,T1,12,5)}
   if(b.t>(b.candles===1?BOSS.RUNS*.6:BOSS.RUNS))go(b,'tired')},
  tired(z,b,dt){stand(b,dt);if(b.t>BOSS.TIRED)go(b,'walk')}};
+/** Off he goes: onto the person, or when he is wedged (jam) over what is in his way, further along the path each time it happens again. */
+function hopTo(z,b,jam){b.hop=BOSS.HOP.cd;b.jams=jam&&b.t<9?(b.jams||0)+1:0;b.at.copy(jam&&b.path?.[Math.min(b.path.length-1,b.pi+1+b.jams*2)]||b.target.pos);b.stuck=0;go(b,'hop')}
 const seen=(z,a)=>G.world.los(T1.set(z.pos.x,z.pos.y+1.3,z.pos.z),T2.set(a.pos.x,a.pos.y+1,a.pos.z));
 const room=z=>{const c=G.world.ray(T1.set(z.pos.x,z.pos.y+1.2,z.pos.z),T2.set(-Math.sin(z.yaw),0,-Math.cos(z.yaw)),3.2);return!c||c.dist>1.8};
 function think(z,dt){const b=z.bb;if(!b)return false;b.t+=dt;for(const k of['stamp','swing','cake','hop','bump'])b[k]=(b[k]||0)-dt;choose(z,b);

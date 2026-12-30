@@ -14,7 +14,7 @@ const old=load('menu',{})||{},o={mode:'rounds',map:'Castle',difficulty:'normal',
 o.mode=among(MODES.map(m=>m.id),old.mode,o.mode);o.map=among(MAPS.map(m=>m[0]),old.map,o.map);o.difficulty=among(LEVELS.map(l=>l[0]),old.difficulty,o.difficulty);
 for(const m of MODES){const p=old.per?.[m.id]||(old.per?{}:m.id==='rounds'?old:{});o.per[m.id]={bots:p.bots>=m.bots[0]&&p.bots<=m.bots[1]?p.bots|0:m.botsDefault,target:m.target?among(m.target,p.target,m.targetDefault):0,map:p.map||m.mapDefault||'',my:p.my||{bots:p.bots!=null&&p.bots!==m.botsDefault,target:p.target!=null&&p.target!==10}}}
 const keep=()=>save('menu',o);
-let el,cz=null,scope=null,busy=false,ui={},tags=[],calm=new Map(),back=null,W=1280,H=720,rem=12;                     // calm: seconds a person's buttons rest after joining or closing a panel, so one press never does two things
+let el,cz=null,scope=null,busy=false,ui={},tags=[],calm=new Map(),back=null,sheet=null,W=1280,H=720,rem=12;                     // calm: seconds a person's buttons rest after joining or closing a panel, so one press never does two things
 
 // ---- people ----------------------------------------------------------------------------------------------------------------
 const nameOf=s=>s.name||s.look?.name||G.chars?.[s.char]?.name||s.char||'';
@@ -54,7 +54,8 @@ function picture(){for(const id in ui.pics)ui.pics[id].classList.toggle('on',id=
 function sync(){if(!el)return;const d=dressing();el.classList.toggle('dress',d);rows();label();joinHint();layout()}
 /** The column takes the left quarter; the characters stand in the middle of what is left. */
 function layout(){W=innerWidth;H=innerHeight;rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||12;const on=dressing(),low=W>=H&&H/rem<51;el.classList.toggle('low',low);
- if(W/H<1)stage.frameStage(.5,on?.2:.27,on?5.2:6.3);else if(low)stage.frameStage(on?.775:Math.min(.83,(41*rem/W+1)/2),on?.45:.42,on?3:3.75);else{const c=ui.col?.offsetWidth?(ui.col.offsetLeft+ui.col.offsetWidth)/W:0;stage.frameStage(on?.635:Math.min(.75,Math.max(.645,(c+1)/2)),.43,on?3:3.5)}}   // 4:3: nobody stands behind the column
+ if(W/H<1)stage.frameStage(.5,on?.2:.27,on?5.2:6.3);else if(low)stage.frameStage(on?.775:Math.min(.83,(41*rem/W+1)/2),on?.45:.42,on?3:3.75);else{const c=ui.col?.offsetWidth?(ui.col.offsetLeft+ui.col.offsetWidth)/W:0;stage.frameStage(on?.635:Math.min(.75,Math.max(.645,(c+1)/2)),.43,on?3:3.5)}
+ if(sheet&&!on&&W>=H){const r=(sheet.offsetLeft+sheet.offsetWidth)/W;if(r<.76)stage.frameStage((r+1)/2+.005,.43,3.6)}}   // 4:3: nobody stands behind the column
 
 const CSS=`.mn{position:absolute;inset:0;pointer-events:none;overflow:hidden}.mn>*{pointer-events:auto}
 .mn-stage{position:absolute;inset:0;cursor:grab;touch-action:none}.mn-stage:active{cursor:grabbing}
@@ -82,6 +83,7 @@ const CSS=`.mn{position:absolute;inset:0;pointer-events:none;overflow:hidden}.mn
 .mn .mn-tag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:.55rem;min-height:2.5rem;padding:0 .85rem 0 .28rem!important;border-radius:.75rem;background:var(--cream)!important;box-shadow:inset 0 .08rem 0 #fff,0 .22rem 0 var(--cream-side),0 .5rem .8rem rgba(22,48,84,.25);font:600 var(--t2)/1.2 var(--font)!important;white-space:nowrap;pointer-events:auto;will-change:transform}
 .mn-tag i{display:grid;place-items:center;height:1.45em;min-width:2.6rem;padding:0 .45rem;border-radius:.52rem;background:var(--c);color:var(--t);font:400 var(--t2)/1 var(--num)}.mn-tag b{font-weight:600;max-width:11rem;overflow:hidden;text-overflow:ellipsis}.mn-tags.many b{max-width:8rem}.mn-tags.many .up b{max-width:11rem}.mn-tag:hover{filter:brightness(1.05)}.mn-tag.pop i{animation:mn-pop .3s var(--pop)}@keyframes mn-pop{35%{scale:1.3}}
 .mn-join{position:absolute;right:var(--mx);bottom:var(--my);display:flex;align-items:center;gap:.55rem;min-height:2.9rem;padding:.2rem 1.1rem;border-radius:.85rem;background:var(--cream);box-shadow:inset 0 .08rem 0 #fff,0 .24rem 0 var(--cream-side),0 .5rem .8rem rgba(22,48,84,.22);font-weight:600;font-size:var(--t2);white-space:nowrap;pointer-events:none!important}.mn-join .sp-key{margin:0 0 .1em;font-size:.92em}
+.mn-col{transition:opacity .16s}.mn.aside .mn-col{opacity:0}
 .mn.dress .mn-col,.mn.dress .mn-tags,.mn.dress .mn-join{display:none!important}
 .mn.go .mn-col{animation:mn-gl .3s ease-in forwards}.mn.go .mn-tags,.mn.go .mn-join{opacity:0}@keyframes mn-gl{25%{transform:translateX(.5rem)}to{transform:translateX(-36rem)}}
 .mn.come .mn-col{animation:mn-in .36s var(--out)}@keyframes mn-in{from{transform:translateX(-3rem);opacity:0}}
@@ -110,7 +112,7 @@ export async function init(root){const [logo]=await Promise.all([mark(),document
  el=h('div.mn',{hidden:true},catcher,ui.tags,ui.col=h('div.mn-col',logo,ui.play,ui.cz,panel({class:'mn-set',screws:false},ui.mode,ui.kills,ui.map,ui.bots,ui.diff),h('div.mn-two',gear,quit)),ui.join,cz.el);root.append(el);
  for(const s of seats)seatUp(s);picture();sync();people();
  bus.on('join',({seat})=>{seatUp(seat);calm.set(seat,.4);if(el.hidden)return;sync();people('join')});bus.on('leave',({seat})=>{if(el.hidden)return;sync();people('leave')});
- bus.on('device',e=>{save('lastDevice',e.device==='pad'?'pad':'');if(!el.hidden)joinHint()});for(const n of['gamepadconnected','gamepaddisconnected'])addEventListener(n,()=>el.hidden||joinHint());addEventListener('resize',()=>el.hidden||layout());bus.on('play',hide);
+ bus.on('device',e=>{save('lastDevice',e.device==='pad'?'pad':'');if(!el.hidden)joinHint()});for(const n of['gamepadconnected','gamepaddisconnected'])addEventListener(n,()=>el.hidden||joinHint());addEventListener('resize',()=>el.hidden||layout());bus.on('play',hide);bus.on('sheet',e=>{sheet=e.el;el.classList.toggle('aside',!!sheet);if(!el.hidden)layout()});   // settings are open: the column makes room, the toys step out from behind the panel
  if(load('lastDevice','')==='pad')setDevice('pad','keys')}                                       // on the sofa the ring around Play is there from the first picture
 
 export function show(){if(!el)return;busy=false;el.hidden=false;el.classList.remove('go');for(const s of seats)seatUp(s);sync();people();hang();replay(el,'come');

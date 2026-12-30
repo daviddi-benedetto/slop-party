@@ -9,5 +9,5 @@ export const MODES=[
 export const modeOf=id=>MODES.find(m=>m.id===id)||MODES[1];
 /** The words for a kills-to-win number: 0 is endless. */
 export const targetWord=n=>n>0?String(n):'∞';
-/** Kills to win that make a match of two to five minutes. n = how many rivals each toy has (everybody but one). */
-export const targetFor=n=>n<4?10:n<6?20:30;
+/** Kills to win that make a match of three to five minutes (three rivals to 10 were over in 1:55). n = how many rivals each toy has (everybody but one). */
+export const targetFor=n=>n<3?10:n<6?20:30;

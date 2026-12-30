@@ -81,7 +81,7 @@ function build(seat){
   if(at.seen){at.x=(nx+1)/2*VW;at.y=(1-ny)/2*VH;if(at.y>VH*.55&&Math.abs(at.x/VW-.5)>.2)at.y=VH*.55;at.a=0}else{const q=z>0?Math.atan2(nx,ny):Math.atan2(v.x,z);at.a=q;const s=Math.sin(q),c=Math.cos(q);at.x=VW/2+s*(VW/2-px(88));at.y=VH*(.5-(c>0?c*.2:c*(.04+.27*Math.max(0,1-Math.abs(s)*2.2))))}return at}
  const go=(e,x,y)=>e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
 
- function fly(n,from,neg){const e=L.fly[M.fly=(M.fly+1)%7];e.textContent=(n>0?'+':'\u2212')+Math.abs(n)+(from?' '+from:'');e.style.color=neg?'#ff8a78':n>=100?'#ffd35a':n>=50?CREAM:'#cfd6df';const a=-(M.fly%3)*34;
+ function fly(n,from,neg){const e=L.fly[M.fly=(M.fly+1)%7];e.textContent=(n>0?'+':'\u2212')+Math.abs(n)+(from?' '+from:'');e.style.color=neg?'#ff8a78':n>=100?'#ffd35a':n>=50?CREAM:'#cfd6df';const a=(small?1:-1)*(M.fly%3)*34;
   e.animate(neg?[{transform:'none',opacity:1},{transform:`translateY(${px(-14)}px)`,opacity:1,offset:.75},{transform:`translateY(${px(-26)}px)`,opacity:0}]:[{transform:`translate(${px(10)}px,${px(a)}px) scale(.6)`,opacity:0},{transform:`translate(0,${px(a-4)}px) scale(1.12)`,opacity:1,offset:.16},{transform:`translate(0,${px(a)}px)`,opacity:1,offset:.6,easing:'cubic-bezier(.7,0,.9,.6)'},{transform:`translateX(${px(44)}px) scale(.6)`,opacity:0}],{duration:neg?1000:from?1500:620});if(!neg)setTimeout(()=>L.tk&&pop(L.tk,n>=100?1.24:1.12,170),560)}
  const on={
   tickets(e){if(e.n<0){fly(e.n,'',true);return}if(!M.sum)M.wait=.14;M.sum+=e.n},

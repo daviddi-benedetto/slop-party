@@ -76,7 +76,7 @@ const mode=(z,m)=>{z.mode=m;z.modeT=0};
 /** The watchdog, for every mode: who does not get anywhere and has nothing to do is helped after HELP seconds, and after AWAY comes in again somewhere else. */
 function guard(z,dt){if(!z.alive)return;const x=z.pos.x-z.ix,q=z.pos.z-z.iz,own=z.def.solo?2:1;
  if(z.stun>0||(z.status.frost||0)>.4)return;if(x*x+q*q>.4||z.attack>=0||!list.length||z.mode==='chase'&&near(z,z.def.reach+.8)){z.ix=z.pos.x;z.iz=z.pos.z;z.idle=0;z.helped=false;return}
- z.idle+=dt;if(z.bb?.act==='walk'&&z.idle>1.4&&!(z.bb.stuck>2.2)){z.bb.stuck=2.3;z.bb.hop=0}                                    // the boss is wedged: he hops out now, not when his next hop is due
+ z.idle+=dt;if((z.bb?.act==='walk'||z.bb?.act==='run')&&z.idle>1.4&&!(z.bb.stuck>2.2)){z.bb.stuck=2.3;z.bb.hop=0}                                    // the boss is wedged: he hops out now, not when his next hop is due
  if(z.idle>HELP*own&&!z.helped){z.helped=true;stats.helped++;if(z.mode==='window')freer(z,true);else if(z.mode!=='chase'){leaveWindow(z);z.win=null;z.onGround=true;mode(z,'chase')}else{z.wayT=0;z.turnSide*=-1;if(!z.def.solo&&ahead(z,A1,4))leap(z,A1,{up:1,wind:.1,force:true})}}
  if(z.idle>AWAY*own){puff(z);stats.away++;relocate(z)}}
 export const stats={helped:0,away:0,burst:0};                                          // for tests: how often the watchdog had to help

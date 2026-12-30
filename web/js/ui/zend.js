@@ -57,8 +57,8 @@ export function update(dt){const R=G.mode==='rounds',on=(R||Z.on&&G.mode==='zomb
 const CSS=`
 .zt{--u:calc(var(--vh,1vh)*1);position:absolute;left:50%;bottom:calc(var(--vh,1vh)*5);translate:-50% 0;width:max-content;max-width:calc(var(--vw,1vw)*46);display:flex;align-items:center;gap:.55em;padding:.45em .95em .55em .6em;border-radius:.85em;pointer-events:none;font:600 max(13px,calc(var(--u)*3*var(--text,1)))/1.28 var(--font);color:var(--ink,#2e333d);background:linear-gradient(#fffaf0,#fff1d6 45%);box-shadow:inset 0 .1em 0 #fff,0 .2em 0 var(--cream-side,#d9bd8a),0 .7em 1.1em rgba(8,16,34,.35);text-wrap:balance;animation:zt-in .34s var(--pop,cubic-bezier(.3,1.5,.5,1)) backwards;transition:opacity .16s,transform .16s ease-in}
 /* small views, and somebody on the floor: the corners or the big clock fill the bottom, so the strip hangs under the top edge, or under the boss and the power-ups while they are there */
-.zt.up{bottom:auto;top:calc(var(--vh,1vh)*7);max-width:calc(var(--vw,1vw)*62)}.zt.up.deep{top:calc(var(--vh,1vh)*22);max-width:calc(var(--vw,1vw)*86)}
-.seat[data-n="2"] .zt{--u:calc(var(--vh,1vh)*.92);bottom:auto;top:calc(var(--vh,1vh)*22);max-width:calc(var(--vw,1vw)*86)}
+.zt.up{bottom:auto;top:max(calc(var(--vh,1vh)*7),var(--tip,0px));max-width:calc(var(--vw,1vw)*62)}.zt.up.deep{top:calc(var(--vh,1vh)*22);max-width:calc(var(--vw,1vw)*86)}
+.seat[data-n="2"] .zt{--u:calc(var(--vh,1vh)*.92);bottom:auto;top:max(calc(var(--vh,1vh)*22),var(--tip,0px));max-width:calc(var(--vw,1vw)*86)}
 .seat[data-n="3"] .zt,.seat[data-n="4"] .zt{--u:calc(var(--vh,1vh)*1.55)}.seat[data-n="5"] .zt,.seat[data-n="6"] .zt{--u:calc(var(--vh,1vh)*1.42)}
 .seat:not([data-n="1"],[data-n="2"]) .zt.up.deep{top:calc(var(--vh,1vh)*32)}
 .zt>i{flex:none;display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:#3f74b8;color:#fff}.zt>i .sp-ico{width:1em;height:1em}.zt .sp-key{font-size:.82em;margin:0 .15em;vertical-align:middle;margin-top:-.3em}
@@ -87,7 +87,7 @@ const hush=(a,s)=>{if(a?.isMe)of(a).hush=Math.max(of(a).hush,G.time+s)};
 bus.on('shrine',e=>{if(e?.taken)did('take',e.a)});bus.on('dash',e=>{if(!e?.blink)did('dash',e?.a)});bus.on('shield',e=>{if(e?.on)did('shield',e.a)});bus.on('slide',e=>{if(e?.on)did('slide',e.a)});bus.on('wallrun',e=>{if(e?.on)did('wall',e.a)});bus.on('swing',e=>did('stab',e?.a));
 bus.on('jump',e=>{const a=e?.a;if(!a?.isMe)return;if(e.n>1)return did('air',a);const m=of(a);m.jumps++;m.jumpAt=G.time});
 bus.on('hit',e=>{const a=e?.v;if(a?.isMe&&e.a&&e.a!==a&&!e.melee&&e.dir&&Math.sin(a.yaw)*e.dir.x+Math.cos(a.yaw)*e.dir.z>.3)of(a).front=G.time});
-bus.on('card',e=>{if(e?.a?.isMe){of(e.a).card=G.time;hush(e.a,2.2)}});bus.on('ko',e=>hush(e?.a,1.6));bus.on('streak',e=>hush(e?.a,1.8));bus.on('notice',e=>{if(e?.a)hush(e.a,2.2);else for(const s of seats)hush(s.actor,2.2)});
+bus.on('card',e=>{if(e?.a?.isMe){of(e.a).card=G.time;hush(e.a,2.2)}});bus.on('ko',e=>hush(e?.a,1.6));bus.on('streak',e=>hush(e?.a,1.8));bus.on('notice',e=>{if(e?.a)hush(e.a,2.2);else for(const s of seats)hush(s.actor,2.2)});for(const n of['lead','matchpoint'])bus.on(n,()=>{for(const s of seats)hush(s.actor,2)});
 
 /** view.html?kind=ui&file=zend&state=board|help|power|take|shield|ok|… (any id)[&players=4] */
 export async function preview(state){const {layout,join}=await import('../game/seats.js'),many=+(new URLSearchParams(location.search).get('players')||1),box=h('div',{id:'seats',style:{position:'absolute',inset:0}});root.append(box);for(let i=1;i<many;i++)join({kind:'pad',pad:-1});layout(box);

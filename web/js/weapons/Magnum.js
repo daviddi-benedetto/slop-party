@@ -13,7 +13,7 @@ function engraving(k){if(engraved)return engraved;
  const o={repeat:[1,1]},map=k.canvasTex(256,256,draw('#3a5f9b','#ffc862','#16233f'),o),bump=k.canvasTex(256,256,draw('#808080','#ffffff','#101010'),{...o,linear:true});
  return engraved=new k.THREE.MeshStandardMaterial({map,bumpMap:bump,bumpScale:1.2,metalness:.55,roughness:.3})}
 export default {id:'Magnum',name:'Magnum',desc:'Six slow, heavy shots\na headshot ends it',tier:1,cls:'pistol',
- auto:false,aim:'sight',recoil:[4.2,.5],rpm:124,damage:60,head:2.2,mag:6,reload:1.8,equip:.3,spread:.6,pellets:1,knock:2.6,range:90,falloff:[35,90,.6],
+ auto:false,aim:'sight',recoil:[4.2,.5],rpm:160,damage:68,head:2.2,mag:6,reload:1.8,equip:.3,spread:.6,pellets:1,knock:2.6,range:90,falloff:[35,90,.6],
  proj:{kind:'hitscan',color:0xffb84a},
  hip:[.168,-.166,-.315],hipRot:[.035,.09,-.05],adsDist:.33,zoom:.85,kick:2.6,
  build(k){const {THREE,cyl,cylZ,ball,lathe,star,mesh,mat,glow,group,bake}=k,g=new THREE.Group(),PI=Math.PI;

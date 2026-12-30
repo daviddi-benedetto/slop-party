@@ -277,6 +277,8 @@ function score(mt,a,v,am){const goal=mt.target,left=goal>0?goal-a.kos:Infinity,o
  if(goal>=10&&!mt._half&&a.kos*2>=goal){mt._half=new Map(table().map(r=>[r.id,r.rank]));say('notice',{text:'Halfway',sub:`${name} lead${you?'':'s'} with ${a.kos}`,color:a.team});return}
  if(left<=3&&left>1&&!mt._three&&!mt._called.size&&goal>5){mt._three=true;say('notice',{text:you?`You need ${left} more`:`${a.name} needs ${left} more`,sub:'',color:a.team},()=>!mt._called.size&&goal-a.kos===left);return}
  if(lead&&old&&a.kos>1&&race()){const up=!mt._up&&mt._half?.get(a.id)===G.actors.length&&G.actors.length>2;if(up)mt._up=true;say('lead',{a,...(up&&{text:'From last to first',sub:you?'What a comeback':`${a.name} was last at half time`,big:you})},()=>mt.leader===a);return}
+ if(!mt._hunt&&a===mt.leader&&race()&&G.actors.length>2){let n=0;for(const q of G.actors)if(q!==a&&q.kos>n)n=q.kos;const d=a.kos-n;if(d>=4){mt._hunt=true;      // the rivals go for a runaway leader (crown() in bot.js): say so, once
+  say('notice',{text:you?'They want your crown':`${a.name} is running away with it`,sub:`${word(d)} ahead. ${!you?'Go for the crown':mt.difficulty==='easy'?'Keep it':'Everybody is after you'}`,color:a.team},()=>mt.leader===a);return}}
  let said=0;
  if(a.isMe&&am.nemesis===v){am.nemesis=null;said=1;tell(a,'Payback!',`${v.name} had it coming`,a)}
  else if(a.isMe&&v._m.lost>=4){said=1;tell(a,'Party over',`${v.name} had ${v._m.lost} in a row`,v)}

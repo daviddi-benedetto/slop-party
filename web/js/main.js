@@ -1,7 +1,7 @@
 // Boot and frame loop: loads everything, wires the modules together, runs the simulation in a fixed order.
 import * as THREE from 'three';
-import {bus,clamp,load} from './util.js';import {G} from './game/state.js';import {startAudio,setListeners} from './audio.js';import {modeOf} from './game/modes.js';import {stats as skies} from './fx/sky.js';
-import {FrameClock,probe} from './bench.js';import {loadWeapons,WEAPONS} from './weapons/index.js';import {loadSurfaces,paintAhead} from './surfaces.js';import {withSeat,home,layout,join} from './game/seats.js';import {Level} from './level.js';
+import {bus,clamp,load,save} from './util.js';import {G} from './game/state.js';import {startAudio,setListeners} from './audio.js';import {modeOf} from './game/modes.js';import {stats as skies} from './fx/sky.js';
+import {FrameClock,probe,gpuName} from './bench.js';import {loadWeapons,WEAPONS} from './weapons/index.js';import {loadSurfaces,paintAhead} from './surfaces.js';import {withSeat,home,layout,join} from './game/seats.js';import {Level} from './level.js';
 export const MAPS=['Castle','NeonYard','FrostLine','Suburb','Stadium','SlopPalace'],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc','Dog'];
 const params=new URLSearchParams(location.search),opt=(p)=>import(p).catch(e=>{if(!(MAYBE.test(p)&&/fetch|Cannot find module/.test(e.message)))console.error('module '+p,e.message);return null});   // a broken part must not stop the game
 const FX=['particles','muzzle','shots','impacts','blast','hits','trails','auras','goo'],UI=['banners','hud','zhud','draft','results','zend','playground','settings','menu'],SFX=['sfx/move','sfx/combat','sfx/ui','sfx/ambience','sfx/zombies','music/player'],
@@ -12,20 +12,20 @@ const real=!navigator.webdriver||params.has('warm');   // test browsers draw in 
 const cold=params.has('cold');   // ?cold=1: without canary and rehearsal, to see in a test what they are worth
 const say=(p,t)=>self.__boot?.(p,t);                      // progress on the boot picture (index.html), 0 to 1 and a few honest words
 async function boot(){
- say(.04,'Waking the bear');
+ say(.04,'Waking the bear');const lap=stopwatch(G.startParts={});lap('page');   // for the bench report: where the seconds before the first match go
  const canvas=document.getElementById('game'),root=document.getElementById('ui');if(params.has('nohud'))root.style.display='none';   // ?nohud=1: a test without any text or buttons (desktop/pc/freezetest.py)
  M.settings=await opt('./ui/settings.js');G.settings=M.settings?.settings||{fov:85,sens:1,shake:1,quality:'high'};
  const [eng,inp,phys,mov,com,mat,nav,bot,pup,vm,cam,shr]=await Promise.all(['./engine.js','./input.js','./game/physics.js','./game/movement.js','./game/combat.js','./game/match.js','./game/nav.js','./game/bot.js','./game/puppet.js','./game/viewmodel.js','./game/camera.js','./game/shrine.js'].map(opt));
  Object.assign(M,{phys,mov,com,mat,nav,bot,pup,vm,cam,shr});
- G.clock=new FrameClock();G.engine=new eng.Engine(canvas);G.renderer=G.engine.renderer||G.renderer;G.scene=G.engine.scene||G.scene;home();
+ G.clock=new FrameClock();G.engine=new eng.Engine(canvas);G.renderer=G.engine.renderer||G.renderer;G.scene=G.engine.scene||G.scene;home();slowBefore();lap('engine');
  G.renderer.debug.checkShaderErrors=!!navigator.webdriver;G.renderer.transmissionResolutionScale=.5;   // asking after shader errors makes the processor wait for the graphics card, so only tests do it; the black hole's lens redraws the whole arena: a half-size copy is enough for a bent picture
  G.input=new inp.Input(canvas);say(.12,'Loading 28 bad ideas');
  await Promise.all([loadWeapons(),loadSurfaces(),...MAPS.map(m=>import(`./maps/${m}.js`).then(x=>G.maps[m]=x.default).catch(e=>console.error('map '+m,e.message))),...[...CHARS,'Person'].map(c=>import(`./characters/${c}.js`).then(x=>G.chars[c]=x.default).catch(e=>console.error('char '+c,e.message)))]);
- say(.24,'Shaking the confetti');
+ lap('guns, maps, toys');say(.24,'Shaking the confetti');
  M.fx=[];for(const f of FX){const m=await opt(`./fx/${f}.js`);if(m){try{m.init?.(G.scene);M.fx.push(m);G.fx[f]=m}catch(e){console.error('fx '+f,e)}}}
- say(.3,'Ironing the buttons');
+ lap('effects');say(.3,'Ironing the buttons');
  M.ui={};for(const u of UI){const m=u==='settings'?M.settings:await opt(`./ui/${u}.js`);if(m){try{await m.init?.(root);M.ui[u]=m}catch(e){console.error('ui '+u,e)}}}
- M.snd={};for(const s of SFX)M.snd[s]=await opt(`./${s}.js`);M.stage=await opt('./ui/stage.js');M.cursor=await opt('./ui/cursor.js');M.cursor?.init?.(root);
+ M.snd={};for(const s of SFX)M.snd[s]=await opt(`./${s}.js`);M.stage=await opt('./ui/stage.js');M.cursor=await opt('./ui/cursor.js');M.cursor?.init?.(root);lap('screen text');
  for(const e of['pointerdown','keydown'])addEventListener(e,()=>startAudio(),{capture:true});
  const box=document.createElement('div');box.id='seats';box.style.cssText='position:absolute;inset:0;pointer-events:none';root.prepend(box);layout(box);addEventListener('resize',()=>{layout();G.engine.resize()});bus.on('seats',()=>G.engine.resize());G.engine.resize();
  for(let i=1;i<(+params.get('players')||1);i++)join({kind:'pad',pad:-1},{auto:true});   // ?players=4: a test sofa, bots at the pads
@@ -46,29 +46,35 @@ async function rehearse(draw,seen){const r=G.renderer,was=r.render;r.render=(s,c
 /** The driver finishes a shader only when it really draws with it, on the graphics card's own time line, long after our orders are given. Wait (15 s at most) until the card reports that everything ordered so far is on the picture. */
 async function cardDone(most=15000){const g=G.renderer.getContext(),f=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0),t=performance.now();if(!f)return;g.flush();for(;;){await tick();if(g.clientWaitSync(f,0,0)!==g.TIMEOUT_EXPIRED||performance.now()-t>most)break}g.deleteSync(f);return performance.now()-t}
 /** What the browser itself paints (letters, buttons, soft edges) is rehearsed by js/ui/rehearsal.js, under the loading picture. */
-async function air(){const R=await opt('./ui/rehearsal.js');if(!R)return;const cover=document.querySelector('.wl');await R.samples(cover);const C=(await import('./game/stats.js')).CARDS||[],ids=['common','rare','epic'].map(r=>C.find(c=>c.rarity===r)?.id).filter(Boolean);
+async function air(){const R=await opt('./ui/rehearsal.js');if(!R)return;const cover=document.querySelector('.wl');const C=(await import('./game/stats.js')).CARDS||[],ids=['common','rare','epic'].map(r=>C.find(c=>c.rarity===r)?.id).filter(Boolean);
  G.aired=await R.air({ui:M.ui,bus,safe,cover,cards:[...ids,'weapon:'+Object.keys(WEAPONS)[0]]});await cardDone(8000)}
-/** THE CANARY. The graphics driver goes on polishing our big shaders in the background after their first picture, and meanwhile every small new program waits in its queue: up to 1.8 s, in the middle of a fight (test of 2026-12-30).
- *  Nobody can ask the driver whether it is done. So send in a bird: a tiny program it has never seen, and look how long it takes. Three quick ones in a row (under 20 ms) = the queue is empty. If they do not get quicker but all take the same time, this computer simply needs that long.
+/** THE CANARY. Nobody can ask the graphics driver whether it is busy. So send in a bird: a tiny program it has never seen, and look how long it takes. Three quick ones in a row (under 20 ms) = nothing in the way.
+ *  On the owner's PC (NVIDIA, Direct3D 11, test of 2026-12-30) every bird took 150 to 190 ms for 25 s and never got quicker: waiting is useless there. So it is a measurement now, not a wait: 10 birds and 2 s at most, 6 if they are all equally slow.
+ *  Slow = this computer needs that long for every little program: self.__slow (milliseconds, 0 = quick), kept for the next start, and told to the app, which may draw through OpenGL next time (desktop/app/switches.js).
  *  Never blocks: the loading picture keeps moving. self.__canary keeps every flight as [milliseconds to build, milliseconds to draw one dot]. */
-const flights=self.__canary=[],napping=()=>new Promise(r=>setTimeout(r,4));let birds=0;
-async function canary(where,most,{quick=20,seen,stop}={}){const g=G.renderer.getContext(),x=g.getExtension('KHR_parallel_shader_compile'),F={where,ms:[],ok:false,waited:0},t0=performance.now(),past=()=>performance.now()-t0;flights.push(F);if(flights.length>30)flights.shift();if(g.isContextLost())return F;if(!x)F.note='asked the slow way';   // without the extension the question itself waits
+const flights=self.__canary=[],napping=()=>new Promise(r=>setTimeout(r,4));let birds=0;const middle=L=>[...L].sort((a,b)=>a-b)[L.length>>1]||0;
+function slowBefore(){const s=load('slowPrograms',null);self.__slow=s&&s.gpu===gpuName()?+s.ms||0:0}   // another card, driver or way of drawing: ask again
+function slowNow(ms){self.__slow=ms;save('slowPrograms',{gpu:gpuName(),ms});try{self.desktop?.setSwitch?.('slow',ms)?.catch?.(()=>{})}catch{}}
+async function canary(where,most=2000,{quick=20,seen,stop}={}){const g=G.renderer.getContext(),x=g.getExtension('KHR_parallel_shader_compile'),F={where,ms:[],ok:false,waited:0},t0=performance.now(),past=()=>performance.now()-t0;flights.push(F);if(flights.length>30)flights.shift();if(g.isContextLost())return F;if(!x)F.note='asked the slow way';   // without the extension the question itself waits
  const was=g.getParameter(g.FRAMEBUFFER_BINDING),fb=g.createFramebuffer(),rb=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,rb);g.renderbufferStorage(g.RENDERBUFFER,g.RGBA8,1,1);g.bindFramebuffer(g.FRAMEBUFFER,fb);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,rb);g.bindFramebuffer(g.FRAMEBUFFER,was);g.bindRenderbuffer(g.RENDERBUFFER,null);
- let good=0;try{while(good<3&&past()<most&&!stop?.()){
+ let good=0;try{while(good<3&&F.ms.length<10&&past()<most&&!stop?.()){
   const u=()=>(Math.random()*.9+.05).toFixed(9),make=(k,src)=>{const s=g.createShader(k);g.shaderSource(s,src);g.compileShader(s);return s},p=g.createProgram(),t=performance.now();   // a number nobody has ever used: neither our disk nor the driver knows this program
   const v=make(g.VERTEX_SHADER,`#version 300 es\nvoid main(){gl_Position=vec4(${u()}*.01,0.,0.,1.);gl_PointSize=1.;}`),f=make(g.FRAGMENT_SHADER,`#version 300 es\nprecision highp float;out vec4 o;void main(){o=vec4(${u()},fract(gl_FragCoord.x*${u()}),${u()},1.);}`);
   g.attachShader(p,v);g.attachShader(p,f);g.linkProgram(p);g.flush();const ready=()=>g.getProgramParameter(p,x?x.COMPLETION_STATUS_KHR:g.LINK_STATUS);while(!ready()&&past()<most)await napping();const built=performance.now()-t;
   if(ready()){G.renderer.resetState();g.bindFramebuffer(g.FRAMEBUFFER,fb);g.viewport(0,0,1,1);g.useProgram(p);g.drawArrays(g.POINTS,0,1);const s=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush();G.renderer.resetState();while(s&&g.clientWaitSync(s,0,0)===g.TIMEOUT_EXPIRED&&past()<most)await napping();if(s)g.deleteSync(s)}
   g.deleteProgram(p);g.deleteShader(v);g.deleteShader(f);birds++;const drawn=performance.now()-t-built;F.ms.push([Math.round(built*10)/10,Math.round(drawn*10)/10]);
-  good=built<quick&&drawn<quick*3?good+1:0;const L=F.ms.slice(-8).map(m=>m[0]).sort((a,b)=>a-b);if(L.length>7&&L[6]<L[1]*1.6&&L[7]<120){good=3;F.note='always like this here'}
-  seen?.(Math.min(1,past()/most));await picture()}F.ok=good>=3}
+  good=built<quick&&drawn<quick*3?good+1:0;const T=F.ms.map(m=>m[0]);if(T.length>5&&steady(T))break;
+  seen?.(Math.min(1,past()/most));await picture()}
+  const T=F.ms.map(m=>m[0]),m=middle(T);F.ok=good>=3||T.length>5&&m<=40;if(F.ok)slowNow(0);else if(T.length>2&&steady(T)){F.slow=Math.round(m);F.note='every little program takes this long here, waiting would not help';slowNow(F.slow)}}
  catch(e){console.warn('canary',e.message);F.note=e.message}finally{g.deleteFramebuffer(fb);g.deleteRenderbuffer(rb);G.renderer.resetState();F.waited=Math.round(past())}return F}
-let fought=false;   // the first match after a start may wait longer: the driver has met all our shaders only just now
-/** While somebody looks at the menu and presses nothing: fetch what the first match needs, as long as it cannot be felt (files, no drawing, no sewing), and send a bird now and then until the driver has digested the menu. The first key or click ends it. */
+/** All about equally slow, and the last ones no quicker than the first. */
+const steady=T=>middle(T)>40&&middle(T.slice(-3))>middle(T.slice(0,3))*.7;
+let fought=false;const aired=new Set();   // has there been a match since the start, and which kinds of match have had their dress rehearsal (Zombies or not, how many people): once is enough, the small programs stay on the card
+/** While somebody looks at the menu and presses nothing: fetch what the first match needs, as long as it cannot be felt (files, no drawing, no sewing), and send a bird once the menu has settled. The first key or click ends it. */
 async function menuWarm(){let last=performance.now();const on=()=>{last=performance.now()},ev=['pointerdown','keydown','wheel','gamepadconnected'];for(const e of ev)addEventListener(e,on,{capture:true,passive:true});
  const calm=()=>G.phase==='menu'&&!busy&&!fought&&performance.now()-last>1200,when=async()=>{while(!calm()){if(fought||busy)return false;await new Promise(r=>setTimeout(r,250))}return true};
  try{for(const f of['./game/zombies/index.js','./game/zombies/night.js','./game/stats.js','./ui/rehearsal.js']){if(!await when())return;await opt(f)}
-  for(let i=0;i<12;i++){if(!await when())return;const F=await canary('menu',5000,{stop:()=>!calm()});if(F.ok)return;await new Promise(r=>setTimeout(r,1500))}}finally{for(const e of ev)removeEventListener(e,on,{capture:true})}}
+  for(let i=0;i<4;i++){if(!await when())return;const F=await canary('menu',2000,{stop:()=>!calm()});if(F.ok||F.slow)return;await new Promise(r=>setTimeout(r,1500))}}finally{for(const e of ev)removeEventListener(e,on,{capture:true})}}
 /** Effects that have not happened yet consist of zero pieces, and nothing with zero pieces is ever really drawn. The driver finishes a shader only at its first real use, so the first shot of a match would pay for all of them at once.
  *  Lend each of them one piece while f draws. Returns how many were asleep. */
 function awake(f){const back=[],lend=(o,k,v)=>{back.push(o,k,o[k]);o[k]=v};lend(G.scene,'onBeforeRender',()=>{});   // effects that ask just before every picture "does this person see me?" would switch themselves off again and never be drawn
@@ -83,7 +89,7 @@ async function getReady(){const P=G.bootParts={},lap=stopwatch(P);G.phase='menu'
  say(.83,'Drawing the circles');await tick();safe('spots',()=>M.shr?.prepare?.());lap('spots');
  say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');G.booting=true;t=performance.now();let more=true;const since=()=>performance.now()-t;   // the graphics card bakes the clouds in small helpings, so the processor paints walls meanwhile
  while(more&&since()<6500||!skies.menu&&since()<4000){if(more){more=paintAhead(PAINT);say(.88+.08*Math.min(1,since()/4000),'Painting the walls')}await tick()}lap('paint');
- safe('stage',draw);await shadersReady(null,3000);await cardDone(6000);G.booting=false;lap('clouds');if(!cold){say(.97,'Trying on every button');const R=await opt('./ui/rehearsal.js');await R?.samples?.(document.getElementById('boot')).catch?.(e=>console.warn('samples',e.message));lap('screen text')}say(.98,'Opening the door');if(more)setTimeout(paintQuietly,3000)}
+ safe('stage',draw);await shadersReady(null,3000);await cardDone(6000);G.booting=false;lap('clouds');say(.98,'Opening the door');if(more)setTimeout(paintQuietly,3000)}
 /** World textures, the ones most arenas share first: 100 ms each, nearly all of an arena's building time. What the boot picture has no time for (6.5 s, clouds included) is painted while the window is hidden, or when an arena needs it. Never in the menu you can see: every wall was a hiccup of 80 to 180 ms. */
 const PAINT=['stone','grass','planks','plaster','woodboard','metalpanel','concrete','tiles','cobble','rooftile','brick','snow','asphalt','dirt','rubber','grate','ice','sand','hazard','marble','carpet','fabric'];
 function paintQuietly(){if(G.phase==='menu'&&!busy&&document.hidden&&!paintAhead(PAINT))return;setTimeout(paintQuietly,document.hidden?100:3000)}
@@ -102,9 +108,9 @@ export async function play(o){if(busy)return;busy=true;G.phase='loading';const b
   for(const s of G.seats)eyes(s);home();
   G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.7);await tick();bus.emit('levelready',{level:G.level});for(const v of real?G.seats:[])for(let n=-1;v.vm.guns&&v.vm.guns.size>n;){n=v.vm.guns.size;v.vm.warm?.();await tick()}step(1/60);const undress=tryOn();lap('toys');   // every gun of every person: one that is built when you pick it up is a hiccup
   const E=G.engine,more=[M.pup?.samples,M.shr?.showcase?.()].filter(Boolean),draw=()=>E.render(1/60),bar=(n,of)=>ban?.loading?.(.7+.22*n/(of||1));E.prewarm([G.scene,...more]);if(real)await rehearse(draw,bar);else await shadersReady();lap('shaders');
-  if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);await cardDone();lap('upload');if(!cold){await air().catch(e=>console.warn('air',e.message));lap('screen text')}}undress();
+  if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);await cardDone();lap('upload');const kind=(o.mode==='zombies')+' '+G.seats.length;if(!cold&&!aired.has(kind)){await air().catch(e=>console.warn('air',e.message));aired.add(kind);lap('screen text')}}undress();
   for(let t=performance.now();E.skyBusy&&real&&performance.now()-t<9000;)await tick();lap('clouds');   // the clouds are painted behind the loading picture, not during the fight
-  draw();await tick();draw();self.gc?.();if(real)await settle(draw);lap('first pictures');if(real&&!cold){const F=await canary(md.name,navigator.webdriver?4000:fought?6000:25000,{seen:p=>ban?.loading?.(.92+.07*p)});fought=true;lap('canary');if(F.waited>1500)await settle(draw)}   // building an arena leaves up to 170 MB of scraps: swept now where the app allows it (--expose-gc), not in the middle of a fight
+  draw();await tick();draw();self.gc?.();if(real&&!cold&&(!fought&&!self.__slow||params.has('bench'))){await canary(md.name,2000,{seen:p=>ban?.loading?.(.92+.07*p)});lap('canary')}fought=true;if(real)await settle(draw);lap('first pictures');   // building an arena leaves up to 170 MB of scraps: swept now where the app allows it (--expose-gc), not in the middle of a fight
   busy=false;ban?.loading?.(1);ban?.loaded?.();
   if(G.phase==='loading')G.phase='play';M.snd['music/player']?.start?.('match');if(!params.has('auto')&&!o.auto)G.input.lock?.()}
  catch(e){busy=false;console.error('play',e.stack||e);toMenu()}}

@@ -126,12 +126,12 @@ function drop(a){if(a.offer){a.offer.ui?.away();a.offer=null}}
 function calm(a,o,dt){o.wait=(o.wait||0)+dt;const I=a.intent||{};if(I.fire||a.weapon?.fireT>0)o.shot=0;else o.shot=(o.shot||0)+dt;
  if(a.down||a.out||o.wait<HAND.AFTER)return false;for(const z of Z.horde)if(z.alive&&flat(z.pos,a.pos)<14)return false;
  return a.onGround&&(o.wait>6||o.shot>.6&&!I.use&&!I.useHeld&&!seatOf(a)?.busy)}
-const HAND={AFTER:1.5,SHOP:6};                                                      // seconds after the last zombie, seconds that are left to shop after the last card
+const HAND={AFTER:2.6,SHOP:6};                                                      // seconds after the last zombie (zhud.js says 'Round n done' for that long, the hand comes when the words go), seconds that are left to shop after the last card
 function hands(dt){for(const a of G.actors){const o=a.offer;if(!o||!a.alive)continue;const s=seatOf(a),person=s&&!s.auto;
   if(!o.hand){const late=person&&Z.phase!=='break';if(person&&!late&&!calm(a,o,dt)){if(Z.phase==='break'&&!a.down&&!a.out)R.wait=Math.max(R.wait,HAND.SHOP);continue}o.hand=draw(a);if(!o.hand.length){a.offer=null;continue}o.at=late?0:person?1e9:rand(1.2,4);if(person&&!late&&s.el)lay(s,o);bus.emit('z:cards',{a,hand:o.hand})}
   if(person){a.protect=Math.max(a.protect||0,.3);if(Z.phase==='break')R.wait=Math.max(R.wait,HAND.SHOP)}else if(o.ui){o.ui.away();o.ui=null;o.at=o.t+1}                 // a bot took over these hands
   o.t+=dt;o.left=o.max-o.t;if(o.t>=o.at||o.left<=0)take(a,Math.random()*o.hand.length|0)}}
 /** Puts the hand on one person's part of the screen. */
 async function lay(s,o){const a=s.actor;let D;try{D=await import('../../ui/draft.js')}catch(e){console.error('zombie cards',e);return}if(a.offer!==o)return;
- const d=D.show(o.hand,o.left,s,{title:'Round '+Z.round+' done',color:'#ffc95a',left:()=>o.left,pick:id=>take(a,o.hand.indexOf(id))}),mine=()=>d.o?.left&&d.open&&d.cards[0]?.id===o.hand[0];
+ const d=D.show(o.hand,o.left,s,{title:'Your reward',color:'#ffc95a',left:()=>o.left,pick:id=>take(a,o.hand.indexOf(id))}),mine=()=>d.o?.left&&d.open&&d.cards[0]?.id===o.hand[0];
  o.ui={pick(i){if(mine()&&!d.picked)d.take(d.cards[i],true)},away(){if(mine())d.hide()}}}

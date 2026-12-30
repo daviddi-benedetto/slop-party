@@ -15,7 +15,7 @@ function pour(){if(pile)return pile;let s=11;const rnd=()=>(s=s*16807%2147483647
  for(let n=0;n<NK;n++){let b=null;for(let c=0;c<60;c++){const x=(rnd()*2-1)*X,z=(rnd()*2-1)*Z;for(let y=G0+KR*.8;y<(b?b[1]:G1);y+=.002)if(P.every(p=>(p[0]-x)**2+(p[1]-y)**2+(p[2]-z)**2>KR*KR*2.9)){b=[x,y,z];break}}if(b)P.push(b)}
  return pile=P.sort((a,b)=>a[1]-b[1]).map(p=>[...p,rnd()*6.28,rnd()*6.28,.88+rnd()*.3,rnd()*2-1])}
 export default {id:'PopcornSMG',name:'Popcorn SMG',desc:'Sprays hot buttered popcorn\nwild spread, brutal up close',tier:0,cls:'smg',
- auto:true,aim:'zoom',recoil:[.3,.9],rpm:960,damage:18,head:1.5,pellets:1,mag:50,reload:1.7,equip:.35,spread:3.3,knock:.25,range:50,falloff:[7,24,.35],move:1,
+ auto:true,aim:'zoom',recoil:[.3,.9],rpm:960,damage:18,head:1.5,pellets:1,mag:50,reload:1.7,equip:.35,spread:3,knock:.25,range:50,falloff:[7,24,.35],move:1,
  proj:{kind:'ball',color:0xffe9b0,speed:75,gravity:4.5,radius:.07,life:1.4,spin:16,trail:{color:0xffdf9a,width:.035,life:.1},
   build(k){return k.group(k.mesh(kernel(k.THREE,20,14),popMat(k),0,0,0,.6,.4,0,.092))}},
  hip:[.178,-.226,-.375],hipRot:[.03,.05,.03],adsDist:.52,zoom:.82,kick:.85,

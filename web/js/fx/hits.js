@@ -33,7 +33,7 @@ function patchGeo(){const o=[],n=8;for(let k=0;k<4;k++)for(let i=0;i<n;i++){cons
 /** Fat moulded star, flat in y. */
 function starGeo(){const s=new THREE.Shape(),P=[];for(let i=0;i<10;i++){const a=i/10*TAU+PI/2,r=i%2?.27:.47;P.push([cos(a)*r,sin(a)*r])}
  for(let i=0;i<10;i++){const a=P[(i+9)%10],b=P[i],c=P[(i+1)%10],k=i%2?.12:.3,m=(p,q)=>[p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k],u=m(b,a),w=m(b,c);s[i?'lineTo':'moveTo'](...u);s.quadraticCurveTo(...b,...w)}s.closePath();
- return paint(extrude(s,.12,.06,3).rotateX(-PI/2))}
+ return paint(extrude(s.extractPoints(3).shape.map(v=>[v.x,v.y]),.12,.06,2).rotateX(-PI/2))}   // four points per soft corner: 13 cm of star need no 2,700 triangles, up to 90 fly at once and each is drawn again for its shadow
 const confettiGeo=()=>{const g=new THREE.PlaneGeometry(.62,1,1,4).rotateX(-PI/2),p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,.55*p.getZ(i)**2);g.computeVertexNormals();return paint(g)};
 /** A stubby lump of ice with cut faces. */
 function iceGeo(){const g=new THREE.CylinderGeometry(.3,.5,.62,6,1),t=new THREE.CylinderGeometry(.1,.3,.24,6,1).translate(0,.43,0),b=new THREE.CylinderGeometry(.5,.36,.2,6,1).translate(0,-.41,0),m=mergeGeometries([g,t,b].map(x=>x.toNonIndexed()));const p=m.attributes.position;

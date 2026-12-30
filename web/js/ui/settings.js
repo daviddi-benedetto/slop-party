@@ -264,10 +264,10 @@ export function openSettings(tab){if(!root)return;tab=PAGES[tab]?tab:OLD[tab];if
  setEl=h('div.sp-screen.st',{onpointerdown(e){if(e.target===setEl)setTimeout(closeSettings)}},box);
  setEl.addEventListener('focusin',e=>{const k=e.target.closest?.('[data-k]')?.dataset.k;if(k&&k!==now)explain(k)});
  let rest=0;setEl.addEventListener('pointerover',e=>{clearTimeout(rest);if(e.pointerType!=='mouse')return;const k=e.target.closest?.('[data-k]')?.dataset.k;if(k&&k!==now)rest=setTimeout(()=>{if(setEl&&R[k]||k.startsWith('key_'))explain(k)},160)});   // the mouse rests on a row: explain that one (passing over it on the way to Reset does not)
- root.append(setEl);draw();if(pauseEl)pauseEl.style.visibility='hidden';show(setEl);look();news.fresh().then(n=>{if(n&&setEl&&page!=='news')tabBar.children[6]?.append(h('i.st-dot'))}).catch(()=>{});
+ root.append(setEl);draw();if(pauseEl)pauseEl.style.visibility='hidden';show(setEl);bus.emit('sheet',{el:box});look();news.fresh().then(n=>{if(n&&setEl&&page!=='news')tabBar.children[6]?.append(h('i.st-dot'))}).catch(()=>{});
  sScope=focusScope(setEl,{first:body.querySelector('[data-f]')||tabBar.querySelector('.on'),tabs:tabBar,back(){if(!(page==='news'&&news.back()))closeSettings()},
   key(e){if(/^(KeyX|Minus|Delete|Backspace)$/.test(e.code)&&!e.repeat)return undoOne();if(page==='news'&&news.key(e))return true;return false}})}
-export function closeSettings(){if(!setEl)return;const e=setEl;setEl=null;news.unmount();info=null;card=null;R={};if(pauseEl)pauseEl.style.visibility='';sScope?.release();sScope=null;hide(e).then(()=>e.remove())}
+export function closeSettings(){if(!setEl)return;const e=setEl;setEl=null;news.unmount();info=null;card=null;R={};if(pauseEl)pauseEl.style.visibility='';sScope?.release();sScope=null;bus.emit('sheet',{el:null});hide(e).then(()=>e.remove())}
 
 // ---------------------------------------------------------------- wiring
 export function init(r){root=r;document.head.append(h('style',CSS));

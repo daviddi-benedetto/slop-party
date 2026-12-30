@@ -112,7 +112,7 @@ const S={
  comes(v,{t=.6,el='rocket'}={}){const a=t*.86;
   if(el==='rocket')v.noise({type:'lowpass',f:480,f2:1700,t,g:1,a}).noise({f:900,f2:1500,q:2.4,t,g:.5,a}).tone({type:'sawtooth',f:128,f2:196,t,g:.26,a,lp:1100,fm:{f:33,d:14}});
   else if(el==='fire')v.noise({type:'lowpass',f:420,f2:1500,t,g:.95,a}).noise({f:1400,q:3,t:t*.98,g:.4,a}).tone({type:'triangle',f:225,f2:150,t,g:.42,a,fm:{f:21,d:34}});
-  else if(el==='void')v.tone({f:82,f2:165,t,g:.4,a,fm:{f:13,d:22}}).tone({type:'triangle',f:260,f2:540,t,g:.52,a,fm:{f:19,d:40}}).noise({f:500,f2:1100,q:2,t,g:.35,a});
+  else if(el==='void')v.tone({f:82,f2:165,t,g:.3,a,fm:{f:13,d:22}}).tone({type:'triangle',f:260,f2:540,t,g:.4,a,fm:{f:19,d:40}}).noise({f:500,f2:1100,q:2,t,g:.35,a});
   else v.tone({f:1250,f2:560,t,g:.42,a:t*.7,fm:{f:9,d:16}}).noise({f:480,f2:1150,q:1.3,t,g:.8,a}).tone({type:'triangle',f:120,f2:84,t,g:.3,a})},
  /** Frost Guard: ice runs outward over the floor. */
  guardIce(v){for(let i=0;i<8;i++)v.noise({type:'highpass',f:rand(3000,5200),t:.014,g:.34-.02*i,delay:.02+i*.031});v.noise({type:'highpass',f:4200,t:.25,g:.12,a:.04}).tone({f:2350,f2:3100,t:.24,g:.12,delay:.03}).sample('glass',{g:.4,rate:1.5,delay:.05})},
@@ -138,8 +138,8 @@ const S={
  wave(v){v.tone({f:62,f2:190,t:.07,g:.5}).thump(1,120,.32,.05).noise({f:420,f2:1900,q:.8,t:.26,g:.5,delay:.03,a:.03}).tone({type:'triangle',f:330,f2:150,t:.28,g:.2,delay:.04})},
  /** Extra body under an overcharged or empowered shot. */
  charged(v){v.tone({type:'sawtooth',f:190,f2:48,t:.24,g:.4,drive:.3,lp:1500}).tone({f:1480,f2:740,t:.2,g:.14}).thump(.6,95,.24)},
- /** The last knockout of a match, in slow motion: the floor drops away. */
- final(v){v.thump(1.1,92,.55).tone({f:58,f2:24,t:1.5,g:.8,drive:.2,delay:.05,a:.03}).noise({type:'lowpass',f:2600,f2:70,t:1.3,g:.55,a:.004}).noise({f:300,f2:1600,q:1.6,t:.9,g:.14,delay:.35,a:.7})},
+ /** The last knockout of a match, in slow motion: the floor drops away. The drum on top of it is say.final (sfx/ui.js). */
+ final(v){v.tone({f:74,f2:27,t:1.4,g:.42,drive:.2,delay:.08,a:.05}).noise({type:'lowpass',f:2600,f2:90,t:1.3,g:.6,a:.004}).noise({f:300,f2:1600,q:1.6,t:.9,g:.14,delay:.35,a:.7})},
  shatter(v,{k=1}={}){v.noise({type:'highpass',f:3000,t:.05,g:.6*k}).thump(.6*k,170,.13).sample('glass',{g:.9*k,rate:.85}).sample('glass',{g:.6*k,rate:1.15,delay:.045});let d=.06;for(let i=0;i<7;i++){v.tone({f:rand(2000,4600),t:rand(.04,.11),g:.13*k*(1-i/9),delay:d});d+=rand(.025,.075)}},
  bubble(v){v.tone({f:380,f2:1500,t:.05,g:.6}).noise({f:2600,t:.02,g:.4}).tone({f:1500,f2:1900,t:.13,g:.14,delay:.035}).noise({type:'lowpass',f:1600,f2:500,t:.12,g:.2,delay:.02})},
  ignite(v){v.noise({type:'lowpass',f:380,f2:2400,t:.2,g:.6,a:.07}).noise({f:900,f2:380,t:.4,g:.3,delay:.13,a:.05}).thump(.4,110,.16,.04)},

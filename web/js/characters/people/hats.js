@@ -66,6 +66,8 @@ function seat(H,S,parts,cover,solid){const t0=performance.now();const kk=S.k||1,
    if(thru){const x=min(x0,max(.055*kk,cover.rx*q*.93-w)),th=max(E.th,1.12),ray=new THREE.Vector3(cos(th)*E.s,sin(th),0),o=new THREE.Vector3(x*E.s,max(y0,S.cy+S.T*.72),E.p.z);let d=-9;for(let i=0;i<W.length;i+=3){V.fromArray(W,i).sub(o);const a=V.dot(ray);if(V.addScaledVector(ray,-a).length()<.06*kk)d=max(d,a)}
     const up=min(max(0,d-.012*kk),.17*kk),seen=(E.len+up-d)/E.len,c=(cover.soft?.05:.35)+(x0-x)/kk*2.4+up/kk+max(0,.8-seen)*2.5;if(d>-9&&seen>.45&&c<b.cost){b={cost:c,x,y:o.y+up*sin(th),th,q:1,hole:d-up};b.x+=up*cos(th)}}
    E.poses||=poses(E,kk);if(!thru)for(const[c,t,a,g]of E.poses){if(c>=b.cost)break;const y=y0-t*(y0-S.cy-.06*S.T),th=E.th-a,x=wide(y)-in0*(1-t)-(t>0?.012*kk:0);if((a||t)&&!free(E,x,y,th,g)||clash(W,E,x,y,th,g))continue;b={cost:c,x,y,th,q:g};break}
+   // a hanging ear that had to slide down leans back against the cheek instead of standing off like a handle
+   if(!thru&&E.th<-.4&&(cover||b.y<y0-.004))for(let i=0;i<16;i++){const th=b.th-.05,c=cos(th)*b.q,n=sin(th)*b.q;let ok=!clash(W,E,b.x,b.y,th,b.q);for(let k=0;ok&&k<E.A.length;k+=5){const p=E.A[k];if(p[0]<E.len*.4)continue;const Y=b.y+p[0]*n+p[1]*c,z=(E.p.z+p[2]*b.q)/S.D,X=b.x+p[0]*c-p[1]*n;if(X<wide(Y)*sqrt(max(0,1-z*z))+.004*kk)ok=false}if(!ok)break;b.th=th}
    cost+=b.cost;fit.push(b)}
   if(!best||cost<best.cost)best={q,cost,fit}}}
  if(!best)return;if(best.q<1){const y=base.y;for(const m of H.children)m.geometry.scale(best.q,best.q,best.q);if(cover){let l=cover.y0;while(l<S.cy+S.T*.97&&wide(l)>cover.rx*best.q)l+=.004;H.position.y=y+l-cover.y0-(1-best.q)*.085*kk}}

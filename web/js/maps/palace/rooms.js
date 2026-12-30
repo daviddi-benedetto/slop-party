@@ -54,7 +54,9 @@ function sheets(){if(shine)return;const a=canvasTex(1024,1024,paintShine),b=canv
 /** A flat piece of a sheet (pixels x,y,w,h of 1024), facing +Z. */
 function cut(m,x,y,w,h,W,HH){const g=new THREE.PlaneGeometry(W,HH),u=g.attributes.uv;for(let i=0;i<4;i++)u.setXY(i,(x+u.getX(i)*w)/1024,1-(y+(1-u.getY(i))*h)/1024);const o=mesh(g,m);o.castShadow=false;return o}
 const screen=(i,w,h)=>cut(shine,(i%4)*256,(i>>2)*256,256,256,w,h),marquee=(i,w,h)=>cut(shine,(i%4)*256,512+(i>>2)*72,256,72,w,h),sign=(i,w)=>{const g=group(M(rbox(w+.16,w*.375+.16,.14,.05,1),matte(D.coal)));const s=cut(shine,(i%4)*256,656+(i>>2)*96,256,96,w,w*.375);s.position.z=.075;g.add(s);for(let k=0;k<7;k++)for(const y of[-1,1])g.add(M(new THREE.SphereGeometry(.035,5,3),glow(0xffd58a,1.4),(k/6-.5)*w,y*(w*.1875+.05),.075));return quiet(g)};
-const flat=(o,x,z,ry=0,y=.012)=>{o.rotation.set(-H,0,ry);o.position.set(x,y,z);o.receiveShadow=true;return o};
+/** A sticker on the floor takes the name of the floor under it: steps on it sound like that floor and bullets splinter it the same way. */
+const lies={},lying=(x,z)=>{const n=x<-14?'carpet':x>14?(z<4?'tiles':'rubber'):z<-12?'concrete':z>12?'marble':'planks';return lies[n]||=Object.assign(stick.clone(),{name:'surf_'+n})};
+const flat=(o,x,z,ry=0,y=.012)=>{o.rotation.set(-H,0,ry);o.position.set(x,y,z);o.receiveShadow=true;if(o.material===stick)o.material=lying(x,z);return o};
 const confetti=(i=0,s=2.4)=>cut(stick,256+i*256,256,256,256,s,s),poster=(i,s=1.3)=>{const g=group(M(rbox(s*1.03,s*1.03,.05,.02,1),matte(D.dark)));const p=cut(stick,256+i*256,0,256,256,s*.94,s*.94);p.position.z=.03;g.add(p);return g};
 /* ---------- small party stuff ---------- */
 const hat=(c=0)=>group(M(new THREE.ConeGeometry(.12,.28,9,1),plastic(PARTY[c%6]),0,.14,0),M(new THREE.TorusGeometry(.12,.018,4,9),matte(D.cream),0,.02,0,H),M(new THREE.IcosahedronGeometry(.045,0),matte(PARTY[(c+2)%6]),0,.3,0));

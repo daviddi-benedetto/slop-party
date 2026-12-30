@@ -129,8 +129,8 @@ export function update(){const c=actx();if(!c)return;if(G.phase!=='menu'&&G.leve
    
    const cd=a.dash.cd||0;if(m.cd>0&&cd<=0)say('dashready',a);m.cd=cd}
   if(wall&&t-m.stepT>.24&&t-m.wallT>.14){m.wallT=t;foot(a,m,.7)}}}                            // feet patter along the wall even if nobody counts the steps
-const FOE=5,BEHIND=.55;                                                                       // steps of enemies fade slower with distance than other sounds: at 10 m behind you they must beat your own feet
-function foot(a,m,k){m.foot^=1;const w=a.wall.on;let l=2;if(a.isMe)l=people()>2?.6:.7;else if(foe(a)){const{d,back=0}=where(a);l=FOE*(1+.07*Math.min(d,20))*clamp((HEAR.step+1-d)/7,0,1)*(1+BEHIND*clamp((back-.3)*4,0,1)*clamp((18-d)/4,0,1));
+const FOE=5,BEHIND=.55,EVEN={wood:.64,water:.78,sand:.87,carpet:1.75,grass:1.2,ice:1.22};                                                                       // steps of enemies fade slower with distance than other sounds: at 10 m behind you they must beat your own feet
+function foot(a,m,k){m.foot^=1;const w=a.wall.on;let l=2;if(a.isMe)l=people()>2?.6:.7;else if(foe(a)){const{d,back=0}=where(a);l=FOE*(1+.07*Math.min(d,20))*clamp((HEAR.step+1-d)/7,0,1)*(1+BEHIND*clamp((back-.3)*4,0,1)*clamp((18-d)/4,0,1))*(EVEN[under(a)]||1);
   for(const o of G.actors)if(o!==a&&o.alive&&foe(o)&&dist(o)<d){l*=back>.4?.75:.5;break}}                         // seven pairs of feet are noise: only the nearest is at full level   // your own feet you know; theirs are the news, most of all at your back
  say(w?'wallstep':'step',a,{k,foot:m.foot,foe:l>2},HEAR.step,w?a.wall.side*.4:m.foot?.12:-.12,(a.crouch&&!w?.3:rand(.88,1.05))*l)}
 bus.on('step',e=>{const a=e.a;if(!a||a.crouch&&!a.isMe||a.slide.on)return;const m=memo(a),t=actx()?.currentTime||0;if(t-m.stepT<.1)return;m.stepT=t;foot(a,m,clamp((Math.hypot(a.vel.x,a.vel.z)-4)/10,0,1))}); // sneaking can't be heard by others

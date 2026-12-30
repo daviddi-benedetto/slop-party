@@ -51,43 +51,65 @@ function atlas(){const S=CELL*4,A=new Uint8Array(S*S*4),N=new Uint8Array(S*S*4),
 const U={uTime:{value:0}};let D=null,cur=0,now=0;
 const px=new Float32Array(MAX*3),dk=new Int8Array(MAX).fill(-1),ds=new Float32Array(MAX),end=new Float32Array(MAX);
 function makeDecals(scene){const g=new THREE.PlaneGeometry(1,1),[map,normalMap]=atlas(),at=(n,s)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(MAX*s),s);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
- const a=at('iA',4),t=at('iT',4),e=at('iG',4);                 // iA cell,birth,life,roughness  iT tint,drip  iG glow colour,grow time
+ const a=at('iA',4),t=at('iT',4),e=at('iG',4),lim=at('iL',4);                 // iA cell,birth,life,roughness  iT tint,drip  iG glow colour,grow time
  const m=new THREE.MeshStandardMaterial({map,normalMap,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
  m.onBeforeCompile=s=>{s.uniforms.uTime=U.uTime;
-  s.vertexShader='attribute vec4 iA,iT,iG;uniform float uTime;varying vec4 vT;varying vec3 vG,vEye;varying vec2 vR;\n'+s.vertexShader
+  s.vertexShader='attribute vec4 iA,iT,iG,iL;flat varying vec4 vL;varying vec2 vQ2;uniform float uTime;varying vec4 vT;varying vec3 vG,vEye;varying vec2 vR;\n'+s.vertexShader
    .replace('#include <uv_vertex>',`#include <uv_vertex>
  vec2 cell=vec2(mod(iA.x,4.),floor(iA.x/4.));vMapUv=vNormalMapUv=(cell+.5+position.xy*.97)/4.;`)
-   .replace('#include <begin_vertex>',`float age=uTime-iA.y,gr=clamp(age/max(iG.w,.001),0.,1.);float pop=age>iA.z?0.:mix(.5,1.,1.-pow(1.-gr,3.));
+   .replace('#include <begin_vertex>',`vL=iL;vQ2=position.xy*2.;float age=uTime-iA.y,gr=clamp(age/max(iG.w,.001),0.,1.);float pop=age>iA.z?0.:mix(.5,1.,1.-pow(1.-gr,3.));
  vec3 transformed=vec3(position.xy*pop,0.);if(position.y<0.)transformed.y-=iT.w*(1.-exp(-age*.45));
  vT=vec4(iT.rgb,1.-smoothstep(iA.z-1.6,iA.z,age));vR=vec2(iA.w,iA.x);vG=iG.rgb*exp(-age*2.2);
  mat3 iR=mat3(instanceMatrix);vec3 wp=(instanceMatrix*vec4(transformed,1.)).xyz;vEye=normalize((cameraPosition-wp)*iR);`);
-  s.fragmentShader='varying vec4 vT;varying vec3 vG,vEye;varying vec2 vR;\n'+s.fragmentShader
-   .replace('#include <map_fragment>',`vec2 dUv=vMapUv,lo=floor(vMapUv*4.)/4.+.004,hi=lo+.242;vec2 vs=normalize(vEye).xy/max(vEye.z,.4)*.034;   // look into the hole
+  s.fragmentShader='varying vec4 vT;varying vec3 vG,vEye;varying vec2 vR,vQ2;flat varying vec4 vL;\n'+REACH+s.fragmentShader
+   .replace('#include <map_fragment>',`float room=reach(vL,vQ2)-length(vQ2);if(room<=0.)discard;   // the wall ends here, so does the mark
+ vec2 dUv=vMapUv,lo=floor(vMapUv*4.)/4.+.004,hi=lo+.242;vec2 vs=normalize(vEye).xy/max(vEye.z,.4)*.034;   // look into the hole
  float hh=texture2D(normalMap,dUv).a*2.-1.;dUv=clamp(vMapUv+vs*hh,lo,hi);hh=mix(hh,texture2D(normalMap,dUv).a*2.-1.,.6);dUv=clamp(vMapUv+vs*hh,lo,hi);
- vec4 dc=textureGrad(map,dUv,dFdx(vMapUv),dFdy(vMapUv));diffuseColor*=vec4(dc.rgb*vT.rgb,dc.a*vT.a);if(diffuseColor.a<.01)discard;float dGlow=0.;`)
+ vec4 dc=textureGrad(map,dUv,dFdx(vMapUv),dFdy(vMapUv));diffuseColor*=vec4(dc.rgb*vT.rgb,dc.a*vT.a*smoothstep(0.,.05,room));if(diffuseColor.a<.01)discard;float dGlow=0.;`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=vR.x;')
    .replace('#include <normal_fragment_maps>',`vec4 nt=textureGrad(normalMap,dUv,dFdx(vMapUv),dFdy(vMapUv));dGlow=nt.z;vec3 mapN;mapN.xy=nt.xy*2.-1.;mapN.z=sqrt(max(.05,1.-dot(mapN.xy,mapN.xy)));normal=normalize(tbn*mapN);`)
    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vG*dGlow;')};
- D=new THREE.InstancedMesh(g,m,MAX);D.name='decals';D.frustumCulled=false;D.receiveShadow=true;D.castShadow=false;D.renderOrder=1;D.instanceMatrix.setUsage(THREE.DynamicDrawUsage);D.userData={a,t,e};
+ D=new THREE.InstancedMesh(g,m,MAX);D.name='decals';D.frustumCulled=false;D.receiveShadow=true;D.castShadow=false;D.renderOrder=1;D.instanceMatrix.setUsage(THREE.DynamicDrawUsage);D.userData={a,t,e,lim};
  const z=new THREE.Matrix4().makeScale(0,0,0);for(let i=0;i<MAX;i++){D.setMatrixAt(i,z);a.setXYZW(i,0,-99,0,1)}scene?.add(D)}
-const X=V(),Y=V(),Z=V(),P=V(),O=V(),Q=V(),W=V(),M4=new THREE.Matrix4(),col=new THREE.Color(),col2=new THREE.Color();
+const V3b=V(),X=V(),Y=V(),Z=V(),P=V(),O=V(),Q=V(),W=V(),M4=new THREE.Matrix4(),col=new THREE.Color(),col2=new THREE.Color();
 const DEF={chipA:[.95],chipB:[.95],dent:[.3],wood:[.85],ice:[.25],divot:[1],snow:[.9],slit:[.8],scorch:[1,1,.05],blast:[1,1,.05],gooA:[.12,.16],gooB:[.12,.16],frost:[.3,.45],butter:[.15,.12],crater:[.95],melt:[.45]};   // roughness, grow time
 /** Put a mark on the world. {pos,normal,kind,size (m across)} and optionally color, along (Vector3: long axis), aspect, glow + glowPower, life, drip, merge (m: refresh a near one instead). */
 export function decal(o){if(!D||!o?.pos)return -1;let kind=o.kind||'chipA';if(kind==='chip')kind=Math.random()<.5?'chipA':'chipB';if(kind==='goo')kind=Math.random()<.5?'gooA':'gooB';const c=KINDS.indexOf(kind);if(c<0)return -1;
- const {a,t,e}=D.userData,life=o.life||LIFE;let size=o.size||.25;P.copy(o.pos);Z.copy(o.normal||UP);if(Z.lengthSq()<.01)Z.copy(UP);Z.normalize();
+ const {a,t,e,lim}=D.userData,life=o.life||LIFE;let size=o.size||.25;P.copy(o.pos);Z.copy(o.normal||UP);if(Z.lengthSq()<.01)Z.copy(UP);Z.normalize();
  if(o.merge){const g=c===11?10:c;for(let i=0;i<MAX;i++)if((dk[i]===c||dk[i]===g)&&end[i]>now+1.7){const q=i*3,x=P.x-px[q],y=P.y-px[q+1],z=P.z-px[q+2];if(x*x+y*y+z*z<o.merge*o.merge){       // same spot: the mark grows and stays
-   if(ds[i]<size*1.6){D.getMatrixAt(i,M4);const s=1.06;ds[i]*=s;W.set(s,s,1);M4.scale(W);D.setMatrixAt(i,M4);D.instanceMatrix.needsUpdate=true}a.setZ(i,now-a.getY(i)+life);a.needsUpdate=true;end[i]=now+life;return i}}}
+   if(ds[i]<size*1.6){D.getMatrixAt(i,M4);const s=1.06;ds[i]*=s;W.set(s,s,1);M4.scale(W);D.setMatrixAt(i,M4);if(ds[i]>.22){M4.extractBasis(bx,by,W);fp_.setFromMatrixPosition(M4);const q=V3b.copy(fp_);W.normalize();spread(q,W,bx.multiplyScalar(.5),by.multiplyScalar(.5));lim.setXYZW(i,...PACK);lim.needsUpdate=true}D.instanceMatrix.needsUpdate=true}a.setZ(i,now-a.getY(i)+life);a.needsUpdate=true;end[i]=now+life;return i}}}
+ if(size>.55)settle(P,Z,size*.42);
  // axes: long axis if given, else upright on walls (goo runs down), random spin elsewhere
  const wall=Math.abs(Z.y)<.7,upright=wall&&(c===10||c===11||c===3);if(o.along){X.copy(o.along).addScaledVector(Z,-o.along.dot(Z));if(X.lengthSq()<.001)X.set(1,0,0).cross(Z)}else X.crossVectors(Math.abs(Z.y)>.95?W.set(0,0,-1):UP,Z);
  X.normalize();Y.crossVectors(Z,X);if(!o.along){const r=upright?rand(-.25,.25):rand(TAU);W.copy(X);X.multiplyScalar(Math.cos(r)).addScaledVector(Y,Math.sin(r));Y.crossVectors(Z,X)}
  // keep it on the wall: feel for the surface at its four sides, slide away from an edge, shrink on something narrow
- if(size>.1){const s=size*.34,ax=o.aspect||1;for(let k=0;k<2;k++){const A=k?Y:X,L=k?s:s*ax,p=solid(P,A,L),n=solid(P,A,-L);if(!p&&!n)size*=.55;else if(!p)P.addScaledVector(A,-L*.8);else if(!n)P.addScaledVector(A,L*.8)}}
- const i=cur;cur=(cur+1)%MAX;P.addScaledVector(Z,.004+(i%8)*.0006);px[i*3]=P.x;px[i*3+1]=P.y;px[i*3+2]=P.z;dk[i]=c;ds[i]=size;end[i]=now+life;
+ if(size>.1&&size<.7){const s=size*.34,ax=o.aspect||1;for(let k=0;k<2;k++){const A=k?Y:X,L=k?s:s*ax,p=solid(P,A,L),n=solid(P,A,-L);if(!p&&!n)size*=.55;else if(!p)P.addScaledVector(A,-L*.8);else if(!n)P.addScaledVector(A,L*.8)}}
+ PACK.fill(FULL);share=1;if(size>.22){share=spread(P,Z,bx.copy(X).multiplyScalar(size*.5*(o.aspect||1)),by.copy(Y).multiplyScalar(size*.5));if(share<.05)return -1}
+ const i=cur;cur=(cur+1)%MAX;lim.setXYZW(i,...PACK);P.addScaledVector(Z,.004+(i%8)*.0006);px[i*3]=P.x;px[i*3+1]=P.y;px[i*3+2]=P.z;dk[i]=c;ds[i]=size;end[i]=now+life;
  M4.makeBasis(X.multiplyScalar(size*(o.aspect||1)),Y.multiplyScalar(size),Z);M4.setPosition(P);D.setMatrixAt(i,M4);D.instanceMatrix.needsUpdate=true;
- const d=DEF[kind];a.setXYZW(i,c,now,life,o.rough??d[0]);col.set(o.color??0xffffff);const l=o.light||1;t.setXYZW(i,col.r*l,col.g*l,col.b*l,o.drip??(wall&&(c===10||c===11)?rand(.12,.4):0));
+ const d=DEF[kind];a.setXYZW(i,c,now,life,o.rough??d[0]);col.set(o.color??0xffffff);const l=o.light||1;let run=o.drip??(wall&&(c===10||c===11)?rand(.12,.4):0);if(run>0){if(LIM[12]<1&&size>.22)run=0;else for(let k=0;k<3&&!solid(P,Y,-.5-run/size);k++)run=k<2?run*.4:0}            // goo runs down as far as there is wall
+ t.setXYZW(i,col.r*l,col.g*l,col.b*l,run);
  if(o.glow!==undefined){col.set(o.glow).multiplyScalar(o.glowPower??5);e.setXYZW(i,col.r,col.g,col.b,d[1]||.05)}else e.setXYZW(i,0,0,0,d[1]||.05);
  const n=(i+16)%MAX;if(end[n]>now+1.6){end[n]=now+1.6;a.setZ(n,now-a.getY(n)+1.6)}              // the next ones to be reused fade out first, so nothing pops
- a.needsUpdate=t.needsUpdate=e.needsUpdate=true;return i}
+ a.needsUpdate=t.needsUpdate=e.needsUpdate=lim.needsUpdate=true;return i}
+const FULL=16777215,LIM=new Float32Array(16),PACK=[FULL,FULL,FULL,FULL],fp_=V(),bx=V(),by=V();let share=1;
+/** How far does the surface really go? Feels it with short rays in 16 directions round p. x, y = the two half axes of the mark (Vector3, metres), n = normal.
+ *  Fills PACK (four numbers, 16 x 6 bits) for reach() in the shader, so a mark ends where its wall ends. Returns the share of the mark that has something under it (0..1). */
+export function spread(p,n,x,y,out=PACK){const lx=x.length(),ly=y.length(),S=Math.max(lx,ly),up=.09+.04*S,d=up+.06+.035*S,few=S<.3,nx=n.x,ny=n.y,nz=n.z;let sum=0,see=probe;if(!R&&!G.world?.ray){out.fill(FULL);LIM.fill(1.15);return 1}
+ const on=(c,s,k)=>{fp_.set(p.x+(x.x*c+y.x*s)*k+nx*up,p.y+(x.y*c+y.y*s)*k+ny*up,p.z+(x.z*c+y.z*s)*k+nz*up);const h=see(fp_,Q.set(-nx,-ny,-nz),d);return !!h&&h.normal.x*nx+h.normal.y*ny+h.normal.z*nz>.55};
+ if(R&&G.world?.ray&&!on(0,0,0))see=(o,d,m)=>G.world.ray(o,d,m);                        // on something that is not part of the level's own mesh: ask what bodies bump into
+ for(let i=0;i<16;i+=few?2:1){const a=i/16*TAU,c=Math.cos(a),s=Math.sin(a),m=S>1?4:S>.3?3:2;let ok=0,bad=0;for(let j=1;j<=m;j++){const k=1.15*j/m;if(on(c,s,k)||on(c,s,k+.11/S))ok=k;else{bad=k;break}}                                   // a slit between two boards does not end a wall
+  if(bad){for(let j=0;j<4;j++){const k=(ok+bad)/2;if(on(c,s,k))ok=k;else bad=k}ok=Math.max(0,ok-.012/Math.max(.05,S))}LIM[i]=bad?ok:1.15}
+ if(few)for(let i=1;i<16;i+=2){const a=LIM[i-1],b=LIM[(i+1)&15];LIM[i]=a>1.14&&b>1.14?1.15:a+b>0?1.848*a*b/(a+b):0}
+ for(let i=0;i<16;i++)sum+=Math.min(1,LIM[i])**2;for(let j=0;j<4;j++){let v=0;for(let k=3;k>=0;k--)v=v*64+Math.floor(LIM[j*4+k]/1.15*63+.001);out[j]=v}return sum/16}
+const fa=V(),fs_=V(),ft=V();
+/** A big mark lies on the wall, not on one ridge of it: turns n to the middle direction of what is within S metres and lifts p onto the highest ridge (12 cm at most). */
+export function settle(p,n,S){if(!R)return;fs_.set(0,0,0);ft.set(Math.abs(n.y)>.9?1:0,Math.abs(n.y)>.9?0:1,0).cross(n).normalize();const t2=fa.crossVectors(n,ft),x=t2.x,y=t2.y,z=t2.z;let top=0,c=0;
+ for(let i=0;i<9;i++){const a=i*2.4,r=S*(.12+.065*i),u=Math.cos(a)*r,v=Math.sin(a)*r;fp_.set(p.x+ft.x*u+x*v+n.x*.25,p.y+ft.y*u+y*v+n.y*.25,p.z+ft.z*u+z*v+n.z*.25);const h=probe(fp_,Q.copy(n).negate(),.45);if(!h||h.normal.dot(n)<.25)continue;c++;fs_.add(h.normal);const up=(h.point.x-p.x)*n.x+(h.point.y-p.y)*n.y+(h.point.z-p.z)*n.z;if(up<.12&&up>top)top=up}
+ if(c>3){p.addScaledVector(n,top);n.copy(fs_).normalize()}}
+/** GLSL: how far the mark may go in the direction of p (1 = its edge), from the four numbers of spread(). */
+export const REACH=`float reach(vec4 L,vec2 p){float k=fract(atan(p.y,p.x)/6.2831853+1.)*16.;int i=int(k)&15,j=(i+1)&15;uint a=(uint(L[i>>2]+.5)>>uint(6*(i&3)))&63u,b=(uint(L[j>>2]+.5)>>uint(6*(j&3)))&63u;if((a&b)==63u)return 9.;
+ float r0=float(a)*.018254,r1=float(b)*.018254,t=fract(k)*.3926991;return r0*r1*.3826834/max(1e-4,r0*sin(t)+r1*sin(.3926991-t));}\n`;
 const solid=(p,A,l)=>{O.copy(p).addScaledVector(A,l).addScaledVector(Z,.08);return !!probe(O,Q.copy(Z).negate(),.16)};
 
 // ───────────── what did we hit? one private copy of the visible level, with its materials remembered ─────────────

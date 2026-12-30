@@ -142,6 +142,9 @@ export class Pacer{
 const FULL={x:0,y:0,w:1,h:1},LIVE=31,UP=new THREE.Vector3(0,1,0);                       // LIVE: metres either side covered by the moving-things shadow map (reaches 49 m ahead of you, 13 m behind)
 const _v2=new THREE.Vector2(),X=new THREE.Vector3(),Y=new THREE.Vector3(),Z=new THREE.Vector3(),c0=new THREE.Vector3();
 
+/** Solid things are drawn from near to far in five rough steps, and only within a step sorted by material (three.js sorts by material first): what a wall or your gun hides is then never shaded. Same picture, a fifth to two fifths less work for the graphics card in this pass. */
+const step5=z=>z<3?0:z<9?1:z<20?2:z<45?3:4,nearFirst=(a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||step5(a.z)-step5(b.z)||a.material.id-b.material.id||a.z-b.z||a.id-b.id;
+
 /** A hidden toy skips its place-in-the-world sums; the first one after it shows again is always done. */
 function lazyMatrix(force){if(!this.visible){this._stale=true;return}THREE.Object3D.prototype.updateMatrixWorld.call(this,force||this._stale);this._stale=false}
 
@@ -149,7 +152,7 @@ export class Engine{
  constructor(canvas){
   const r=this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,alpha:false});this.canvas=canvas;
   r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;      // only for scenes others draw straight to the screen (menu stage, card pictures)
-  r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
+  r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.setOpaqueSort(nearFirst);
   const S=this.scene=new THREE.Scene();this.camera=new THREE.PerspectiveCamera(75,1,.03,900);this.camera.rotation.order='YXZ';S.add(this.camera);
   this.sunDir=new THREE.Vector3(.5,.6,.6).normalize();
   const light=(name)=>{const l=new THREE.DirectionalLight(0xffffff,0);l.name=name;l.castShadow=true;l.shadow.autoUpdate=false;l.shadow.needsUpdate=false;S.add(l,l.target);return l};
