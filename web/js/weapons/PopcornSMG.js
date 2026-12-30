@@ -18,7 +18,7 @@ export default {id:'PopcornSMG',name:'Popcorn SMG',desc:'Sprays hot buttered pop
  auto:true,rpm:960,damage:11,head:1.5,pellets:1,mag:50,reload:1.7,equip:.35,spread:4.2,knock:.25,range:50,falloff:[9,35,.4],move:1,
  proj:{kind:'ball',color:0xffe9b0,speed:44,gravity:4.5,radius:.07,life:1.4,spin:16,trail:{color:0xffdf9a,width:.035,life:.1},
   build(k){return k.group(k.mesh(kernel(k.THREE,20,14),popMat(k),0,0,0,.6,.4,0,.092))}},
- hip:[.178,-.226,-.375],hipRot:[.03,.05,.03],adsDist:.42,zoom:.85,kick:.55,
+ hip:[.178,-.226,-.375],hipRot:[.03,.05,.03],adsDist:.52,zoom:.85,kick:.55,
  build(k){const {THREE,cylZ,cyl,ball,lathe,mesh,mat,glow,bake,canvasTex}=k,PI=Math.PI,V=THREE.Vector3,g=new THREE.Group(),u=g.userData,tint=new THREE.Color();
   const pl=mat(0xffffff,{rough:.34,clear:.6,vc:1}),br=mat(0xf2ad3e,{rough:.25,metal:.8,vc:1});pl.vertexColors=br.vertexColors=true;     // all plastics share one painted mesh, all brass another
   const paint=(geo,c)=>{const n=geo.attributes.position.count,a=new Float32Array(n*3);tint.setHex(c);for(let i=0;i<n;i++)tint.toArray(a,i*3);geo.setAttribute('color',new THREE.BufferAttribute(a,3));return geo};

@@ -22,8 +22,8 @@ const los=(a,b)=>!G.world?.los||G.world.los(a,b);
 const hue=d=>d?.proj?.color??0xffb060;
 /** Where the shot seems to leave the gun: view model for you, the toy's gun for the others, else a good guess. */
 function muzzle(a,out){
- if(a.isMe&&viewMuzzle&&!G.rig?.third){const r=viewMuzzle(out);if(r!==false&&Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
- const p=a.puppet;if(!a.isMe&&p?.muzzleWorld){p.muzzleWorld(out);if(Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
+ if(a.isMe&&viewMuzzle&&!G.rig?.third){const r=viewMuzzle(out,true);if(r!==false&&Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
+ const p=a.puppet;if(!a.isMe&&p?.muzzleWorld){p.muzzleWorld(out,true);if(Number.isFinite(out.x)&&out.distanceToSquared(eye)<9)return out}
  const s=a.scale||1,c=Math.cos(a.yaw),n=Math.sin(a.yaw);
  return out.copy(eye).addScaledVector(aim,.6*s).add(t3.set(c*.2*s,-.17*s,-n*.2*s))}
 /** Is something travelling along d coming from in front of v? cos = how wide the front is. */
@@ -49,12 +49,14 @@ export function shove(v,d,s,up=0){if(!v?.alive||s<=0&&up<=0)return;
  if(s>1.5)v.knocked=Math.max(v.knocked||0,clamp(s*.05,.12,.6))}
 function blockFx(v,by,pos,o){bus.emit('block',{a:v,by,pos:pos.clone(),...o})}
 /** A caught hit: heal, shockwave (at most ten times a second, so a shotgun counts as one). */
-function caught(v,by,pos,guard){blockFx(v,by,pos,guard?{guard:true}:null);const s=v.stats;
- if(!s||guard||G.time-(v.caughtT??-9)<.1)return;v.caughtT=G.time;
+function caught(v,by,pos,guard){const bat=!guard&&!v.shield.on;blockFx(v,by,pos,guard?{guard:true}:bat?{parry:true}:null);const s=v.stats;
+ if(!s||guard||bat||G.time-(v.caughtT??-9)<.1)return;v.caughtT=G.time;
  if(s.blockHeal)heal(v,s.blockHeal);
  if(s.blockWave)explode(mid(v,V()),4.8,s.blockWave,{a:v,def:null,color:v.team,wave:true})}
-/** 0 = open, 1 = the shield takes it, 2 = a raised blade takes most of it. */
-function guarded(v,d){if(v.shield?.on&&frontal(v,d,SHIELD_COS))return 1;return v.guard&&frontal(v,d,GUARD_COS)?2:0}
+/** Parry card: the first part of every swing bats back whatever comes from the front. */
+const parrying=v=>!!v.stats?.parry&&v.melee.t>=0&&v.melee.t*(v.melee.dur||.5)<.32;
+/** 0 = open, 1 = the shield (or a parry) takes it, 2 = a raised blade takes most of it. */
+function guarded(v,d,blast){if(v.shield?.on&&frontal(v,d,SHIELD_COS)||!blast&&parrying(v)&&frontal(v,d,GUARD_COS))return 1;return v.guard&&frontal(v,d,GUARD_COS)?2:0}
 /**
  * The one door for harm. o={a attacker, def, pos, dir (travel), head, melee, kind, knock (0..3 scale), up, throwBy (m/s)}.
  * kind: bullet | explode | melee | stomp | chain | drone | burn | poison | thorns. Returns the health taken.
@@ -65,8 +67,8 @@ export function damage(v,amount,o={}){
  const pos=o.pos||mid(v,V()),d=o.dir||t1.copy(pos).sub(a?a.pos:pos).setY(0).normalize();
  if(!soft){
   if(v.protect>0){if(G.time-(v.protT??-9)>.12){v.protT=G.time;blockFx(v,a,pos,{protect:true})}return 0}
-  if(s.dashInvuln&&v.dash?.t>0)return 0;                                         // Ghost Dash
-  const g=self?0:guarded(v,d);
+  if(s.dashInvuln&&v.dash?.t>0){bus.emit('ghosted',{a:v,by:a,pos:pos.clone(),dir:d.clone()});return 0}   // Ghost Dash
+  const g=self?0:guarded(v,d,kind==='explode');
   if(g===1){caught(v,a,pos);return 0}
   if(g===2){caught(v,a,pos,true);amount*=.25}
   if(v.status.bubble>0){v.status.bubble=0;v.status.bubbleT=0;v.protect=Math.max(v.protect,.12);blockFx(v,a,pos,{bubble:true});return 0}
@@ -82,7 +84,7 @@ export function damage(v,amount,o={}){
   if(!killed){v.flinch=1;                                                         // puppet: jerk
    if(v.bot&&G.time-(v.stagT??-9)>.55){v.stagT=G.time;v.stagger=big?.3:.1}          // a hit interrupts, but can never lock someone up
    if(big&&v.weapon&&v.bot){v.weapon.spin*=.5;v.weapon.burstLeft=0}}}
- bus.emit('hit',{a,v,dmg:amount,head:!!o.head,pos:pos.clone(),dir:d.clone(),def:o.def||null,killed,melee:!!o.melee,kind});
+ bus.emit('hit',{a,v,dmg:amount,head:!!o.head,pos:pos.clone(),dir:d.clone(),def:o.def||null,killed,melee:!!o.melee,kind,back:!!o.back});
  if(!soft&&a&&!self){
   if(as?.lifesteal&&a.alive)heal(a,amount*as.lifesteal);
   if(!killed){const st=v.status;
@@ -124,12 +126,12 @@ export function explode(pos,r,dmg,o={}){const a=o.a||null,def=o.def||null,c=pos.
 // ---------------------------------------------------------------- lightning
 const chains=[];
 function queueChain(a,v,dmg,n,pos,def){for(const c of chains)if(c.a===a&&c.v===v){c.dmg+=dmg;return}chains.push({a,v,dmg,n,pos:pos.clone(),def})}
-/** Jumps from body to body, each new one gets the damage. One tracer per jump. */
-function arc(a,first,dmg,n,from,def,range=7.5){const seen=[a,first];let p=from.clone(),bp=null;
- for(let i=0;i<n;i++){let best=null,bd=range*range;
-  for(const v of G.actors){if(!v.alive||seen.includes(v))continue;mid(v,t2);const d=t2.distanceToSquared(p);if(d<bd&&los(p,t2)){bd=d;best=v;(bp||=V()).copy(t2)}}
-  if(!best)break;seen.push(best);const to=bp.clone(),d=to.clone().sub(p).normalize();
-  bus.emit('tracer',{from:p.clone(),to,def,a,chain:true});damage(best,dmg,{a,def,pos:to,dir:d,kind:'chain',knock:.4});p=to}}
+/** Jumps to the nearest body from any body it already reached, each new one gets the damage. One tracer per jump. */
+function arc(a,first,dmg,n,from,def,range=7.5){const seen=[a,first],at=[from.clone()];
+ for(let i=0;i<n;i++){let best=null,bd=range*range,p=null,to=null;
+  for(const v of G.actors){if(!v.alive||seen.includes(v))continue;mid(v,t2);for(const q of at){const d=t2.distanceToSquared(q);if(d<bd&&los(q,t2)){bd=d;best=v;p=q;to=(to||V()).copy(t2)}}}
+  if(!best)break;seen.push(best);const d=to.clone().sub(p).normalize();
+  bus.emit('tracer',{from:p.clone(),to,def,a,chain:true});damage(best,dmg,{a,def,pos:to,dir:d,kind:'chain',knock:.4});at.push(to)}}
 
 // ---------------------------------------------------------------- projectiles
 /** Live and dead ones share this array (check .alive); a reused slot gets a new .id. Draw at pos+off by .kind. */
@@ -155,7 +157,7 @@ function scatter(p,n,normal,speed,dmg,bomb){const s=p.owner?.stats;if(!s)return;
 /** The end of a shot: blast, bomblets, splinters, or a black hole first. */
 function burst(p,normal,skip,world){const n=normal||UP;
  if(p.pull>0&&!p.hole&&!p.sub){p.hole=.9;p.vel.set(0,0,0);p.gravity=0;p.pos.addScaledVector(n,.7);p.off.set(0,0,0);p.stuck=true;return}
- if(p.explode>0)explode(p.pos,p.explode,p.own?p.damage*(p.pull?.65:.9):Math.max(8,p.damage*.6),{a:p.owner,def:p.def,color:hue(p.def),skip,normal:n,mult:p.pull?0:p.sub?.6:p.own?1:.55});
+ if(p.explode>0)explode(p.pos,p.explode,p.own?p.damage*(p.pull?.65:.9):Math.max(8,p.damage*(p.sticky>0?1.6:.9)),{a:p.owner,def:p.def,color:hue(p.def),skip:p.own?skip:null,normal:n,mult:p.pull?0:p.sub?.6:p.own?1:.55});
  if(p.cluster>0)scatter(p,p.cluster,n,7.5,Math.max(20,p.damage*.6),true);
  if(p.frags>0&&world)scatter(p,p.frags,n,34,p.damage*.45,false);
  p.alive=false;p.hold=null}
@@ -183,7 +185,7 @@ function strike(p,h){const v=h.actor;p.pos.copy(h.point);dir.copy(p.vel).normali
  const d=dir.clone(),knock=p.pull?0:p.knock;
  damage(v,p.damage*(h.head&&p.head>1?p.head:1)*fall(p.falloff,p.dist),{a:p.owner,def:p.def,pos:p.pos,dir:d,head:h.head&&p.head>1,knock});
  p.hits.push(v);
- if(p.pierce-->0&&!p.pull){if(p.explode>0&&!p.own)explode(p.pos,p.explode,Math.max(8,p.damage*.6),{a:p.owner,def:p.def,skip:v,mult:.5});return false}
+ if(p.pierce-->0&&!p.pull){if(p.explode>0&&!p.own)explode(p.pos,p.explode,Math.max(8,p.damage*.9),{a:p.owner,def:p.def,mult:.5});return false}
  burst(p,t3.copy(d).negate(),v,false);return true}
 /** Move every projectile: swept, so nothing skips through a wall or a body at any speed. */
 export function stepProjectiles(dt){
@@ -210,7 +212,7 @@ function fly(p,dt){p.age+=dt;p.prev.copy(p.pos);
 /** p touches the world. Returns true when it flies on. */
 function land(p,point,normal){
  if(p.bounces>0){p.bounces--;p.bounced++;p.vel.reflect(normal);const heavy=p.kind==='ball'&&p.gravity>4;if(heavy)p.vel.multiplyScalar(.78);p.pos.addScaledVector(normal,.02);
-  p.damage*=1+p.bounceDmg;p.hits.length=1;p.life=Math.max(p.life,p.age+.6);p.seek=0;bus.emit('bounce',{pos:point.clone(),normal:normal.clone(),def:p.def,a:p.owner});
+  p.damage*=1+p.bounceDmg;p.hits.length=1;p.life=Math.max(p.life,p.age+.6);p.seek=0;bus.emit('bounce',{pos:point.clone(),normal:normal.clone(),def:p.def,a:p.owner,n:p.bounced});
   if(p.frags>0&&p.bounces===0){scatter(p,p.frags,normal,34,p.damage*.45,false);p.frags=0}
   return p.vel.lengthSq()>1}
  p.pos.copy(point).addScaledVector(normal,Math.min(p.radius,.12));p.normal.copy(normal);p.off.set(0,0,0);
@@ -230,11 +232,11 @@ function ray(a,def,s,o,d,dmg,from,back){const o0=o.clone(),d0=d.clone(),range=s.
   if(g===1){bus.emit('tracer',{from:from.clone(),to:p,def,a});caught(v,a,p);                                             // off the shield and back
    if(!back&&a.alive){const q=p.clone().addScaledVector(d0,-.3);mid(a,t2).sub(q).normalize();bend(t2,rand(-1.6,1.6)*DEG,rand(-1.6,1.6)*DEG,t1);ray(v,def,{...s,pierce:0,frags:0,explode:0},q,t1.clone(),dmg*.8,q,v)}return}
   damage(v,dmg*(head?s.head:1)*fall(s.falloff,h.dist),{a,def,pos:p,dir:d0.clone(),head,knock:s.knock/s.pellets});hits.push(v);
-  if(s.explode>0)explode(p,s.explode,Math.max(8,dmg*.6),{a,def,skip:v,mult:.55,color:hue(def)});
+  if(s.explode>0)explode(p,s.explode,Math.max(8,dmg*.9),{a,def,mult:.55,color:hue(def)});
   at=h.dist;if(left--<=0){bus.emit('tracer',{from:from.clone(),to:p,def,a});return}}
  bus.emit('tracer',{from:from.clone(),to:pt?pt.clone():o0.clone().addScaledVector(d0,range),def,a});
  if(!pt)return;bus.emit('impact',{pos:pt,normal:nr,def,a,dir:d0});
- if(s.explode>0)explode(pt,s.explode,Math.max(8,dmg*.6),{a,def,normal:nr,mult:.55,color:hue(def)});
+ if(s.explode>0)explode(pt,s.explode,Math.max(8,dmg*.9),{a,def,normal:nr,mult:.55,color:hue(def)});
  if(s.frags>0){const p=launch(a,def,s,pt,nr,dmg,null);p.alive=false;p.pos.copy(pt);scatter(p,s.frags,nr,34,dmg*.45,false)}}
 /** Flame jet: everyone inside the cone burns, further out it is weaker. */
 function flame(a,def,s,dmg){const R=s.range;for(const v of G.actors){if(!v.alive||v===a)continue;t2.set(v.pos.x,clamp(eye.y,v.pos.y+.2,v.pos.y+v.height),v.pos.z).sub(eye);const d=t2.length();if(d-v.radius>R)continue;
@@ -305,11 +307,11 @@ function stepMelee(a,def,s,dt){const m=a.melee,I=a.intent;m.cd=Math.max(0,m.cd-d
  if(ok&&s.melee&&a.weapon.equip>=.85&&(I.fireHeld||I.fire||m.buf>0)){I.fire=false;m.buf=0;swing(a,def,s)}
  else if(ok&&m.buf>0&&!s.melee){m.buf=0;swing(a,null,s)}
  if(m.t<0)return;
- if(m.lunge>0){m.lunge-=dt;const near=m.stop?.alive&&Math.hypot(m.stop.pos.x-a.pos.x,m.stop.pos.z-a.pos.z)<1.05,go=m.lunge>0&&!near?m.speed:Math.max(m.keep,near?4:5),now=a.vel.x*m.dir.x+a.vel.z*m.dir.z;
-  if(m.lunge>0&&!near){if(now<go){a.vel.x=m.dir.x*go;a.vel.z=m.dir.z*go}a.knocked=Math.max(a.knocked||0,.05)}
+ if(m.lunge>0){m.lunge-=dt;const gap=m.stop?.alive?Math.hypot(m.stop.pos.x-a.pos.x,m.stop.pos.z-a.pos.z)-.95:99,near=gap<.1,go=m.lunge>0&&!near?Math.min(m.speed,Math.max(5,gap/dt)):Math.max(m.keep,near?4:5),now=a.vel.x*m.dir.x+a.vel.z*m.dir.z;
+  if(m.lunge>0&&!near){if(now<go||gap<99&&now>go){a.vel.x=m.dir.x*go;a.vel.z=m.dir.z*go}a.knocked=Math.max(a.knocked||0,.05)}
   else{m.lunge=0;const f=Math.hypot(a.vel.x,a.vel.z);if(f>go){a.vel.x*=go/f;a.vel.z*=go/f}}}
  m.t+=dt/m.dur;
- if(s.parry&&m.t>.1&&m.t<.7)parry(a,2.4,.3);
+ if(parrying(a))parry(a,2.4,.3);
  if(!m.hit&&m.t>=(HIT_AT[m.def?.melee?.style]||.3)){m.hit=true;cut(a,m.def,s)}
  if(m.t>=1){m.t=-1;m.endT=G.time}}
 /** Bat back every shot close in front. */

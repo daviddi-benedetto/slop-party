@@ -2,6 +2,8 @@
 import {THREE,C,mesh,rbox,mat,plastic,matte,metal,glow,ball,cyl,cylZ,torus,cone,lathe,extrude,tube,group,bake,canvasTex} from '../kit.js';
 import {surface} from '../surfaces.js';
 import {uvBox} from '../level.js';
+import rock from '../surfaces/rock.js';import {litGlass} from './extras.js';
+let rockT;const rockTex=(m,s=4.5)=>{rockT||=rock.build(THREE);for(const k of['map','normalMap','roughnessMap']){const t=m[k]=rockT[k].clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/s,1/s);t.anisotropy=8;t.needsUpdate=true}return m};
 const PI=Math.PI,cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
 const hash=(x,y,z)=>{const s=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return s-Math.floor(s)};
 const noise=(x,y,z=0)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),f=t=>t*t*(3-2*t),a=f(x-X),b=f(y-Y),c=f(z-Z),l=k=>mix(mix(hash(X,Y,Z+k),hash(X+1,Y,Z+k),a),mix(hash(X,Y+1,Z+k),hash(X+1,Y+1,Z+k),a),b);return mix(l(0),l(1),c)};
@@ -12,19 +14,19 @@ const rb=(w,h,d,r,n=1)=>rbox(w,h,d,r,n);   // one bevel step: hundreds of these 
 const col=h=>new THREE.Color(h);
 
 export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls, stay warm',bot:5,
- sky:{top:0x4f8fd6,horizon:0xffdcc0,ground:0xb9c6de,sun:{az:-24,el:28,color:0xffcf9a,intensity:2.7},fog:{color:0xe9dfe6,near:50,far:330},ambient:.95,clouds:.45,exposure:.92},
+ sky:{top:0x4f8fd6,horizon:0xffdcc0,ground:0xb9c6de,sun:{az:-32,el:38,color:0xffd2a0,intensity:3.2},fog:{color:0xe9dfe6,near:50,far:330},ambient:.95,clouds:.45,exposure:.92},
  build(L){seed=7;
  /* ---- materials ---- */
  const SNOW=surface('snow',0xe9eef7),vSnow=surface('snow',C.white).clone();vSnow.vertexColors=true;const vIce=surface('ice',C.white,{rough:.22}).clone();vIce.vertexColors=true;vIce.emissive=col(0x2f8fd0);vIce.emissiveIntensity=.16;
- const vRock=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,normalMap:surface('dirt').normalMap||null});
+ const vRock=rockTex(new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
  const STONE=surface('stone',0xb9aca6),HONEY=surface('planks',0xd08a4a),LOG=matte(0xc9813f),LOGS=[LOG,matte(0xb87235),matte(0xd6934f)],LOGEND=matte(0xe9b777),TEAL=surface('planks',0x2f8580),DARK=surface('planks',0x7d4a2b),DECK=surface('planks',0xb98556),CREAM=matte(0xffeccb),RED=plastic(0xd8402f),AMB=plastic(C.amber),IRON=metal(0x59626f),BLK=matte(0x2b2f38),
   WARM=mat(0xffc46a,{glow:1.7,emissive:0xffa43c,rough:.5}),GLS=mat(0x2c4a63,{rough:.08,metal:.35}),PUFF=matte(0xf3f6fb),ICE=mat(0xb4e6ff,{rough:.1,glow:.42,emissive:0x5cc0f5});
  const add=(g,m,x,y,z,rx=0,ry=0,rz=0,s=1)=>{const o=mesh(g,m,x,y,z,rx,ry,rz,s);L.group.add(o);return o};
  /* ---- builders ---- */
  /** Sculpted face from (x0,z0) to (x1,z1), facing (dz,-dx). Strata ledges hold snow. h may be a function of 0..1. */
- const cliff=(x0,z0,x1,z1,y0,h,o={})=>{const len=Math.hypot(x1-x0,z1-z0),dx=(x1-x0)/len,dz=(z1-z0)/len,H=typeof h==='function'?h:()=>h,hm=Math.max(H(0),H(.5),H(1)),nx=Math.max(2,Math.round(len/.45)),ny=Math.max(2,Math.round(hm/.3)),P=[],K=[],U=[],I=[],a=col(o.ice?0x7cc4ee:0x8b7f86),b=col(o.ice?0xd6f2ff:0xb8a9a6),d=col(o.ice?0x3f86c4:0x5c5563),w=col(o.ice?0xf2fbff:0xf0f4fb),c=new THREE.Color();
+ const cliff=(x0,z0,x1,z1,y0,h,o={})=>{const len=Math.hypot(x1-x0,z1-z0),dx=(x1-x0)/len,dz=(z1-z0)/len,H=typeof h==='function'?h:()=>h,hm=Math.max(H(0),H(.5),H(1)),nx=Math.max(2,Math.round(len/.45)),ny=Math.max(2,Math.round(hm/.3)),P=[],K=[],U=[],I=[],a=col(o.ice?0x7cc4ee:0xa8948f),b=col(o.ice?0xd6f2ff:0xd2bcae),d=col(o.ice?0x3f86c4:0x857a90),w=col(o.ice?0xf2fbff:0xf0f4fb),c=new THREE.Color();
   for(let i=0;i<=nx;i++)for(let j=0;j<=ny;j++){const u=i/nx,s=u*len,v=j/ny,y=y0+v*H(u),X=x0+dx*s,Z=z0+dz*s,n=fbm(X*.45+3,y*.5,Z*.45),st=y*.85+n*2.2+noise(X*.2,Z*.2)*2,f=st-Math.floor(st),edge=(i&&j&&i<nx&&j<ny)?1:0,led=o.ice?fbm(X*.9,y*.6,Z*.9):1-ss(.0,.75,f)*.8,p=edge*(.03+(o.amp??.34)*(led*.6+n*.5));
-   P.push(X+dz*p,y,Z-dx*p);U.push(s,y);const g=fbm(X*1.3,y*1.6,Z*1.3);c.copy(a).lerp(b,ss(.35,.75,g)).lerp(d,ss(.55,.95,f)*.75*(o.ice?.5:1));if(!o.ice)c.lerp(w,Math.max(ss(.16,.05,f)*ss(.35,.55,noise(X*.8,y*.7,Z*.8)),ss(.82,.98,v)));else c.lerp(w,ss(.62,.8,g)*.8);K.push(c.r,c.g,c.b)}
+   P.push(X+dz*p,y,Z-dx*p);U.push(s,y);const g=fbm(X*1.3,y*1.6,Z*1.3);c.copy(a).lerp(b,ss(.35,.75,g)).lerp(d,ss(.55,.95,f)*.75*(o.ice?.5:1));if(!o.ice)c.lerp(w,Math.max(ss(.12,.05,f)*ss(.5,.6,noise(X*.8,y*.7,Z*.8))*.6,ss(.9,.99,v)));else c.lerp(w,ss(.62,.8,g)*.8);K.push(c.r,c.g,c.b)}
   for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const q=i*(ny+1)+j,r=q+ny+1;I.push(q,q+1,r,r,q+1,r+1)}
   const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(P,3));G.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));G.setAttribute('color',new THREE.Float32BufferAttribute(K,3));G.setIndex(I);G.computeVertexNormals();add(G,o.ice?vIce:vRock,0,0,0)};
  /** Puffy snow blanket whose top sits at y. */
@@ -118,6 +120,7 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
  /* ---- east: the chalet x 12..23, z -9..5; terrace over z -9..-2, gable over z -2..5 ---- */
  wall('z',12.1,-9,5,0,3.2,.36,LOG,[[-5.4,1.5,1,2.4],[-2,2.8,0,2.6],[2.4,1.5,1,2.4]],1);wall('x',-8.9,12,23,0,3.2,.36,LOG,[[16.4,2.8,0,2.6],[20.6,1.5,1,2.4]],1);wall('x',4.9,12,23,0,3.2,.36,LOG,[[18.6,2.8,0,2.6],[14.6,1.5,1,2.4]],1);
  wall('z',12.1,-9,5,3.5,3.4,.36,LOG,[[-6.4,1.5,1,2.4],[-3.2,2.6,0,2.6],[1.6,3,.9,2.6]],1);wall('x',-8.9,12,23,3.5,3.4,.36,LOG,[[14,1.5,1,2.4],[20,1.5,1,2.4]],1);wall('x',4.9,12,23,3.5,3.4,.36,LOG,[[15,1.5,1,2.4],[19.5,1.5,1,2.4]],1);
+ for(const y of[0,3.5]){wall('z',22.85,-9,5,y,y?3.4:3.2,.36,LOG,[[-6,1.5,1,2.4],[y?1:2.6,1.5,1,2.4]],1);win(22.95,y+1.7,-6,PI/2);win(22.95,y+1.7,y?1:2.6,PI/2)}   // the back wall was missing: white fog behind the hearth
  frame('z',12.1,-2,2.8,2.6,0,RED);frame('x',-8.9,16.4,2.8,2.6,0,RED);frame('x',4.9,18.6,2.8,2.6,0,RED);frame('z',12.1,-3.2,2.6,2.6,3.5,RED);
  for(const [z,y] of [[-5.4,1.7],[2.4,1.7],[-6.4,5.2],[.85,5.25],[2.35,5.25]])win(12.02,y,z,-PI/2);for(const [x,y] of [[20.6,1.7],[14,5.2],[20,5.2]])win(x,y,-9,PI);for(const [x,y] of [[14.6,1.7],[15,5.2],[19.5,5.2]])win(x,y,5,0);
  for(const [x,z] of [[12.1,-8.9],[12.1,4.9],[22.9,4.9],[22.9,-8.9]])for(let i=0;i<20;i++){const y=.17+i*.35;if(y<6.9)add(cyl(.2,.2,.75,12),i%2?LOG:LOGEND,x,y,z,i%2?PI/2:0,0,i%2?0:PI/2)}
@@ -172,9 +175,9 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
  /* ---- terrain beyond: snow slopes, forest, peaks ---- */
  const land=(x,z)=>{const dx=Math.max(Math.abs(x)-23,0),dz=Math.max(Math.abs(z)-20,0),d=Math.hypot(dx,dz),a=Math.atan2(z,x),base=z>19&&x<4&&x>-12?mix(9.2,2.2,cl((x+12)/16)):x<-12&&z>7?9.3:x<-20&&z>-7?6.7:5.4;
   const hill=mix(base,8+fbm(x*.035+5,z*.035)*15,ss(0,16,d)),r=1-Math.abs(noise(x*.017+3,z*.017+1)*2-1),pk=ss(48,135,d)*(24+78*Math.pow(r,1.5)*(.7+.5*noise(a*2.2+9,2))+fbm(x*.07,z*.07)*16+(1-Math.abs(noise(x*.05,z*.05+7)*2-1))*17*r)*(1-ss(190,240,d)*.35);return hill+pk+ss(1,9,d)*fbm(x*.16,z*.16)*2.4};
- {const na=160,nr=46,P=[],K=[],U=[],I=[],R=i=>{const t=i/nr;return .4*i+t*t*t*215},s0=col(0xf1f4fb),s1=col(0xd3dcf0),r0=col(0x8a7f8d),r1=col(0x6b6577),c=new THREE.Color();
-  for(let i=0;i<=nr;i++)for(let j=0;j<=na;j++){const a=j/na*2*PI,ca=Math.cos(a),sa=Math.sin(a),k=Math.min(23.05/Math.max(Math.abs(ca),1e-6),20.05/Math.max(Math.abs(sa),1e-6)),q=k+R(i),x=ca*q,z=sa*q,y=land(x,z),e=.9+q*.012,sl=Math.hypot(land(x+e,z)-y,land(x,z+e)-y)/e,n=fbm(x*.09,z*.09);
-   P.push(x,y-(i?0:.6),z);U.push(x,z);c.copy(s0).lerp(s1,n*.8).lerp(n>.5?r0:r1,ss(.95,1.5,sl+(n-.5)*.9)*ss(14,40,q-22));K.push(c.r,c.g,c.b)}
+ {const na=160,nr=46,P=[],K=[],U=[],I=[],R=i=>{const t=i/nr;return .4*i+t*t*t*215},s0=col(0xf6f7fb),s1=col(0xdbe3f3),r0=col(0xa08f98),r1=col(0x7d7488),warm=col(0xffd2a6),cool=col(0xb3bfe6),c=new THREE.Color(),sx=Math.sin(-.56)*.79,sz=Math.cos(-.56)*.79;
+  for(let i=0;i<=nr;i++)for(let j=0;j<=na;j++){const a=j/na*2*PI,ca=Math.cos(a),sa=Math.sin(a),k=Math.min(23.05/Math.max(Math.abs(ca),1e-6),20.05/Math.max(Math.abs(sa),1e-6)),q=k+R(i),x=ca*q,z=sa*q,y=land(x,z),e=.9+q*.012,sl=Math.hypot(land(x+e,z)-y,land(x,z+e)-y)/e,gx=(land(x+e,z)-y)/e,gz=(land(x,z+e)-y)/e,lit=(-gx*sx-gz*sz+.62)/Math.hypot(gx,gz,1),far=ss(26,70,q-22),n=fbm(x*.09,z*.09);
+   P.push(x,y-(i?0:.6),z);U.push(x,z);c.copy(s0).lerp(s1,n*.8).lerp(n>.5?r0:r1,ss(1.25,1.75,sl+(n-.5)*1.1)*ss(14,40,q-22)*.85).lerp(lit>.55?warm:cool,far*(lit>.55?ss(.55,.95,lit)*.75:ss(.55,.1,lit)*.6));K.push(c.r,c.g,c.b)}
   for(let i=0;i<nr;i++)for(let j=0;j<na;j++){const p=i*(na+1)+j,q=p+na+1;I.push(p,p+1,q,q,p+1,q+1)}
   const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(P,3));G.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));G.setAttribute('color',new THREE.Float32BufferAttribute(K,3));G.setIndex(I);G.computeVertexNormals();add(G,vSnow,0,0,0).castShadow=false}
  /* ---- pines: fat tiers with a snow coat ---- */
@@ -188,7 +191,7 @@ export default {id:'FrostLine',name:'Frost Line',blurb:'Ski down, ride the walls
   L.scatter(g,[[36,30],[46,18],[-38,24],[-44,-14],[30,-40],[8,-46],[-22,-44],[50,-10],[24,48],[-30,46]].map(([x,z],i)=>[x,land(x,z)-.5,z,Math.atan2(-x,-z),1.15+(i%3)*.2]))}
  /* ---- instanced trimmings ---- */
  {const g=group(mesh(rb(1.25,.13,.16,.05),DECK,0,.98,0),mesh(slab(1.25,.09,.09),DECK,0,.18,0),mesh(rb(.14,1.05,.14,.04),DARK,-.6,.5,0),mesh(rb(1.22,.09,.2,.04),PUFF,0,1.07,0));for(let i=0;i<4;i++)g.add(mesh(extrude([[-.1,0],[.1,0],[.06,.26],[.12,.42],[.06,.56],[.1,.76],[-.1,.76],[-.06,.56],[-.12,.42],[-.06,.26]],.03,0),DECK,-.36+i*.28,.2,0));L.scatter(g,rails)}
- {const g=group(mesh(rb(1.5,1.4,.1,.02),WARM,0,0,-.05),mesh(rb(1.7,.16,.3,.05),CREAM,0,.75,0),mesh(rb(1.8,.16,.42,.05),CREAM,0,-.75,.04),mesh(rb(1.7,.16,.38,.07),PUFF,0,-.63,.12),mesh(rb(.1,1.4,.3,.03),CREAM,0,0,-.04),mesh(rb(1.5,.1,.3,.03),CREAM,0,.1,-.04));for(const s of[-1,1]){g.add(mesh(rb(.16,1.5,.3,.05),CREAM,s*.78,0,0),mesh(rb(.62,1.5,.09,.04),RED,s*1.17,0,.16));for(let i=0;i<3;i++)g.add(mesh(slab(.46,.12,.06),CREAM,s*1.17,-.42+i*.42,.2))}
+ {const LIT=litGlass(1.05),g=group(mesh(new THREE.PlaneGeometry(1.5,1.4),LIT,0,0,.004),mesh(new THREE.PlaneGeometry(1.5,1.4),LIT,0,0,-.104,0,PI),mesh(rb(1.5,1.4,.1,.02),WARM,0,0,-.05),mesh(rb(1.7,.16,.3,.05),CREAM,0,.75,0),mesh(rb(1.8,.16,.42,.05),CREAM,0,-.75,.04),mesh(rb(1.7,.16,.38,.07),PUFF,0,-.63,.12),mesh(rb(.1,1.4,.3,.03),CREAM,0,0,-.04),mesh(rb(1.5,.1,.3,.03),CREAM,0,.1,-.04));for(const s of[-1,1]){g.add(mesh(rb(.16,1.5,.3,.05),CREAM,s*.78,0,0),mesh(rb(.62,1.5,.09,.04),RED,s*1.17,0,.16));for(let i=0;i<3;i++)g.add(mesh(slab(.46,.12,.06),CREAM,s*1.17,-.42+i*.42,.2))}
   L.scatter(g,wins)}
  L.scatter(mesh(lathe([[0,0],[.075,0],[.05,-.28],[.02,-.6],[0,-.72]].reverse(),6),ICE),icic);
  drift(-11.6,-6.45,-11.6,-.6,6);drift(-11.6,3.8,-11.6,7.8,4);drift(-11,12.6,3,12.6,13);drift(6.4,-19.6,22.6,-19.6,13);drift(22.6,-19,22.6,-9.4,8);drift(4.6,19.6,22.6,19.6,14);drift(22.6,6,22.6,19,10);drift(-22.6,-19,-22.6,-7,9);drift(-21.6,-19.6,-12.6,-19.6,7);drift(11.6,3.2,11.6,4.8,2);drift(12.4,5.4,16.4,5.4,4);drift(6.4,-19,6.4,-14.6,4);drift(-16.6,-6.9,-12.4,-6.9,4);

@@ -1,0 +1,5 @@
+import {start} from './lib.mjs';const D='/tmp/criticmodes/';
+const g=await start(`index.html?auto=Castle&mode=rounds&bots=7&diff=brutal`);const p=g.p;await p.keyboard.press('KeyH');
+for(const c of[0x3fc16b,0xffc93a,0x35d0e0,3])console.log(await p.evaluate(async c=>{await M_play({mode:'rounds',map:'Castle',bots:7,difficulty:'brutal',target:5,char:'Duck',team:c});const t=G.actors.map(a=>a.teamName);const me=G.me,b=new M.bot.Bot(me,'normal');run(200,1/30,()=>{if(G.phase==='play'&&me.alive&&!me.bot)me.bot=b;if(G.match?.draft&&me._m.hand)M.mat.pickCard(me,me._m.hand[1]);return !G.match._done});return t.join(' ')+' | '+new Set(t).size+' colours, '+G.phase+' '+G.match.time.toFixed(0)+' s'},c));
+await p.evaluate(async()=>{await M_play({mode:'practice',map:'Castle',bots:3,difficulty:'easy',target:5,char:'Duck',team:0});let h=0;const me=G.me,b=new M.bot.Bot(me,'brutal');bus.on('hit',e=>{if(e.a===me&&e.v.pos.distanceTo(me.pos)<9)h=1});run(90,1/30,()=>{if(G.phase==='play'&&!me.bot)me.bot=b;return !h})});await g.shot(D+'z_hit.jpg');
+console.log(g.flush().filter(l=>!/404|Failed to (fetch|load)/.test(l)));await g.b.close();

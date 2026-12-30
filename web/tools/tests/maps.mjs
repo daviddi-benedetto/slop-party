@@ -1,0 +1,4 @@
+import {start} from './lib.mjs';const D='/tmp/criticmodes/';
+const g=await start(`index.html?auto=NeonYard&mode=rounds&bots=5&diff=normal`);const p=g.p;
+for(const map of ['NeonYard','FrostLine','Suburb','Stadium']){console.log(map,await p.evaluate(async map=>{await M_play({mode:'rounds',map,bots:6,difficulty:'normal',target:10,char:'Frog',team:2});const me=G.me,b=new M.bot.Bot(me,'brutal');let hit=0;const off=bus.on('hit',e=>{if(e.a===me&&e.v.pos.distanceTo(me.pos)<11&&e.kind==='bullet')hit=1});run(90,1/30,()=>{if(G.phase==='play'&&me.alive&&!me.bot)me.bot=b;if(G.match?.draft&&me._m.hand)M.mat.pickCard(me,me._m.hand[1]);return !hit});off();return[G.time.toFixed(0),hit]},map));await g.shot(D+'p_'+map+'.jpg')}
+console.log(g.flush().filter(l=>!/404|Failed to (fetch|load)/.test(l)));await g.b.close();

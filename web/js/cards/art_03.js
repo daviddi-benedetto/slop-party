@@ -68,7 +68,8 @@ export default {
   for(const a of [-.36,-.33])g.add(mesh(k.extrude(arc(a-.006,a+.006,R-.34,R+.34),.35,.012),plastic(C.steel)));
   const put=(a,z,r)=>{const b=round(k,r,.62,ti,br);b.position.set(Math.cos(a)*(R-.29)-R,Math.sin(a)*(R-.29),z);b.rotation.z=a-P/2;g.add(b)};
   for(let i=0;i<5;i++)put(-.262+i*.085,.066,.088);put(.262,0,.115);
-  const h=group(mesh(new T.TorusGeometry(.52,.03,10,64),plastic(C.white)));[-.15,1.3,3.45].forEach((a,i)=>{const s=mesh(k.extrude(k.star(.2,.11),.06,.035),plastic(YEL),.52*Math.cos(a),.52*Math.sin(a),0);s.rotation.set(-1.25,0,0);s.rotation.order='XYZ';h.add(s)});
+  const mag=group(...g.children.slice());mag.scale.set(1.42,.9,1.42);g.add(mag);
+  const h=group(mesh(new T.TorusGeometry(.66,.04,10,64),plastic(C.white)));[-.2,1.45,3.4].forEach((a,i)=>{const s=mesh(k.extrude(k.star(.3,.16),.08,.045),plastic(YEL),.66*Math.cos(a),.66*Math.sin(a),0);s.rotation.set(-1.25,0,0);s.rotation.order='XYZ';h.add(s)});
   h.rotation.set(P/2-.32,.16,0);h.position.set(-.12,.98,0);g.add(h);g.rotation.z=-.12;return k.bake(g)}},
  // Speedometer from hell, needle buried in the red
  SpeedDemon:{rarity:'rare',build(k){const {C,mesh,group,plastic,metal,matte,THREE:T}=k,red=plastic(RED),g=group();

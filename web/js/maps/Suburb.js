@@ -1,6 +1,6 @@
 // Suburb: a toy street at golden hour. Two whole houses to run through, a pool, a treehouse with a slide, a bus to climb.
-import {THREE,C,mesh,rbox,cyl,cylZ,ball,cap,torus,cone,lathe,extrude,tube,group,mat,plastic,matte,metal,glow,glass} from '../kit.js';
-import {rng} from '../util.js';
+import {THREE,C,mesh,rbox,cyl,cylZ,ball,cap,torus,cone,lathe,extrude,tube,group,mat,plastic,matte,metal,glow,glass,canvasTex} from '../kit.js';
+import {rng} from '../util.js';import {ivy,ivyProto,tuft,picture} from './extras.js';
 const PI=Math.PI,H=PI/2;
 /** Lumpy leaf ball: smooth normals, soft bulges. */
 function leaf(r,seed=1,n=16){const g=new THREE.SphereGeometry(r,n,n*.65|0),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)/r,y=p.getY(i)/r,z=p.getZ(i)/r,k=1+.1*Math.sin(x*5+seed)*Math.cos(z*5+seed*2)+.07*Math.sin(y*7+x*4+seed*3);p.setXYZ(i,x*r*k,y*r*k*.88,z*r*k)}g.computeVertexNormals();return g}
@@ -57,13 +57,14 @@ export default {id:'Suburb',name:'Suburb',blurb:'Two houses, one pool, no quiet 
   const wall=(ax,c,a0,a1,y,h,ops,om,im,out,trim,acc)=>{
    const put=(a,b,y0,y1)=>{if(b-a<.02||y1-y0<.02)return;for(const [off,t,m] of[[-.1,.2,om],[-.25,.1,im]]){const mid=(a+b)/2,q=c+out*off,k=ax==='x'?L.box(mid,y0,q,b-a,y1-y0,t,m,{r:0}):L.box(q,y0,mid,t,y1-y0,b-a,m,{r:0}),u=k.geometry.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)+mid,u.getY(i)+y0)}};
    const P=(a,yy,w,hh,t,m,off=-.15,o={})=>ax==='x'?V(a,yy,c+out*off,w,hh,t,m,o):V(c+out*off,yy,a,t,hh,w,m,o);
-   let at=a0;for(const [m,w,k] of[...ops].sort((p,q)=>p[0]-q[0])){const lo=y+({w:1,o:.4}[k]||0),hi=y+({w:2.5,o:2.6,d:2.55,p:2.75}[k]),a=m-w/2,b=m+w/2;put(at,a,y,y+h);put(a,b,y,lo);put(a,b,hi,y+h);at=b;
+   const panel=(a,b,t)=>{if(b-a<.25||t<.2)return;const h2=Math.min(.95,t-.02),m=(a+b)/2;P(m,y,b-a,h2,.03,trim,-.31);P(m,y,b-a,.2,.05,trim,-.32);if(t>1.2)P(m,y+h2,b-a,.09,.07,trim,-.325)};   // white panelling indoors
+   let at=a0;for(const [m,w,k] of[...ops].sort((p,q)=>p[0]-q[0])){const lo=y+({w:1,o:.4}[k]||0),hi=y+({w:2.5,o:2.6,d:2.55,p:2.75}[k]),a=m-w/2,b=m+w/2;put(at,a,y,y+h);panel(at,a,h);put(a,b,y,lo);put(a,b,hi,y+h);panel(a,b,lo-y);at=b;
     for(const s of[-1,1])P(m+s*(w/2+.02),lo,.16,hi-lo+.06,.44,trim);P(m,hi-.06,w+.5,.2,.5,trim);if(lo>y)P(m,lo-.1,w+.4,.14,.56,trim);
     if(k==='w'){P(m,lo,w,hi-lo,.05,gl,-.15,{shadow:false});P(m,lo,.08,hi-lo,.1,trim);P(m,(lo+hi)/2-.04,w,.08,.1,trim);ax==='x'?L.block(m,lo,c-out*.15,w,hi-lo,.3):L.block(c-out*.15,lo,m,.3,hi-lo,w);
      for(const s of[-1,1]){P(m+s*(w/2+.42),lo-.04,.62,hi-lo+.1,.09,acc,.05);for(let i=0;i<5;i++)P(m+s*(w/2+.42),lo+.14+i*.26,.44,.12,.05,acc,.1)}
      P(m,lo-.42,w+.1,.3,.36,plastic(C.wood),.2);for(let i=0;i<6;i++){const p=m-w/2+.15+i*(w-.3)/5,f=mesh(leaf(.17,i,8),i%3?matte([C.red,C.yellow][i%2]):matte(LEAF[1]));ax==='x'?f.position.set(p,lo-.05,c+out*.22):f.position.set(c+out*.22,lo-.05,p);L.group.add(f)}}
     if(k==='d'&&y<1){P(m+w/2+w*.42,.06,w*.8,2.4,.1,acc,.08);P(m+w/2+w*.42,1.4,w*.5,.75,.06,trim,.14);P(m+w/2+w*.42,.35,w*.5,.75,.06,trim,.14);P(m+w/2+w*.74,1.12,.1,.1,.1,metal(C.gold),.18)}}
-   put(at,a1,y,y+h)};
+   put(at,a1,y,y+h);panel(at,a1,h)};
   const rail=(x0,z0,x1,z1,y,m=white)=>{const l=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(l/.42)),a=Math.abs(x1-x0)>.1;V((x0+x1)/2,y+.92,(z0+z1)/2,a?l+.1:.14,.1,a?.14:l+.1,m);V((x0+x1)/2,y+.12,(z0+z1)/2,a?l:.08,.07,a?.08:l,m);for(let i=0;i<=n;i++){const k=i/n,big=i%4===0;V(x0+(x1-x0)*k,y,z0+(z1-z0)*k,big?.13:.07,big?1.06:.95,big?.13:.07,m)}L.block((x0+x1)/2,y,(z0+z1)/2,a?l:.12,1,a?.12:l)};
   const post=(x,z,y0,y1,m=white)=>{L.box(x,y0,z,.26,y1-y0,.26,m);V(x,y0,z,.4,.22,.4,m);V(x,y1-.2,z,.4,.2,.4,m)};
   // ---- House A (west): brick and cream, terracotta gable roof
@@ -118,7 +119,10 @@ export default {id:'Suburb',name:'Suburb',blurb:'Two houses, one pool, no quiet 
   const rug=(x,y,z,w,d,c,c2)=>{V(x,y,z,w,.03,d,mat(c,{rough:1}),{r:.01});V(x,y+.01,z,w-.5,.03,d-.5,mat(c2,{rough:1}),{r:.01});V(x,y+.02,z,w-.8,.03,d-.8,mat(c,{rough:1}),{r:.01})};rug(-8.6,.05,-3.4,4,2.6,C.navy,C.cream);rug(8.4,.05,3,4,2.4,C.coral,C.cream);rug(-9,3.5,2,3,2.6,C.amber,C.cream);rug(9,3.5,1.2,3,2.6,C.teal,C.cream);
   // pale ceilings and warm hanging lamps keep the rooms bright
   const cl=mat(0xfff3dc,{rough:.95,emissive:0xffe2b8,glow:.12});for(const [x,z,w,d] of[[-10.75,0,10.8,11.3],[-17.45,-4.15,2.4,3],[-17.45,4.55,2.4,2.2],[10.75,0,10.8,11.3],[17.45,-4.55,2.4,2.2],[17.45,4.15,2.4,3]])V(x,3.14,z,w,.06,d,cl);V(-12,6.84,0,13.4,.06,11.4,cl);V(12,6.64,0,13.4,.06,11.4,cl);
-  for(const [x,y,z] of[[-9,3.14,.6],[9,3.14,.4],[-9,6.84,.6],[9,6.64,.4]]){L.add(group(mesh(cyl(.02,.02,.4,6),matte(C.charcoal),0,-.2,0),mesh(lathe([[.05,-.34],[.16,-.4],[.36,-.62],[.33,-.62]],18),plastic(C.amber)),mesh(ball(.15,12),glow(0xffe2a0,1.1),0,-.55,0)),x,y,z);L.light(x,y-1.5,z,0xffe0b4,11,13)}
+  for(const [x,y,z] of[[-9,3.14,.6],[9,3.14,.4],[-9,6.84,.6],[9,6.64,.4]]){L.add(group(mesh(cyl(.02,.02,.4,6),matte(C.charcoal),0,-.2,0),mesh(lathe([[.05,-.34],[.16,-.4],[.36,-.62],[.33,-.62]],18),plastic(C.amber)),mesh(ball(.15,12),glow(0xffe2a0,1.1),0,-.55,0)),x,y,z);L.light(x,y-1.15,z,0xffdcae,6.5,13)}
+  // pictures on the walls
+  [[-5.31,1.95,-.4,-H,0,1.2],[-9.75,1.95,5.69,PI,1,.9],[-9.3,1.95,-5.69,0,2,1.2],[-14.6,1.95,-5.69,0,3,.9],[-11.86,1.95,1.5,H,2,1.3],[-12.14,1.95,1.6,-H,3,1],[-14.3,5.4,5.69,PI,2,1.2],[-9.7,5.4,5.69,PI,0,1.1],[-14.2,5.4,-5.69,0,1,1],[-5.31,5.4,-.4,-H,3,1],
+   [5.31,1.95,.65,H,1,1.1],[5.31,1.95,-4.3,H,3,.9],[9.8,1.95,-5.69,0,0,1.2],[9.4,1.95,5.69,PI,2,1],[14.7,1.95,5.69,PI,3,.9],[12.14,1.95,-1,H,0,1.1],[11.86,1.95,-1.6,-H,2,1.3],[5.31,5.4,.2,H,2,1.2],[12.3,5.4,5.69,PI,1,1],[10.2,5.4,-5.69,0,3,.9],[14.7,5.4,-5.69,0,0,1.1],[12.46,5.4,2,-H,1,1]].forEach(([x,y,z,ry,i,w])=>L.add(picture(i,w,i%2?0xffb52e:0x7a4a2a),x,y,z,{ry}));
   // roof terrace
   A(parasol(C.red,C.cream),15.6,7,2.8,0,false);L.cyl(15.6,7,2.8,.08,2.6,white,{n:8});A(lounger(C.teal),14.2,7,3.6,PI*.9);A(lounger(C.teal),17.2,7,3.6,PI*1.1);L.box(16.8,7,-3.4,3.2,1.1,1.2,bd2);V(16.8,8.1,-3.4,3.4,.12,1.4,plastic(C.wood));L.box(7.2,7,3.6,2.4,.75,1,plastic(C.wood));
   // ---- Pool
@@ -147,7 +151,7 @@ export default {id:'Suburb',name:'Suburb',blurb:'Two houses, one pool, no quiet 
   A(bus(),-10.5,.03,15.6,0,false);L.block(-10.5,0,15.6,9.4,3.15,2.6);A(creamTruck(),11.4,.03,15.9,PI,false);L.block(12.1,0,15.9,3.7,2.9,2.3);L.block(9.65,0,15.9,1.6,2,2.2);
   const cars=[[4.6,12.7,0,C.blue],[19,12.8,.12,C.red],[-20.3,12.7,PI,C.lime],[-40,13,0,C.coral],[38,16,PI,C.teal],[52,13,0,C.amber]];for(const [x,z,ry,c] of cars){L.add(car(c),x,.03,z,{ry});if(Math.abs(x)<24){L.block(x,0,z,4.3,1.08,1.9,ry);L.block(x-.1,0,z,1.9,1.72,1.5,ry)}}
   // ---- Edges: tall smooth fences to wall run on; the street ends at a striped barrier and runs on to the hills
-  const fA=S('planks',0xffffff),fB=S('brick',0xd98d6c),cap2=(x,y,z,w,d,m)=>V(x,y,z,w,.24,d,m,{r:.08});
+  const fA=S('planks',0xfff0cf,{scale:.62}),fB=S('brick',0xd98d6c),cap2=(x,y,z,w,d,m)=>V(x,y,z,w,.24,d,m,{r:.08});
   L.box(0,0,20.3,47,4.8,.6,fB,{r:.02});cap2(0,4.8,20.3,47.4,.95,cream);for(let x=-22;x<23;x+=5.5){V(x,0,20.75,1,5.2,.7,fB,{r:.02});V(x,5.2,20.6,1.2,.3,1.2,cream,{r:.1});L.add(mesh(ball(.42,16),cream),x,5.85,20.6)}
   L.box(0,0,-20.3,47,4.8,.4,fA,{r:.02});cap2(0,4.8,-20.3,47.2,.7,white);for(const s of[-1,1]){L.box(s*23.2,0,-5.1,.4,5,30.8,fA,{r:.02});cap2(s*23.2,5,-5.1,.7,31,white);L.box(s*23.2,0,19.3,.4,5,2.2,fA,{r:.02});cap2(s*23.2,5,19.3,.7,2.4,white);for(let z=-20;z<11;z+=3.4)V(s*23.45,0,z,.5,5.5,.4,white);
    const hz=S('hazard',0xffffff);L.box(s*23.2,.5,14.3,.36,.7,7.4,hz,{r:.06});L.box(s*23.2,1.45,14.3,.36,.4,7.4,white,{r:.06});for(const z of[11.2,14.3,17.4]){L.box(s*23.2,0,z,.6,2,.5,plastic(C.orange),{r:.08});L.add(mesh(ball(.2,12),glow(0xffa030,1.4)),s*23.2,2.15,z)}
@@ -165,6 +169,18 @@ export default {id:'Suburb',name:'Suburb',blurb:'Two houses, one pool, no quiet 
   [C.red,C.yellow,C.pink].forEach((c,k)=>L.scatter(group(mesh(cyl(.02,.02,.34,5),matte(0x4f8f3c),0,.17,0),mesh(leaf(.12,k,7),matte(0x5fa03a),0,.08,0),mesh(leaf(.11,k+3,8),plastic(c),0,.38,0,0,0,0,[1,.6,1]),mesh(ball(.045,6),plastic(C.amber),0,.45,0)),fl.filter((_,i)=>i%3===k)));
   L.scatter(lamp(),[[-15.5,0,18.3,H,1],[0,0,18.3,H,1],[15.5,0,18.3,H,1],[-6.5,0,10.8,-H,1],[8,0,10.8,-H,1]]);for(const [x,z] of[[-15.5,18.3],[0,18.3],[15.5,18.3],[-6.5,10.8],[8,10.8]])L.block(x,0,z,.24,4,.24);
   for(const [x,z] of[[-13.4,10.4],[14,10.4]])L.add(mailbox(),x,0,z,{ry:PI});L.add(hydrant(),2.2,.05,18.2,{collide:'box'});L.add(hydrant(),-22,.05,10.4,{collide:'box'});
+  // climbing roses on the fences, wild grass and daisies along every edge, and an old painted advert on the bricks
+  {const q=rng(31),A=[],B=[],D=[],g=(k,...a)=>ivy(q,...a).forEach((p,i)=>(i%4?A:k?B:D).push(p));
+   for(const[x,w]of[[-20,3.4],[-8.2,3],[14.6,4.4],[21,3]])g(0,x-w/2,19.98,x+w/2,19.98,.05,4.6,PI,w*13|0);for(const[x,w]of[[-20,3.6],[-5,4],[2.6,3],[13.6,3],[21.4,2.6]])g(1,x-w/2,-20.08,x+w/2,-20.08,.05,4.4,0,w*12|0);for(const s of[-1,1])for(const z of[-17,-6,5])g(s>0,s*22.98,z-2,s*22.98,z+2,.05,4.5,-s*H,44);
+   L.scatter(ivyProto(),A);L.scatter(ivyProto(0xe8574a),B);L.scatter(ivyProto(0xffc53a),D);
+   const T=[];for(let i=0;i<150;i++)T.push([-22.6+q()*45,0,i%2?19.75-q()*.75:-19.85+q()*1.1,q()*6,.75+q()*.7]);for(let i=0;i<90;i++)T.push([(i%2?1:-1)*(22.75-q()*1),0,-19+q()*28,q()*6,.75+q()*.7]);for(let i=0;i<70;i++){const x=-4+q()*8.6,z=-18.5+q()*8;if(Math.abs(x+3.5)>2.7)T.push([x,0,z,q()*6,.6+q()*.5])}
+   for(let i=0;i<60;i++)T.push([(i%2?1:-1)*(2.1+q()*2.4),0,.2+q()*8,q()*6,.6+q()*.5]);
+   L.scatter(tuft(),T.filter((_,i)=>i%3===0));L.scatter(tuft(0xfffaf0),T.filter((_,i)=>i%3===1));L.scatter(tuft(C.yellow),T.filter((_,i)=>i%6===2));L.scatter(tuft(C.pink),T.filter((_,i)=>i%6===5));
+   const ad=canvasTex(1024,320,(g,w,h)=>{const go=()=>{g.clearRect(0,0,w,h);g.fillStyle='#2c7f86';g.beginPath();g.roundRect(8,8,w-16,h-16,30);g.fill();g.strokeStyle='#ffe9bd';g.lineWidth=9;g.beginPath();g.roundRect(26,26,w-52,h-52,20);g.stroke();
+     g.fillStyle='#ffb52e';g.beginPath();g.roundRect(70,92,190,170,44);g.fill();g.fillStyle='#ffe9bd';g.beginPath();g.roundRect(60,70,210,44,18);g.fill();g.fillStyle='#8a4a1e';g.beginPath();for(let i=0;i<6;i++)g.lineTo(165+Math.cos(i*1.047)*46,182+Math.sin(i*1.047)*46);g.fill();g.fillStyle='#ffd98a';g.beginPath();g.ellipse(100,180,11,44,0,0,7);g.fill();
+     g.textAlign='center';g.textBaseline='middle';g.fillStyle='#16444a';g.font='134px "Lilita One",sans-serif';g.fillText('BIG HONEY',648,140,640);g.fillStyle='#ffe9bd';g.fillText('BIG HONEY',640,132,640);g.fillStyle='#ffc53a';g.font='600 50px Fredoka,sans-serif';g.fillText('The sticky one. Since Tuesday.',640,236,620);
+     g.globalCompositeOperation='destination-out';const e=rng(4);for(let i=0;i<260;i++){g.fillStyle=`rgba(0,0,0,${.1+e()*.5})`;g.beginPath();g.ellipse(e()*w,e()*h,3+e()*26,2+e()*7,e()*3,0,7);g.fill()}g.globalCompositeOperation='source-over'};go();document.fonts?.load?.('60px "Lilita One"').then(()=>{go();ad.needsUpdate=true}).catch(()=>{})});
+   const nm=fB.normalMap?.clone();if(nm){nm.repeat.multiply(new THREE.Vector2(11,3.44));nm.needsUpdate=true}const p=mesh(new THREE.PlaneGeometry(11,3.44),new THREE.MeshStandardMaterial({map:ad,transparent:true,opacity:.9,roughness:.85,normalMap:nm||null,polygonOffset:true,polygonOffsetFactor:-2,depthWrite:false}),.2,2.5,19.985,0,PI);p.castShadow=false;L.group.add(p)}
   // ---- Neighbourhood beyond the fences, hills
   [[0xffd9a0,0xc9573d,C.teal,[[-17,28.5,.1],[31,3,H],[-34,-14,H],[8,-30,0],[44,28,-.1],[-58,29,0]]],[0xbfe0ea,0x4a6d92,C.coral,[[0,29,-.05],[-33,1,H],[34,-16,H],[-14,-31,.1],[-42,28,0],[62,29,.1]]],[0xf6c4b0,0x7a5a4c,C.navy,[[17,28.5,0],[26,-31,-.1],[-36,-32,.4],[60,0,H],[-60,-2,H],[-78,30,0]]]].forEach(([w,rf,d,p])=>p.forEach(([x,z,ry])=>L.add(farHouse(w,rf,d),x,-.05,z,{ry,s:1.05})));
   for(let i=0;i<13;i++){const a=i/13*6.283+.2,d=165+(i%3)*28,s=46+(i*17%5)*9,m=mesh(leaf(s,i,24),matte([0x8dbb58,0x7aab56,0xa2c766][i%3]),Math.cos(a)*d,-8,Math.sin(a)*d,0,0,0,[1.25,.55+(i%4)*.09,1]);m.castShadow=false;L.group.add(m)}

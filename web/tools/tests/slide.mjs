@@ -1,0 +1,8 @@
+import {start} from './lib.mjs';const D='/tmp/criticmodes/';
+const g=await start(`index.html?auto=Stadium&mode=practice&bots=1&diff=easy`);const p=g.p,K=p.keyboard;await p.mouse.click(480,300);await p.waitForTimeout(150);
+const ev=c=>p.evaluate(c=>{const a=G.me;a.pos.set(0,.05,8);a.vel.set(0,0,0);a.yaw=0;run(.2,1/60);return 0},c),st=()=>p.evaluate(()=>[G.me.crouch,G.me.slide.on,G.me.lowCeiling,+Math.hypot(G.me.vel.x,G.me.vel.z).toFixed(1),G.me.pos.toArray().map(v=>+v.toFixed(1)).join(' '),G.me.intent.crouch]);
+await ev();await K.down('w');await K.down('Shift');await p.evaluate(()=>run(.5,1/60));console.log('sprint',await st());await K.down('c');await p.evaluate(()=>run(.15,1/60));console.log('slide',await st());await K.up('c');await p.evaluate(()=>run(1.6,1/60));console.log('after',await st());await K.up('w');await K.up('Shift');await p.evaluate(()=>run(.4,1/60));console.log('stop',await st());
+await K.down('c');await p.evaluate(()=>run(.4,1/60));console.log('crouch',await st());await K.up('c');await p.evaluate(()=>run(.4,1/60));console.log('up',await st());
+// duel pictures: a rival 6 m ahead, shoot him in the body and head
+console.log(await p.evaluate(()=>{const v=G.actors[1],me=G.me;v.bot=null;const o=[];for(const [n,dy,dx] of[['level centre',0,0],['level 25cm off',0,.25],['chest',-.5,0]]){me.pos.set(0,.05,8);me.vel.set(0,0,0);v.pos.set(dx,.05,2);v.vel.set(0,0,0);v.protect=0;v.hp=100;run(.1);v.pos.set(dx,.05,2);const h=G.world.actorRay(me.pos.clone().add({x:0,y:me.eye,z:0}),me.pos.clone().set(0,dy/6,-1).normalize(),50,me,.12);o.push([n,h&&h.actor===v,h?.head])}return o}));
+console.log(g.flush().filter(l=>!/404|Failed to (fetch|load)/.test(l)));await g.b.close();

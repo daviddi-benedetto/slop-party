@@ -1,0 +1,14 @@
+import {start} from './lib.mjs';const map=process.argv[2]||'Castle';const D='/tmp/criticmodes/';
+const g=await start(`index.html?auto=${map}&mode=rounds&bots=5&diff=normal&target=5`);
+await g.p.evaluate(()=>{self.when=(cond,max=60)=>{let r=false;run(max,1/30,()=>{if(cond()){r=true;return false}});return r};self.brain=new M.bot.Bot(G.me,'brutal');self.flag={};for(const n of['shot','hit','ko','draft','spawn'])bus.on(n,e=>{flag[n]={e,t:G.time}});M.snd['sfx/ui'];});
+const prog=()=>g.p.evaluate(()=>[G.renderer.info.programs.length,G.renderer.info.memory.geometries,G.renderer.info.memory.textures]);
+console.log('prog0',await prog());await g.shot(D+'a_count.jpg');console.log('prog count',await prog());
+await g.p.evaluate(()=>{when(()=>G.phase==='play');run(.1);G.me.bot=brain});await g.shot(D+'a_go.jpg');
+console.log(await g.p.evaluate(()=>{const r=when(()=>flag.hit&&flag.hit.e.a===G.me&&G.time-flag.hit.t<.02&&flag.hit.e.v.alive,80);return[r,G.time,G.me.hp]}));await g.shot(D+'a_hit.jpg');console.log('prog hit',await prog());
+console.log(await g.p.evaluate(()=>{const r=when(()=>flag.ko&&flag.ko.e.a===G.me&&G.time-flag.ko.t<.02,120);run(.12,1/60);return[r,G.time,G.phase]}));await g.shot(D+'a_ko.jpg');console.log('prog ko',await prog());
+console.log(await g.p.evaluate(()=>{G.me.bot=null;for(const k in G.me.intent)G.me.intent[k]=typeof G.me.intent[k]==='number'?0:false;G.me.intent.slot=-1;const r=when(()=>!G.me.alive,120);run(.2,1/60);return[r,G.time,G.phase]}));await g.shot(D+'a_dead.jpg');
+console.log(await g.p.evaluate(()=>{const r=when(()=>G.draft,10);run(1.2,1/60);return[r,G.draft?.hand,G.phase]}));await g.p.waitForTimeout(1500);await g.shot(D+'a_draft.jpg');console.log('prog draft',await prog());
+await g.p.keyboard.press('Digit2');console.log(await g.p.evaluate(()=>{run(.3,1/60);const c=[G.me.cards.slice(),G.me.gun,G.me.alive,G.me.respawn];when(()=>G.me.alive,10);run(.4,1/60);return[c,G.me.alive]}));await g.shot(D+'a_back.jpg');
+console.log(await g.p.evaluate(()=>{G.me.bot=brain;brain.reset();const r=when(()=>{if(G.draft&&G.me._m.hand)M.mat.pickCard(G.me,G.me._m.hand[0]);return G.phase==='over'},300);run(.7,1/60);return[r,G.time,G.phase]}));await g.shot(D+'a_final.jpg');
+console.log(await g.p.evaluate(()=>{when(()=>G.match._done,5);run(4,1/60);return G.phase}));await g.p.waitForTimeout(2000);await g.shot(D+'a_results.jpg');console.log('prog end',await prog());
+console.log(g.flush().filter(l=>!/404|Failed to (fetch|load)/.test(l)));await g.b.close();

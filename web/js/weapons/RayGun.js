@@ -8,7 +8,7 @@ export default {id:'RayGun',name:'Ray Gun',desc:'Green plasma rings that splash\
  proj:{kind:'bolt',color:0x46ff36,speed:65,radius:.1,length:.9,life:2.5,explode:1.6,trail:{color:0x46ff36,width:.085,life:.24},
   build(k){const {torus,ball,mesh,glow,group}=k,hot=glow(0xc8ffb0,3),g=glow(GREEN,2.6);                 // a hot bead pushing three smoke rings of plasma
    return group(mesh(ball(.042,14),hot,0,0,-.05,0,0,0,[1,1,1.7]),mesh(torus(.088,.019,26),g,0,0,-.03),mesh(torus(.064,.014,22),g,0,0,.07),mesh(torus(.042,.01,18),g,0,0,.15))}},
- hip:[.148,-.15,-.335],hipRot:[.02,.12,.06],adsDist:.36,zoom:.8,kick:1.25,
+ hip:[.148,-.15,-.335],hipRot:[.02,.12,.06],adsDist:.46,zoom:.8,kick:1.25,
  build(k){const {C,THREE,cylZ,ball,lathe,tube,mesh,group,plastic,mat,glow,glass,bake,canvasTex}=k,V=THREE.Vector3,V2=THREE.Vector2,PI=Math.PI,
    rbox=(w,h,d,r)=>k.rbox(w,h,d,r,2),torus=(R,r,n=32)=>new THREE.TorusGeometry(R,r,8,n),cap=(r,l,n=8)=>new THREE.CapsuleGeometry(r,l,3,n),extrude=(p,d,b)=>k.extrude(p,d,b,2);   // lighter versions: this gun has many small parts
   const red=plastic(0xdb2a20),brass=mat(BRASS,{rough:.26,metal:.78}),dark=plastic(C.charcoal),cream=plastic(C.cream),lit=mat(0x067a1c,{emissive:0x06ff2c,glow:.7,rough:.35}),stat=new THREE.Group();

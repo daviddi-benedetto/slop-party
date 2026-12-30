@@ -83,7 +83,7 @@ function lobes(N){const base=new THREE.IcosahedronGeometry(1,4),g=new THREE.Inst
     A[2].array[o4]=B[e+12];A[2].array[o4+1]=B[e+13];A[2].array[o4+2]=B[e+14];A[2].array[o4+3]=u;A[3].array[o4]=B[e+11];A[3].array[o4+1]=B[e+10];w++}
    n=w;g.instanceCount=n;o.visible=n>0;for(const x of A){x.clearUpdateRanges();x.addUpdateRange(0,n*4);x.needsUpdate=true}}}}
 /** A toy model drawn many times: each material of the model becomes one instanced mesh. */
-class Pool{constructor(g,N=64,shade=true){this.N=N;this.n=0;this.parts=[];const add=o=>{o.updateMatrix();o.children.forEach(add);if(!o.isMesh||o.isInstancedMesh)return;let w=o.matrix.clone();for(let p=o.parent;p&&p!==root;p=p.parent)w.premultiply(p.matrix);const geo=o.geometry.clone().applyMatrix4(w);
+class Pool{constructor(g,N=64,shade=true){this.N=N;this.n=0;this.parts=[];this.nose=-new THREE.Box3().setFromObject(g).min.z;const add=o=>{o.updateMatrix();o.children.forEach(add);if(!o.isMesh||o.isInstancedMesh)return;let w=o.matrix.clone();for(let p=o.parent;p&&p!==root;p=p.parent)w.premultiply(p.matrix);const geo=o.geometry.clone().applyMatrix4(w);
    const m=new THREE.InstancedMesh(geo,o.material,N);m.count=0;m.visible=false;m.frustumCulled=false;m.castShadow=shade&&!o.material.transparent&&!(o.material.emissiveIntensity>1&&o.material.emissive?.getHex());m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.parts.push(m);scene.add(m)};
    const root=K.bake(g instanceof THREE.Group?g:group(g));root.children.forEach(add);pools.push(this)}
  put(m){if(this.n<this.N){const i=this.n++;for(const p of this.parts)p.setMatrixAt(i,m)}}
@@ -160,22 +160,25 @@ function warm(){for(const d of Object.values(WEAPONS)){const k=d.proj?.kind;if(d
  for(const x of[D,R,L])x.o.visible=true;D.o.geometry.instanceCount=L.o.geometry.instanceCount=1;for(const m of lens){m.visible=true;m.scale.setScalar(1e-4)}}
 /** First sight of a shot: decide its look once. Shot sizes and the muzzle offset (p.off) come from combat.js. */
 function adopt(p){const d=p.def,pr=d.proj||{},o=p.owner,kind=p.kind||pr.kind||'bolt',R0=pr.radius||.07,tint=p.reflected?o?.team:undefined;   // a shot that was sent back wears the colour of whoever sent it
- const v={id:p.id,def:d,owner:o,kind,look:lookOf(p,o,d),last:p.pos.clone(),q:new THREE.Quaternion(),dist:p.dist||0,emit:0,emit2:0,tx:0,fz:0,spin:R01()*TAU,wake:null,age:0,col:col(tint??pr.color??0xffb52e),stuck:0,seed:R01()*50};
+ const v={id:p.id,def:d,owner:o,kind,look:lookOf(p,o,d),last:p.pos.clone(),q:new THREE.Quaternion(),dist:p.dist||0,emit:0,emit2:0,tx:0,fz:0,spin:R01()*TAU,wake:null,age:0,fly:p.vel.clone().normalize(),col:col(tint??pr.color??0xffb52e),stuck:0,seed:R01()*50};
  v.k=clamp((p.radius||R0)/R0,.3,6);v.r=R0*v.k;const w=v.wake=freshWake();if(w){w.mine=!!o?.isMe;w.look=v.look;w.r=v.r;w.k=v.k;w.main=pr.trail||(kind==='bolt'?null:{width:v.r*.8/v.k,life:.22,color:pr.color});if(tint!==undefined)w.main={width:.07,life:.35};w.c=col(tint??w.main?.color??pr.color??0xffb52e)}
  if(kind!=='bolt'||pr.build&&!p.frag)v.pool=modelOf(d,kind);
  p._shot=v;return v}
+/** A blade that hit something stands in it: point first, quivers for a moment, then keeps still until it drops away. */
+function stand(p,v,pos,dt){v.stuck+=dt;const f=v.fly,t=v.stuck,s=v.k*clamp((p.fuse??1)*6,.01,1);if(Math.abs(f.y)>.999)q.setFromUnitVectors(FWD,f);else{M.lookAt(b.set(0,0,0),f,Y);q.setFromRotationMatrix(M)}
+ q.multiply(q2.setFromAxisAngle(X,.2*Math.sin(t*75)*Math.exp(-t*7)));v.pool.put(placeAt(c.copy(pos).addScaledVector(f,.13-v.pool.nose*s),s,q))}
 const seen=new Set(),shown=[];
 function drawShot(p,dt){const d=p.def,pr=d.proj||{};if(!d)return;let v=p._shot;
  if(!v||v.id!==p.id||v.def!==d||v.owner!==p.owner||v.gone){if(v&&!v.gone)release(v);v=adopt(p)}seen.add(v);
  v.age+=dt;v.dist+=a.copy(p.pos).sub(v.last).length();v.last.copy(p.pos);const pos=P0.copy(p.pos);if(p.off)pos.add(p.off);const hole=p.hole>0?Math.min(1,(.9-p.hole)*7)*Math.min(1,p.hole*9):0,grow=Math.min(1,.35+v.age*14),spd=p.vel.length(),r=v.r*grow*(1+1.6*hole);
- if(!p.stuck&&spd>.1){dir.copy(p.vel).divideScalar(spd);if(Math.abs(dir.y)>.999)q.setFromUnitVectors(FWD,dir);else{M.lookAt(b.set(0,0,0),dir,Y);q.setFromRotationMatrix(M)}
+ if(!p.stuck&&spd>.1){dir.copy(p.vel).divideScalar(spd);v.fly.copy(dir);if(Math.abs(dir.y)>.999)q.setFromUnitVectors(FWD,dir);else{M.lookAt(b.set(0,0,0),dir,Y);q.setFromRotationMatrix(M)}
   v.spin+=(pr.spin??(v.kind==='rocket'?5:0))*dt;if(v.kind==='disc'){v.spin+=pr.spin?0:28*dt;q.multiply(q2.setFromAxisAngle(Y,v.spin))}else if(v.kind==='rocket')q.multiply(q2.setFromAxisAngle(Z,v.spin));else if(pr.spin)q.multiply(q2.setFromAxisAngle(X,-v.spin));v.q.copy(q)}
  dir.copy(FWD).applyQuaternion(v.kind==='bolt'?v.q:q.identity());if(spd>.1)dir.copy(p.vel).divideScalar(spd);
  if(v.wake)pushPoint(v.wake,pos,.12);const k=v.look,c0=v.col,o_=!!p.owner?.isMe&&!v.pool,cam=G.camera?G.camera.position.distanceTo(pos):10;
  // the shot itself
  if(v.kind==='bolt'){const l=Math.min((pr.length||1)*(.7+.3*v.k),v.dist+.12);a.copy(pos).addScaledVector(dir,l*.35);b.copy(pos).addScaledVector(dir,-l*.65);if(!v.pool)D.add(a,b,r,r*.35,c0,p.frag?.3:.55,3.4,1,v.seed);else D.add(a,b,r*1.5,r*.4,c0,.5,2,.0,v.seed)}
- if(v.pool){let s=r/v.r*v.k;if(p.stuck&&!hole){v.stuck+=dt;const f=clamp(p.fuse??1-v.stuck,0,2),w=Math.sin(v.stuck*(16+26*(1-Math.min(1,f)))+1);s*=1+.13*w+(f<.18?(.18-f)*3:0)+Math.max(0,.4-v.stuck*4);D.add(pos,pos,r*(1.3+.5*Math.max(0,w)),r,w>0?c0:AMBER,.35+.9*Math.max(0,w),2,0)}
-  v.pool.put(placeAt(pos,s,v.q));if(!p.stuck&&pr.color!==undefined&&(v.kind==='ball')&&(k.burn||k.frost))D.add(pos,pos,r*1.2,r,c0,.42,2,0)}
+ if(v.pool){let s=r/v.r*v.k;if(p.stuck&&!hole&&p.explode>0){v.stuck+=dt;const f=clamp(p.fuse??1-v.stuck,0,2),w=Math.sin(v.stuck*(16+26*(1-Math.min(1,f)))+1);s*=1+.13*w+(f<.18?(.18-f)*3:0)+Math.max(0,.4-v.stuck*4);D.add(pos,pos,r*(1.3+.5*Math.max(0,w)),r,w>0?c0:AMBER,.35+.9*Math.max(0,w),2,0)}
+  if(p.stuck&&!hole&&!(p.explode>0))stand(p,v,pos,dt);else v.pool.put(placeAt(pos,s,v.q));if(!p.stuck&&pr.color!==undefined&&(v.kind==='ball')&&(k.burn||k.frost))D.add(pos,pos,r*1.2,r,c0,.42,2,0)}
  else if(p.stuck){v.stuck+=dt;const w=Math.sin(v.stuck*30);D.add(pos,pos,Math.max(r,.07)*(1.5+.5*w),r,w>0?AMBER:TOX,.9,3,1)}   // a sticky bolt blinks before it goes off
  // toy parts from cards
  if(k.list.length&&cam<30&&!p.frag){const s=Math.max(r,v.pool?r*.95:.062)*(v.pool?1:1.12);q2.setFromUnitVectors(FWD,dir);q.setFromAxisAngle(Z,v.age*9+v.seed);q2.multiply(q);for(const n of k.list){const o=deco[n]||=new Pool(DECO[n](),72,false);b.copy(pos);if(v.kind==='bolt'&&!v.pool)b.addScaledVector(dir,Math.min((pr.length||1)*.3,v.dist));o.put(placeAt(b,n==='goo'?s*(1+.12*Math.sin(v.age*22)):s,q2))}}

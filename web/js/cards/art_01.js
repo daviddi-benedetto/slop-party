@@ -38,11 +38,13 @@ export default {
   const s=at(k.group(),.3,.24,0,0,0,.2);
   s.add(mesh(rbox(.42,.66,.32,.11,5),red,0,-.28,0),mesh(rbox(.3,.44,.36,.08,4),dark,0,-.27,0),mesh(rbox(.46,.09,.36,.04),dark,0,-.6,0));
   for(let i=0;i<4;i++)s.add(mesh(rbox(.24,.03,.38,.012),matte(C.grey),0,-.42+i*.085,0));s.add(screw(k,0,-.09,.182,.04));
-  // the magazine
-  s.add(mesh(rbox(.32,.6,.24,.06,4),yel,0,-1.2,0),mesh(rbox(.44,.12,.34,.05),red,-.01,-1.53,0),mesh(rbox(.34,.06,.26,.025),dark,0,-.95,0));
-  for(let i=0;i<3;i++)s.add(mesh(rbox(.2,.095,.03,.04),dark,0,-1.09-i*.13,.112),mesh(k.cap(.03,.09,12),metal(C.gold),0,-1.09-i*.13,.125,0,0,PI/2));
-  s.add(at(k.group(...round(k,.085,.42,plastic(C.coral))),.2,-.84,0,0,0,PI/2));
-  for(const [x,l] of [[-.15,.3],[0,.44],[.14,.26]])s.add(mesh(streak(k,.05,l),matte(C.white),x,-1.68,0,PI));
+  // the magazine, big enough to read, slamming up into the grip
+  const m=k.group();
+  m.add(mesh(rbox(.32,.6,.24,.06,4),yel,0,-1.2,0),mesh(rbox(.44,.12,.34,.05),red,-.01,-1.53,0),mesh(rbox(.34,.06,.26,.025),dark,0,-.95,0));
+  for(let i=0;i<3;i++)m.add(mesh(rbox(.2,.095,.03,.04),dark,0,-1.09-i*.13,.112),mesh(k.cap(.03,.09,12),metal(C.gold),0,-1.09-i*.13,.125,0,0,PI/2));
+  m.add(at(k.group(...round(k,.085,.42,plastic(C.coral))),.2,-.84,0,0,0,PI/2));
+  for(const [x,l] of [[-.15,.16],[0,.26],[.14,.14]])m.add(mesh(streak(k,.05,l),matte(C.white),x,-1.68,0,PI));
+  m.scale.set(1.5,1.3,1.5);m.position.y=.36;s.add(m);
   g.add(s);
   // reload arrow
   const a=at(k.group(),-.42,-.52,.02);a.add(mesh(new k.THREE.TorusGeometry(.33,.085,16,40,PI*1.55),yel,0,0,0,0,0,PI*.38),mesh(puff(k,[[-.2,0],[.2,0],[0,.26]],.08,.045),yel,.33*Math.cos(PI*.38),.33*Math.sin(PI*.38),0,0,0,PI*.38+PI),mesh(k.ball(.085),yel,.33*Math.cos(PI*1.93),.33*Math.sin(PI*1.93),0));g.add(a);
@@ -85,8 +87,8 @@ export default {
   g.rotation.set(.04,.12,0);return done(k,g)}},
 
  // Fat injector full of glowing juice with a bolt on it, beside a heart that is nearly empty
- Adrenaline:{rarity:'rare',build(k){const {C,mesh,rbox,plastic,metal,matte}=k,g=k.group(),s=k.group(),red=plastic(RED),cream=plastic(C.cream),dark=plastic(C.charcoal),juice=k.mat(0xff6a00,{rough:.3,glow:.35});
-  s.add(mesh(k.cyl(.255,.255,.74,36),juice,0,-.09,0),mesh(k.cyl(.33,.33,1.1,40),k.glass(0xdff4ff,.2),0,.06,0),mesh(k.cyl(.27,.27,.1,32),dark,0,.32,0),mesh(k.torus(.26,.03,32),dark,0,.29,0,PI/2),
+ Adrenaline:{rarity:'rare',build(k){const {C,mesh,rbox,plastic,metal,matte}=k,g=k.group(),s=k.group(),red=plastic(RED),cream=plastic(C.cream),dark=plastic(C.charcoal),juice=k.mat(0xff3c00,{rough:.3,glow:.7});
+  s.add(mesh(k.cyl(.255,.255,.74,36),juice,0,-.09,0),mesh(k.cyl(.33,.33,1.1,40),k.glass(0xdff4ff,.09),0,.06,0),mesh(k.cyl(.27,.27,.1,32),dark,0,.32,0),mesh(k.torus(.26,.03,32),dark,0,.29,0,PI/2),
    mesh(k.lathe([[.28,.55],[.38,.56],[.41,.61],[.41,.68],[.37,.72],[.12,.72]],36),cream),mesh(rbox(1.16,.13,.36,.06,4),cream,0,.63,0),
    mesh(k.lathe([[0,-.82],[.1,-.82],[.13,-.7],[.3,-.6],[.38,-.54],[.38,-.46],[.33,-.43]],36),cream),mesh(k.lathe([[0,-1.02],[.085,-1.02],[.115,-.98],[.13,-.84],[.17,-.8],[.17,-.74],[0,-.74]],28),red),
    mesh(k.cyl(.045,.035,.34,16),metal(C.white),0,-1.16,0),mesh(k.ball(.035,12),metal(C.white),0,-1.33,0),mesh(k.torus(.335,.03,40),metal(C.gold),0,.53,0,PI/2),mesh(k.torus(.345,.03,40),metal(C.gold),0,-.44,0,PI/2),

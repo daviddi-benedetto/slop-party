@@ -6,7 +6,7 @@ const phone=matchMedia?.('(hover:none) and (pointer:coarse)').matches;
 /** input.js reads the first two lines, camera.js fov and shake, engine.js quality and resScale, fx/hits.js numbers. */
 export const DEFAULTS={sens:1,aimSens:1,padSens:1,touchSens:1,invertY:false,aimAssist:1,rumble:true,
  toggleCrouch:false,toggleSprint:false,toggleAim:false,autoSprint:false,rawMouse:true,
- fov:100,shake:1,quality:phone?'medium':'high',resScale:1,numbers:true,showFps:false};
+ fov:100,shake:1,quality:phone?'medium':'high',resScale:1,dof:true,numbers:true,showFps:false};
 const VOL={master:.8,sfx:.9,music:.5,ui:.8},LIMIT={sens:[.1,4],aimSens:[.2,2],padSens:[.3,2.5],touchSens:[.3,2.5],aimAssist:[0,1],fov:[70,120],shake:[0,1],resScale:[.5,1.5]};
 /** Saved values, but only the ones that still make sense (right type, inside the range). */
 export const settings=(()=>{const s={...DEFAULTS},o=load('settings',{})||{};for(const k in s){const v=o[k];if(typeof v!==typeof s[k]||(typeof v==='number'&&!Number.isFinite(v)))continue;s[k]=LIMIT[k]?Math.min(LIMIT[k][1],Math.max(LIMIT[k][0],v)):v}
@@ -37,7 +37,7 @@ const CSS=`
 .st-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.55rem 1.1rem;align-content:start}
 .st-grid .sp-stepper .sp-row-ctl{width:12.4rem}.st-grid .sp-track{width:9.8rem}
 .st-grid .sp-row{min-height:3.35rem}
-@media (min-height:593px) and (min-aspect-ratio:1/1){.st-one{grid-template-columns:1fr;gap:.5rem}.st-one .sp-row{min-height:3.02rem}.st-one .sp-row .sp-row-ctl{width:30rem;justify-content:flex-end}.st-one .sp-stepper .sp-row-ctl{justify-content:space-between}.st-one .sp-track{flex:1;width:auto}}
+@media (min-height:593px) and (min-aspect-ratio:1/1){.st-one{grid-template-columns:1fr;gap:.5rem}.st-one .sp-row{min-height:3.02rem}.st-one .sp-row .sp-row-ctl{width:30rem;justify-content:flex-end}.st-one .sp-stepper .sp-row-ctl{justify-content:space-between}.st-one .sp-track{flex:1;width:auto}.st-one.st-seven{gap:.36rem}.st-seven .sp-row{min-height:2.6rem;padding-top:0;padding-bottom:0}}
 .st-two{display:flex;align-items:flex-start;gap:1.6rem}
 .st-h{grid-column:1/-1;margin:.35rem .3rem -.1rem;font:400 1.1rem/1 var(--num);color:#8a5a14}.st-h:first-child{margin-top:0}
 .st-end{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:.1rem}.st-end .sp-btn--primary{min-width:11rem}
@@ -107,10 +107,10 @@ const PAGES={
   !touch&&head('Buttons'),!touch&&HOLD('toggleAim','Aim','eye'),!touch&&HOLD('toggleCrouch','Crouch','down'),
   !touch&&stepper({label:'Sprint',icon:'speed',options:[{value:'hold',label:'Hold'},{value:'tap',label:'Tap'},{value:'auto',label:'Always'}],value:settings.autoSprint?'auto':settings.toggleSprint?'tap':'hold',onChange:v=>{settings.toggleSprint=v==='tap';put('autoSprint',v==='auto')}}),
   touch&&T('autoSprint','Always sprint','speed'))},
- video(){return h('div.st-grid.st-one',S('fov','Field of view','eye',70,120,1,v=>v+'\u00b0',{then:peek}),
+ video(){return h('div.st-grid.st-one.st-seven',S('fov','Field of view','eye',70,120,1,v=>v+'\u00b0',{then:peek}),
   stepper({label:'Quality',icon:'star',wrap:false,options:[['low','Low'],['medium','Medium'],['high','High'],['ultra','Ultra']].map(([value,label])=>({value,label})),value:settings.quality,onChange:v=>{put('quality',v);peek()}}),
   S('resScale','Sharpness','grow',.5,1.5,.05,pct,{sub:'Lower runs faster',then:peek}),S('shake','Camera shake','boom',0,1,.1,pct),
-  T('numbers','Damage numbers','bolt'),T('showFps','Show frame rate','clock'))},
+  T('dof','Depth of field','target','Soft focus past the edge'),T('numbers','Damage numbers','bolt'),T('showFps','Show frame rate','clock'))},
  sound(){return h('div.st-grid.st-one',V('master','Everything','sound',pop),V('sfx','Fight','gun',pop),V('music','Music','music'),V('ui','Menus','cards'))},
  keys};
 // action, keyboard, gamepad, 'practice only'
@@ -120,7 +120,7 @@ const SONY={A:'Cross',B:'Circle',X:'Square',Y:'Triangle',LB:'L1',RB:'R1',LT:'L2'
 function padcap(n){const k=G.input?.kind,t=k==='sony'?SONY[n]||n:k==='nintendo'?NIN[n]||n:n,c=k==='xbox'||!k?{A:'#5fb548',B:'#e0523f',X:'#3f86d8',Y:'#e8a821'}[n]:null;return h('kbd.sp-key.sp-key--pad',{class:c?'sp-key--round':'',style:c?{'--kc':c}:{}},h('span',t))}
 function keys(){const row=([a,k,p])=>h('div.st-key',h('b',{style:{fontWeight:600}},a),h('span',k.map(t=>t==='to'?h('i','to'):keycap(t))),h('span',padcap(p))),top=()=>h('div.st-key.top',h('b'),h('span',icon('mouse')),h('span',icon('pad')));
  const n=KEYS.length/2,out=[top(),top()];for(let i=0;i<n;i++)out.push(row(KEYS[i]),row(KEYS[i+n]));return h('div.st-keys',out)}
-const RESET={aim:['sens','aimSens','padSens','touchSens','invertY','aimAssist','rumble','rawMouse','toggleAim','toggleCrouch','toggleSprint','autoSprint'],video:['fov','quality','resScale','shake','numbers','showFps']};
+const RESET={aim:['sens','aimSens','padSens','touchSens','invertY','aimAssist','rumble','rawMouse','toggleAim','toggleCrouch','toggleSprint','autoSprint'],video:['fov','quality','resScale','shake','dof','numbers','showFps']};
 function draw(p=page){page=p;const n=PAGES[p]();n.classList.add('st-page','sp-scroll');body.replaceChildren(n);setEl.querySelector('.st-reset').style.visibility=p==='keys'?'hidden':''}
 function reset(){if(page==='sound')for(const k in VOL)setVolume(k,VOL[k]);for(const k of RESET[page]||[])settings[k]=DEFAULTS[k];save('settings',settings);fps.hidden=!settings.showFps;lookAgain();tell();draw();replay(body,'sp-in')}
 /** Open the settings over whatever is showing (main menu gear, pause screen). tab: 'aim' | 'video' | 'sound' | 'keys'. */

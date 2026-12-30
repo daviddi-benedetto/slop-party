@@ -129,7 +129,8 @@ export function stepMovement(a,dt){const W=G.world;if(!W||!(dt>0))return;
  
   a.jet=false;if(S?.jetpack>0&&a.fuel>0&&I.jumpHeld&&!frozen&&!a.wall.on&&!a.slam&&!jumped&&(m.heldT>.22||a.jumps>=(S.maxJumps||2))&&v.y<T.jetClimb){a.jet=true;a.fuel=Math.max(0,a.fuel-dt);v.y=Math.min(T.jetClimb,v.y+(T.jetLift+T.gravity*(gm-1)+(v.y<0?g-T.gravity*gm:0))*dt)}
   if(v.y<-T.maxFall)v.y=-T.maxFall;wallRun(a,m,dt,mm,ux,uz,il);vault(a,m,dt,ux,uz,il)}
- else{a.jet=false;m.vault=0;a.wall.lean=damp(a.wall.lean||0,0,10,dt)}
+ else{a.jet=false;m.vault=0;a.wall.lean=damp(a.wall.lean||0,0,10,dt);const h=a.isMe&&sprint&&!a.slide.on&&!dashing&&m.fast>T.run*mm*.9&&m.fastT<T.coyote?a.hitWall:null;   // sprinting straight into a crate or low wall: hop over it, never stop dead
+  if(h&&!h.ghost&&Math.abs(h.y)<.6&&ux*h.x+uz*h.z<-.8*Math.hypot(h.x,h.z)){vault(a,m,dt,ux,uz,il,1.3);if(m.vault>0){a.onGround=false;m.groundT=9;a.jumps=1}}}
 
  // ---- Go
  const fall=-v.y,was=a.onGround,x0=p.x,z0=p.z;
@@ -138,7 +139,7 @@ export function stepMovement(a,dt){const W=G.world;if(!W||!(dt>0))return;
     if(held){m.armed=true;m.spent=false}                                                          // crouch held in the air: slide on landing
     if(air>.06&&fall>1)bus.emit('land',{a,speed:fall});
     if(a.slam){a.slam=false;m.armed=false;bus.emit('slam',{a,pos:p.clone()})}}
-  a.airTime=0;a.jumps=0;a.fuel=S?.jetpack||0;if(v.y<0)v.y=0}
+  a.airTime=0;a.jumps=0;a.fuel=S?.jetpack||0;m.wallLeft=S?.wallRunTime??T.wallTime;if(v.y<0)v.y=0}
  else a.airTime+=dt;
 
  // ---- Footsteps by distance, on the ground and along walls
@@ -175,14 +176,14 @@ function fresh(a,m,nx,nz,far){const l=m.lw,q=m.lw2,p=a.pos;
  const n=clamp(Math.ceil(Math.hypot(p.x-m.left.x,p.z-m.left.z)),1,10);for(let i=1;i<n;i++){const t=i/n;if(!side(lerp(m.left.x,p.x,t),lerp(m.left.y,p.y,t)+.9,lerp(m.left.z,p.z,t),-l.x,-l.z,far+.2))return true}return false}
 
 /** Ledge vault: pushing at an edge between shin and chest height pops you over it at the speed you came with. */
-function vault(a,m,dt,ux,uz,il){const v=a.vel,p=a.pos,W=G.world;
+function vault(a,m,dt,ux,uz,il,most=T.vaultMax){const v=a.vel,p=a.pos,W=G.world;
  if(m.vault>0){m.vault-=dt;if(!il||ux*m.vx0+uz*m.vz0<.3){m.vault=0;return}
   const over=p.y>m.vaultTop+.03;v.x=m.vx0*m.vaultV;v.z=m.vz0*m.vaultV;v.y=over?clamp(v.y,0,1.5):Math.max(T.vaultUp,v.y);if(over)m.vault=0;return}
  if(!il||a.slam||m.knock>.2||(m.vaultLast<.6&&Math.hypot(p.x-m.vaultX,p.z-m.vaultZ)<2))return;
  const r=a.radius,sp=Math.hypot(v.x,v.z),ahead=r+Math.max(.3,.04*Math.max(sp,m.fast));
  let h=side(p.x,p.y+.5,p.z,ux,uz,ahead)||side(p.x,p.y+.06,p.z,ux,uz,ahead);if(!h)return;const wd=h.dist;let top=null,bx=0,bz=0;
  for(let i=0;i<2&&top===null;i++){const q=wd+(i?.05:.18);bx=p.x+ux*q;bz=p.z+uz*q;const t=W.ray(O.set(bx,p.y+T.vaultMax+.1,bz),DOWN,T.vaultMax+.08);if(t&&t.normal.y>.7&&t.dist>.001)top=p.y+T.vaultMax+.1-t.dist}   // the second try finds thin railings
- if(top===null)return;const H=top-p.y;if(H<.05||H>T.vaultMax)return;
+ if(top===null)return;const H=top-p.y;if(H<.05||H>most)return;
  if(W.ray(O.set(bx,top+.05,bz),UP,a.height-.05)||W.ray(O.set(p.x,top+.45,p.z),D.set(ux,0,uz),wd+r*1.6))return;   // room to stand up there
  const along=Math.max(2.2,v.x*ux+v.z*uz,m.fx*ux+m.fz*uz),t=Math.max(0,wd-r)/along;if(v.y*t-.5*T.gravity*t*t>=H+.05)return;   // you clear it anyway
  endWall(a);m.ran=false;m.vx0=ux;m.vz0=uz;m.vaultV=along;m.vaultTop=top;m.vault=.28;m.vaultLast=0;m.vaultX=p.x;m.vaultZ=p.z;m.wallEnd=0;a.jumps=Math.min(a.jumps,1);

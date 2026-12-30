@@ -1,6 +1,6 @@
 // Castle: golden-hour courtyard. A keep you can run through (stairs, bridges, roof), battlement walk all round, two roofed towers, a market, a windmill on the hill.
 import {THREE,C,mat,matte,plastic,metal,glow,mesh,group,rbox,cyl,ball,cone,lathe,torus,extrude,tube,canvasTex} from '../kit.js';
-import {rng} from '../util.js';
+import {rng} from '../util.js';import {ivy,ivyProto,tuft} from './extras.js';
 const PI=Math.PI,X=19,Z=16.5,OX=23,OZ=20,W=4,R=7.6;     // courtyard half size, outer half size, walkway height, roof height
 export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the roof.',bot:5,
  sky:{top:0x3f8fd8,horizon:0xffdfb0,ground:0xa08a58,sun:{az:38,el:31,color:0xffd597,intensity:3.5},fog:{color:0xffdcb2,near:60,far:330},ambient:1.1,clouds:.55},
@@ -22,10 +22,10 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
    for(const p of q)if(!p.s){sh.lineTo(p.c-p.w/2,0);for(const a of arc(p))sh.lineTo(...a);sh.lineTo(p.c+p.w/2,0)}
    sh.lineTo(len/2,0);sh.lineTo(len/2,h);sh.lineTo(-len/2,h);
    for(const p of q)if(p.s){const H=new THREE.Path();H.moveTo(p.c-p.w/2,p.s);for(const a of arc(p))H.lineTo(...a);H.lineTo(p.c+p.w/2,p.s);H.closePath();sh.holes.push(H)}
-   const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});g.translate(0,0,-t/2);G.add(mesh(g,m));
-   for(const p of q){const n=Math.max(5,Math.round(p.w*2.6)|1),T=t+.18,sp=p.oh-p.rise;
-    for(let i=0;i<n;i++){const a=(i+.5)/n*PI,key=i===(n>>1);G.add(mesh(rbox(key?.5:.36,p.w*1.32/n,T+(key?.1:0),.04,1),trim,p.c+Math.cos(a)*(p.w/2+.15),sp+Math.sin(a)*(p.rise+.15),0,0,0,Math.atan2(Math.sin(a)*p.w/2,Math.cos(a)*p.rise)))}
-    for(const s of[-1,1])for(let k=0,yy=p.s;yy<sp-.1;k++){const hh=Math.min(.46,sp-yy),ww=k%2?.3:.48;G.add(mesh(rbox(ww,hh-.02,T,.04,1),trim,p.c+s*(p.w/2+ww/2-.01),yy+hh/2,0));yy+=hh}
+   const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});g.translate(0,0,-t/2);{const q=g.attributes.position,N=g.attributes.normal,u=g.attributes.uv;for(let i=0;i<q.count;i++)if(Math.abs(N.getZ(i))<.5)u.setXY(i,q.getZ(i),Math.abs(N.getX(i))>Math.abs(N.getY(i))*.6?q.getY(i):q.getX(i))}G.add(mesh(g,m));   // courses run the right way round inside the arch
+   for(const p of q){const n=Math.max(5,Math.round(p.w*2.6)|1),T=t>1.2?.62:t+.18,zs=t>1.2?[-t/2+.22,t/2-.22]:[0],sp=p.oh-p.rise;
+    for(let i=0;i<n;i++){const a=(i+.5)/n*PI,key=i===(n>>1);for(const zz of zs)G.add(mesh(rbox(key?.5:.36,p.w*1.32/n,T+(key?.1:0),.04,1),trim,p.c+Math.cos(a)*(p.w/2+.15),sp+Math.sin(a)*(p.rise+.15),zz,0,0,Math.atan2(Math.sin(a)*p.w/2,Math.cos(a)*p.rise)))}
+    for(const s of[-1,1])for(let k=0,yy=p.s;yy<sp-.1;k++){const hh=Math.min(.46,sp-yy),ww=k%2?.3:.48;for(const zz of zs)G.add(mesh(rbox(ww,hh-.02,T,.04,1),trim,p.c+s*(p.w/2+ww/2-.01),yy+hh/2,zz));yy+=hh}
     if(p.s)G.add(mesh(rbox(p.w+.6,.16,T+.12,.05,1),trim,p.c,p.s-.07,0))}
    L.group.add(G);
    const b=(a,c,y0,y1)=>{if(c-a<.02||y1-y0<.02)return;const l=(a+c)/2;L.block(cx+(alongZ?0:l),y+y0,cz-(alongZ?l:0),alongZ?t:c-a,y1-y0,alongZ?c-a:t)};
@@ -40,7 +40,10 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
   // Row of corbels carrying an overhang
   const corbels=(x0,z0,x1,z1,y,ry)=>{const n=Math.round(Math.hypot(x1-x0,z1-z0)/.95);for(let i=0;i<=n;i++)put('corbel',x0+(x1-x0)*i/n,y,z0+(z1-z0)*i/n,ry)};
   // Bricks standing proud of plain walls: hand-laid look. nx,nz = outward normal
-  const bricks=(x0,z0,x1,z1,y0,y1,ry,n)=>{for(let i=0;i<n;i++){const k=.03+r()*.94,y=y0+.15+Math.floor(r()*(y1-y0-.3)/.34)*.34,x=x0+(x1-x0)*k,z=z0+(z1-z0)*k,s=.85+r()*.4,c=r()<.5?'brickA':'brickB';put(c,x,y,z,ry,s);if(r()<.55)put(r()<.5?'brickA':'brickB',x+(x1!==x0?.36:0),y+.34*s,z+(z1!==z0?.36:0),ry,s*.9)}};
+  const holes=[];                                                                          // [axis 'x'|'z', plane, from, to, y0, y1]: windows and doors no brick may hang in
+  const clear=(x,y,z,ry)=>!holes.some(([a,f,p,q,b,t])=>a===(ry?'z':'x')&&Math.abs((ry?x:z)-f)<.8&&(ry?z:x)>p-.8&&(ry?z:x)<q+.8&&y>b-.5&&y<t+.6);
+  const bricks=(x0,z0,x1,z1,y0,y1,ry,n)=>{for(let i=0;i<n;i++){const k=.03+r()*.94,y=y0+.15+Math.floor(r()*(y1-y0-.3)/.34)*.34,x=x0+(x1-x0)*k,z=z0+(z1-z0)*k,s=.85+r()*.4,c=r()<.5?'brickA':'brickB';if(!clear(x,y,z,ry))continue;put(c,x,y,z,ry,s);if(r()<.55&&clear(x+(x1!==x0?.36:0),y+.34*s,z+(z1!==z0?.36:0),ry))put(r()<.5?'brickA':'brickB',x+(x1!==x0?.36:0),y+.34*s,z+(z1!==z0?.36:0),ry,s*.9)}};
+  holes.push(['x',Z,-2.4,2.4,0,4],['x',1,-5.2,-4.2,1.2,2.9],['x',1,4.2,5.2,1.2,2.9],['x',1,-5,-3.4,W+.6,W+2.8],['x',1,3.4,5,W+.6,W+2.8],['x',-11,-4.2,-2.6,W+.6,W+2.8],['x',-11,.8,2.4,W+.6,W+2.8],['x',-11,-1.4,1.4,0,3.2],['x',1,-1.6,1.6,0,3.4],['z',7,-6.4,-3.6,0,3.2],['z',-7,-9.9,-7.5,0,3],['z',7,-2.4,0,W,W+2.9],['z',-7,-10.1,-7.7,W,W+2.9],['z',-7,-5,-3.4,W+.6,W+2.8]);
 
   /* ---- ground ---- */
   L.floor(0,0,0,OX*2,OZ*2,cobble);
@@ -99,6 +102,7 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
   // floors (holes over the stairs), inside stairs
   const fl=(x0,x1,z0,z1,y,m)=>L.floor((x0+x1)/2,y,(z0+z1)/2,x1-x0,z1-z0,m,{t:.3});
   fl(-4.2,6.45,-10.45,.45,W,wood);fl(-6.45,-4.2,-10.45,-7.2,W,wood);fl(-6.45,-4.2,-1,.45,W,wood);
+  for(const[a,b,c,d]of[[-6.45,4.2,-10.45,.45],[4.2,6.45,-10.45,-9],[4.2,6.45,-3,.45]])deco((a+b)/2,R-.37,(c+d)/2,b-a,.06,d-c,wood,{r:0});    // boards under the stone roof
   fl(-6.45,4.2,-10.45,.45,R,flag);fl(4.2,6.45,-10.45,-9,R,flag);fl(4.2,6.45,-3,.45,R,flag);
   for(let i=0;i<5;i++){deco(1.1,W-.55,-9.5+i*2.25,10.6,.27,.3,dark);deco(-1.1,R-.55,-9.5+i*2.25,10.6,.27,.3,dark)}
   steps(-5.3,0,-1,2.2,6.2,W,trim);steps(5.3,W,-9,2.2,6,R-W,wood,PI,dark);
@@ -182,6 +186,14 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
   L.health(-1.5,R,-8);L.health(0,W,18);L.health(21,W,-15);
   look(-14.6,0,12.9,-14.3,0);look(9.5,0,8.4,0,5);look(-9.5,0,3.4,4,3.2);look(16.1,0,1.8,16.2,-12);look(9.2,0,-14.6,14,-5);look(-14.5,0,-11.6,-4,-14);look(-11,0,-5.4,-15,3);look(2.4,0,14,0,3);
   look(0,W,-18.2,0,8);look(-21,W,2.5,0,5);look(21,W,7.5,0,5);look(-9,W,18,0,-2);look(1,W,-5,0,9);look(0,R,-1,0,12);look(16.4,0,9.4,4,8);look(15.4,W,17.5,2,4);
+
+  // ivy softens the big plain walls; daisies in the grass
+  {const q=rng(23),A=[],B=[],g=(...a)=>ivy(q,...a).forEach((p,i)=>(i%6?A:B).push(p)),k=11.02;
+   g(-6.6,-k,-4.4,-k,.1,6.6,PI,46);g(3,-k,6.4,-k,.1,5.4,PI,40);g(7.02,-9.8,7.02,-7,.1,5.6,PI/2,34);g(-7.02,-6.4,-7.02,-4.9,.1,3.5,-PI/2,16);
+   for(const s of[-1,1]){g(-16.8,s*(Z-.02),-14.2,s*(Z-.02),.1,3.9,s>0?PI:0,34);g(8,s*(Z-.02),11.6,s*(Z-.02),.6,3.95,s>0?PI:0,38,{down:1});g(s*(X-.02),-1.5,s*(X-.02),3.2,.1,3.9,-s*PI/2,40)}
+   g(-3.4,1.05,-1.9,1.05,4.2,7,0,14,{down:1});
+   L.scatter(ivyProto(),A);L.scatter(ivyProto(0xfff1d6),B);const T=[];for(const[x,z,a,b]of[[-13.5,-13,3.2,2],[13.2,-7.5,3.6,3.4],[-10,13.6,3.4,1.6],[9.5,13.8,2.6,1.4],[-12,-5,2.2,1.5]])for(let i=0;i<16;i++){const t=q()*6.28,d=Math.sqrt(q())*.92;T.push([x+Math.cos(t)*a*d,.05,z+Math.sin(t)*b*d,q()*6,.6+q()*.5])}
+   L.scatter(tuft(0xfff6e6),T.filter((_,i)=>i%3));L.scatter(tuft(C.coral),T.filter((_,i)=>i%3===0))}
 
   /* ---- instanced pieces ---- */
   const pen=c=>mesh(extrude([[-.24,0],[.24,0],[0,-.52]],.02,.008,1),matte(c));

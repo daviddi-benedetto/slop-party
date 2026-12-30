@@ -1,9 +1,9 @@
 // Neon Yard: a container harbour at dusk. Two double-stacked canyons to wall-run, a tunnel block in the middle, a gantry crane over it, a ship for a north wall.
 import {THREE,C,rbox,mesh,mat,matte,plastic,metal,glow,group,cyl,cylZ,ball,torus,tube,cone,lathe,extrude,canvasTex,bake} from '../kit.js';
 import {surface,normalFromHeight} from '../surfaces.js';
-import {rng} from '../util.js';
+import {rng} from '../util.js';import {litGlass,puddleGeo} from './extras.js';
 const PI=Math.PI,H=3.5,W=3.2;                                    // one container: 12 or 6 long, 3.5 high, 3.2 wide
-const P={coral:0xd9553f,teal:0x1f8f8a,navy:0x2c5088,cream:0xead9b5,amber:0xe8a02e,sage:0x7da06a,rose:0xcf7f86,rust:0xa24a32};
+const P={coral:0xd9553f,teal:0x1f8f8a,navy:0x3a66a8,cream:0xead9b5,amber:0xe8a02e,sage:0x7da06a,rose:0xcf7f86,rust:0xa24a32};
 // the painted letters use the game's own font; pictures are drawn at once and repainted when it arrives
 const gameFont=new FontFace('Lilita One',`url(${new URL('../../fonts/LilitaOne.ttf',import.meta.url)})`).load().then(f=>document.fonts.add(f)).catch(()=>{});
 const plane=(w,h)=>new THREE.PlaneGeometry(w,h);
@@ -13,7 +13,7 @@ const wearTex=()=>wear||=canvasTex(1024,512,(g,w,h)=>{const r=rng(7);g.fillStyle
  for(let i=0;i<60;i++){const x=r()*w,s=60+r()*160,y=r()*h,q=g.createRadialGradient(x,y,0,x,y,s);q.addColorStop(0,r()<.5?'rgba(255,255,255,.20)':'rgba(150,130,120,.14)');q.addColorStop(1,'rgba(200,190,180,0)');g.fillStyle=q;g.fillRect(x-s,y-s,s*2,s*2)}
  for(let i=0;i<70;i++){const x=r()*w,l=40+r()*r()*300,ww=2+r()*7,q=g.createLinearGradient(0,0,0,l);q.addColorStop(0,'rgba(120,62,34,.42)');q.addColorStop(1,'rgba(120,62,34,0)');g.fillStyle=q;g.fillRect(x,0,ww,l)}
  let q=g.createLinearGradient(0,h*.72,0,h);q.addColorStop(0,'rgba(90,62,48,0)');q.addColorStop(1,'rgba(84,58,46,.42)');g.fillStyle=q;g.fillRect(0,0,w,h);
- for(let i=0;i<46;i++){const x=r()*w,y=r()<.5?r()*30:h-r()*46,s=3+r()*13;g.fillStyle='rgba(112,56,32,.75)';g.beginPath();g.ellipse(x,y,s,s*.6,r()*3,0,7);g.fill();g.fillStyle='rgba(255,246,232,.55)';g.fillRect(x-s,y-s*.75,s*1.6,2)}});
+ for(let i=0;i<46;i++){const x=r()*w,y=r()<.5?r()*30:h-r()*46,s=2+r()*6;g.fillStyle='rgba(142,78,46,.6)';g.beginPath();g.ellipse(x,y,s,s*.6,r()*3,0,7);g.fill();g.fillStyle='rgba(255,246,232,.55)';g.fillRect(x-s,y-s*.75,s*1.6,2)}});
 const paint=c=>paints[c]||=new THREE.MeshStandardMaterial({color:c,map:wearTex(),roughness:.52,metalness:.05});
 /** Pressed ribs facing +Z, w wide, h high, centred. */
 function ribs(w,h,d=.09,pitch=.6){const n=Math.round(w/pitch),p=w/n,X=[],pos=[],uv=[];for(let i=0;i<n;i++){const x=-w/2+i*p;X.push([x,0],[x+p*.36,0],[x+p*.5,-d],[x+p*.86,-d])}X.push([w/2,0]);
@@ -69,13 +69,16 @@ function drawFloor(g,w,h){g.clearRect(0,0,w,h);const r=rng(3),s=w/50,X=x=>(x+25)
  for(let x=-24;x<24;x+=1.2){g.fillStyle='rgba(255,181,46,.9)';g.beginPath();g.moveTo(X(x),Y(-19.9));g.lineTo(X(x+.6),Y(-19.9));g.lineTo(X(x+1),Y(-19.4));g.lineTo(X(x+.4),Y(-19.4));g.fill()}}
 
 export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a crane and a sunset.',bot:5,
- sky:{top:0x5f86b8,horizon:0xffc79a,ground:0x8d7a72,sun:{az:-66,el:27,color:0xffb978,intensity:3.7},fog:{color:0xf3bd9c,near:60,far:330},ambient:1.25,clouds:.55},
+ sky:{top:0x5f86b8,horizon:0xffc79a,ground:0x8d7a72,sun:{az:-74,el:34,color:0xffbf84,intensity:4},fog:{color:0xf3bd9c,near:60,far:330},ambient:1.6,clouds:.55},
  build(L){const r=rng(11),conc=surface('concrete',0xc7bcae),dark=mat(0x343b46,{rough:.6,metal:.3}),yel=paint(0xf0a92c),steel=metal(0x8f99a5);
   // put(): a solid container. x,z centre, y bottom, turned along z when o.v
   const put=(x,y,z,len,c,o={})=>{const ry=(o.v?PI/2:0)+(o.flip?PI:0);L.add(container(len,c,o),x,y,z,{ry});L.block(x,y,z,o.v?W:len,H,o.v?len:W)};
   const solid=(obj,x,y,z,ry=0,s=1)=>L.add(obj,x,y,z,{ry,s,collide:'box'});
   /* ground */
   L.floor(0,0,0,50,41,conc,{t:2.6});const fl=mesh(plane(50,42),new THREE.MeshStandardMaterial({map:floorTex(),transparent:true,depthWrite:false,roughness:.8,polygonOffset:true,polygonOffsetFactor:-1}),0,.012,0,-PI/2);fl.castShadow=false;L.group.add(fl);
+  // wet patches that hold the sunset
+  {const wet=new THREE.MeshStandardMaterial({color:0x75677a,roughness:.04,metalness:1,transparent:true,opacity:.78,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});[[-6,7.2,2.3,1.1],[5.6,-7,2.6,1],[-14.5,6.6,1.6,.9],[14,-6.4,1.9,1.2],[0,14.6,2.4,1.2],[-17.6,-14.6,1.8,1.5],[2.2,-13.8,2.8,1.1],[-20.6,1.2,1.3,2.2],[21,2,1.2,2],[9.6,6.2,1.3,.8],[18.2,15.2,2,1.2],[-10.2,14.2,1.5,1]].forEach(([x,z,a,b],i)=>{const m=mesh(puddleGeo(i*1.7),wet,x,.017,z,0,i,0,[a,1,b]);m.castShadow=false;L.group.add(m)})}
+  const LIT=litGlass(1);
   /* the two canyons: 7 m walls, 12 m long, gaps with jump pads */
   put(-13,0,-10.5,12,P.teal,{icon:9,num:11});put(-13,H,-10.5,12,P.coral,{logo:0,icon:8});put(3,0,-10.5,12,P.amber,{logo:1,flip:1});put(3,H,-10.5,12,P.navy,{logo:6,icon:9,flip:1});
   put(16,0,-10.5,6,P.cream,{});put(16,H,-10.5,6,P.teal,{logo:0});
@@ -121,7 +124,7 @@ export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a cran
   const brick=surface('brick',0xc07a5c),pl=surface('plaster',0xe9d3b0);L.box(24.6,0,7,1.2,4.6,27,surface('concrete',0xd6c8b4));L.box(24.6,4.6,7,1.5,.3,27.2,paint(P.teal),{collide:false});for(let i=0;i<5;i++)L.box(23.95,0,-5+i*5.6,.4,4.6,.6,conc);L.block(25.4,0,0,2,25,46);
   L.box(31,-3,6,14,2.9,30,conc,{collide:false,r:.1});L.box(29.5,0,3,8,9,12,pl,{r:.2,collide:false});L.box(29.5,9,3,8.8,.6,12.8,paint(P.coral),{collide:false,r:.15});L.box(30,9.6,3,4,2.6,5,pl,{collide:false,r:.2});for(let i=0;i<4;i++){L.box(25.44,5.6,-1.2+i*2.8,.16,1.9,1.7,glow(0xffcf90,1.25),{collide:false});L.box(25.38,5.4,-1.2+i*2.8,.3,.2,2,paint(P.teal),{collide:false});L.box(25.38,6.5,-1.2+i*2.8,.2,.12,1.7,dark,{collide:false})}
   L.box(0,0,21.4,50,8.4,2.8,brick,{r:.1});L.box(0,8.3,21.2,50.6,.5,3.4,surface('concrete',0xd8cab6),{collide:false});L.block(0,0,21.2,50,25,2.4);for(let i=0;i<9;i++){const x=-24+i*6;L.box(x,0,20.0,.7,8.4,.5,surface('brick',0xa9654a),{collide:false})}
-  for(let i=0;i<8;i++){const x=-21+i*6,up=i>1&&i<6;L.box(x,up?4.6:5,19.96,3.6,2.4,.14,glow(0xffc57e,1.05),{collide:false});for(const q of[-1.2,0,1.2])L.box(x+q,up?4.6:5,19.9,.12,2.4,.16,dark,{collide:false});L.box(x,up?5.7:6.1,19.9,3.6,.12,.16,dark,{collide:false});L.box(x,up?4.36:4.76,19.88,4,.26,.36,conc,{collide:false})
+  for(let i=0;i<8;i++){const x=-21+i*6,up=i>1&&i<6;L.box(x,up?4.6:5,19.96,3.6,2.4,.14,glow(0xffc57e,1.05),{collide:false});{const p=mesh(plane(1.8,2.4),LIT,x-.9,up?5.8:6.2,19.885,0,PI),q=mesh(plane(1.8,2.4),LIT,x+.9,up?5.8:6.2,19.885,0,PI);q.scale.x=-1;L.group.add(p,q)}for(const q of[-1.2,0,1.2])L.box(x+q,up?4.6:5,19.9,.12,2.4,.16,dark,{collide:false});L.box(x,up?5.7:6.1,19.9,3.6,.12,.16,dark,{collide:false});L.box(x,up?4.36:4.76,19.88,4,.26,.36,conc,{collide:false})
    if(i!==1&&i!==6){const d=mesh(ribs(3.4,3,.06,.34).rotateZ(PI/2),paint([P.teal,0,P.amber,P.coral,P.teal,P.navy,0,P.coral][i]),x,1.6,19.9,0,PI);d.scale.y=.9;L.group.add(d);L.box(x,3.1,19.86,3.7,.3,.4,yel,{collide:false})}}
   for(let i=0;i<5;i++){const s=new THREE.Shape([[-5,0],[5,0],[5,3.6]].map(p=>new THREE.Vector2(...p)));L.add(mesh(extrude(s,14,.05,1),paint(P.teal)),-20+i*10,8.7,28)}
   /* ship: hull is a 5 m wall you can run on */

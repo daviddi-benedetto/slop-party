@@ -1,0 +1,14 @@
+import {start} from './lib.mjs';const D='/tmp/criticmodes/';
+const g=await start(`index.html?auto=Suburb&mode=practice&bots=3&diff=easy`);const p=g.p;
+await p.evaluate(()=>{self.got=[];for(const n of['shot','jump','dash','shield','swing','reload','equip','slide','land','dry','hit','impact','wallrun','ui','pause','playground','block','step'])bus.on(n,e=>{if(!e?.a||e.a===G.me||e.v===G.me)got.push(n+(e?.name?':'+e.name:''))});run(.3)});
+const T=async(name,down,up,t=.35)=>{await p.evaluate(()=>{got.length=0;self.s0=[G.me.pos.x,G.me.pos.y,G.me.pos.z]});await down();await p.evaluate(t=>run(t,1/60),t);const mid=await p.evaluate(()=>({hp:G.me.hp,ads:+G.me.ads.toFixed(2),gun:G.me.weapon.def.id,crouch:G.me.crouch,slide:G.me.slide.on,v:+Math.hypot(G.me.vel.x,G.me.vel.z).toFixed(1),fov:+G.camera.fov.toFixed(0)}));await up();await p.evaluate(()=>run(.25,1/60));console.log(name.padEnd(10),await p.evaluate(()=>[...new Set(got)].join(',')),JSON.stringify(mid))};
+const K=p.keyboard,key=(k)=>[()=>K.down(k),()=>K.up(k)],M=p.mouse;
+await M.move(480,300);await p.mouse.click(480,300);await p.waitForTimeout(200);console.log('locked',await p.evaluate(()=>[G.input.locked,G.input.active,G.input.menu]));
+await T('W',...key('w'));await T('jump',...key('Space'),.5);await T('double',async()=>{await K.press('Space');await p.evaluate(()=>run(.2,1/60));await K.press('Space')},async()=>{},.9);
+await T('dash',...key('q'));await K.down('w');await K.down('Shift');await p.evaluate(()=>run(.6,1/60));await T('slide',...key('c'));await K.up('w');await K.up('Shift');
+await T('shield',...key('e'),.3);await T('knife',...key('v'),.5);await T('fire',()=>M.down(),()=>M.up(),.6);await T('aim',()=>M.down({button:'right'}),()=>M.up({button:'right'}),.4);
+await T('gun 2',...key('2'),.5);await T('wheel',()=>M.wheel(0,100),async()=>{},.5);await T('reload',...key('r'),.5);await T('look',()=>M.move(600,280),async()=>{},.1);
+for(let i=1;i<=9;i++)await T('gun '+i,async()=>{await K.press(String(i));await p.evaluate(()=>run(.5,1/60));await M.down()},()=>M.up(),.8);
+await p.evaluate(()=>{run(.5)});await g.shot(D+'i_play.jpg');
+console.log(await p.evaluate(()=>[G.input.locked,G.me.slots.length,G.me.slots.join(',')]));
+console.log(g.flush().filter(l=>!/404|Failed to (fetch|load)/.test(l)));await g.b.close();

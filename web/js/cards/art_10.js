@@ -67,13 +67,12 @@ export default {
    w.add(k.mesh(k.rbox(x1-x0-.045,.255,.42,.05),k.matte(tones[(r*2+i+5)%3]),(x0+x1)/2,y,(r*7+i*3+9)%4*.012))}
   const st=(R,r,n,d,m,z)=>k.mesh(k.extrude(k.star(R,r,n),d,.035),m,0,0,z,0,0,.2);
   w.add(st(.5,.27,9,.06,k.plastic(C.orange),.25),st(.32,.17,9,.06,k.plastic(C.yellow),.34),k.mesh(k.ball(.12),k.glow(0xfff3c4,1.2),0,0,.4,0,0,0,[1,1,.5]));
-  w.scale.setScalar(.88);const g=k.group(turn(w,0,.42,0,[0,0,-.45])),o=new THREE.Vector3(.08,0,-.2),hot=k.mat(C.orange,{glow:.45});
-  const low=[[0,-.34],[.25,-.34],[.29,-.31],[.29,-.25],[.25,-.22],[.25,.04]],tip=[[.25,.04],[.24,.16],[.19,.3],[.11,.42],[.04,.47],[0,.48]],quarter=p=>new THREE.LatheGeometry(p.map(a=>new THREE.Vector2(...a)),14,0,P/2);
-  const face=k.extrude([[.0,-.33],...low.slice(1),...tip.slice(1)].map(p=>[p[0]*.97,p[1]*.985]),.016,.008,1);
-  [[-.74,.68,.3,.42],[.8,.66,.3,-.42],[-.7,-.62,.5,-.42],[.8,-.6,.45,.42]].forEach(([x,y,z,roll],i)=>{const e=new THREE.Vector3(x,y,z),d=e.clone().sub(o),c=k.group(),L=d.length();
-   const q=k.group(k.mesh(quarter(low),k.metal(C.gold)),k.mesh(quarter(tip),k.plastic(C.red)),k.mesh(face,hot,0,0,.004),k.mesh(face,hot,.004,0,0,0,-P/2,0));
-   q.children.forEach(m=>m.position.x-=.1);q.children.forEach(m=>m.position.z-=.1);aim(k,c,d);const v=new THREE.Vector3(.35,.28,1).applyQuaternion(c.quaternion.clone().invert());q.scale.set(1.5,1.02,1.5);c.add(turn(k.group(q),0,Math.atan2(v.x,v.z)-P/4+roll*2.3,0));
-   c.add(k.mesh(k.lathe([[0,-L+.42],[.02,-L+.44],[.07,-.5],[.075,-.44],[.05,-.4],[0,-.39]],18),k.plastic(C.yellow)));c.position.copy(e);g.add(c)});
+  w.scale.setScalar(.8);const g=k.group(turn(w,0,.38,0,[0,0,-.5])),o=new THREE.Vector3(.06,0,-.1);
+  // four fat chunks of torn metal, faceted like broken toffee, still glowing where they broke off, each on a flame streak from the hit
+  const steel=k.mat(0xe9eef4,{rough:.3,metal:.35,clear:.5,flat:true}),ember=k.mat(0xff5a14,{glow:.9,rough:.4,flat:true});
+  [[-.84,.72,.35,.5],[.86,.7,.45,-.35],[-.82,-.68,.55,-.6],[.84,-.66,.5,.45]].forEach(([x,y,z,roll],i)=>{const e=new THREE.Vector3(x,y,z),d=e.clone().sub(o),L=d.length(),c=aim(k,k.group(),d);
+   c.add(k.mesh(new THREE.OctahedronGeometry(.34,0),steel,0,.1,0,0,roll,.12,[.86,1.35,.7]),k.mesh(new THREE.DodecahedronGeometry(.23,0),steel,i%2?.1:-.1,-.04,.05,roll,i,0,[1,1.1,.9]),k.mesh(new THREE.DodecahedronGeometry(.21,0),ember,0,-.2,.02,i,roll,0,[1.05,.9,.95]),
+    k.mesh(k.lathe([[0,-L+.3],[.03,-L+.32],[.15,-.36],[.13,-.24],[0,-.2]],20),k.mat(C.amber,{glow:.5,rough:.4})));c.position.copy(e);g.add(c)});
   return k.bake(g)}},
 
  // A brass cartridge with a cartoon bomb for a nose, fuse burning, and the blast already behind it.

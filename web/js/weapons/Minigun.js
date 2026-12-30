@@ -6,7 +6,7 @@ let skin=null,hotMap=null,beat=0;
 export default {id:'Minigun',name:'Minigun',desc:'Six barrels, a wall of hot lead\nheavy, and slow to spin up',tier:2,cls:'heavy',
  auto:true,rpm:1500,damage:10,head:1.5,mag:150,reload:3,equip:.7,spread:3.4,pellets:1,knock:.16,range:60,falloff:[15,60,.5],move:.78,spinup:.35,
  proj:{kind:'hitscan',color:0xffa126},
- hip:[.262,-.258,-.52],hipRot:[.06,.215,.03],adsDist:.5,zoom:.82,kick:.42,
+ hip:[.262,-.258,-.52],hipRot:[.06,.215,.03],adsDist:.64,zoom:.82,kick:.42,
  build(k){const {C,THREE,cyl,cylZ,ball,lathe,tube,mesh,group,plastic,mat,bake,canvasTex}=k,PI=Math.PI,V=THREE.Vector3,
    rbox=(w,h,d,r,q=2)=>k.rbox(w,h,d,r,q),torus=(R,r,n=36)=>new THREE.TorusGeometry(R,r,8,n),turn=(p,n=44)=>lathe(p,n).rotateX(-PI/2),side=(p,d,b)=>k.extrude(p,d,b,2).rotateY(-PI/2);
   const amber=plastic(0xffa412),dark=plastic(0x2b3038),cream=plastic(0xffeccb),brass=mat(0xf2b13c,{rough:.24,metal:.8}),g=new THREE.Group(),st=new THREE.Group(),add=(...m)=>st.add(...m),u=g.userData;

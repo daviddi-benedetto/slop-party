@@ -1,6 +1,6 @@
 // Card effects and the deck: what every power-up does to an actor's numbers, and which cards a knockout offers.
 // Order of play: baseStats(gun) -> each card in pick order -> clamps = actor.stats. Metres, seconds, degrees where said.
-import {G} from './state.js';import {clamp} from '../util.js';import {WEAPONS,WEAPON_IDS,TIERS} from '../weapons/index.js';
+import {G} from './state.js';import {bus,clamp} from '../util.js';import {playFn} from '../audio.js';import {WEAPONS,WEAPON_IDS,TIERS} from '../weapons/index.js';
 
 /** Fresh numbers for a body holding `def` (null = empty hands), before any card. The comment says who reads each field. */
 export function baseStats(def){
@@ -94,7 +94,7 @@ export function baseStats(def){
   meleeMult:1,meleeBonus:0,      // private: folded into meleeDamage at the end
   backstab:0,             // extra share from behind (2 = triple damage)
   meleeKnock:0,           // m/s the victim is thrown away, plus about 3 up
-  parry:false,            // swinging bats bullets back for .2 s
+  parry:false,            // the first .3 s of a swing bats bullets back
   meleeHeal:0,            // health for a melee knockout, which also fills the magazine
   meleeCharge:0,          // m, lunge forward with each swing
   // --- draft (match, draft) ---
@@ -177,7 +177,7 @@ export const CARDS=[
  card("RadiantGuard","Radiant Guard",'boom','epic',"Shielding fires a ring\nof 12 of your bullets",s=>{s.blockBurst+=12},{needs:'bullet',max:3}),
  card("EchoGuard","Echo Guard",'shield','epic',"Every shield repeats itself\na moment later, for free",s=>{s.blockEcho=true},{max:1}),
  card("BuddyDrone","Buddy Drone",'target','epic',"A little drone follows you\nand shoots nearby enemies",s=>{s.drones+=1},{max:5}),
- card("Martyr","Martyr",'skull','epic',"When you are KO'd you\nexplode, hurting your killer",s=>{s.martyr=s.martyr?s.martyr+1:5.5}),
+ card("Martyr","Martyr",'skull','epic',"When you are KO'd you explode:\nup to 75 damage all around",s=>{s.martyr=s.martyr?s.martyr+1:5.5}),
  card("ChainReaction","Chain Reaction",'skull','epic',"Enemies you KO explode\nand hurt their friends",s=>{s.corpseBomb=s.corpseBomb?s.corpseBomb+1:5}),
  card("StickyRounds","Sticky Rounds",'boom','epic',"Bullets stick, then explode\n-35% fire rate",s=>{s.sticky=s.sticky||.8;s.explode=Math.max(s.explode,2.2);s.interval/=.65},{needs:'bullet',max:1}),
  card("BullRush","Bull Rush",'speed','epic',"Melee lunges you 6 m forward\n+40% melee damage",s=>{s.meleeCharge+=6;s.meleeMult*=1.4}),
@@ -204,6 +204,8 @@ export function computeStats(def,cards){
  // Blades: gun cards that raise damage or fire rate sharpen and speed up the blade, melee cards too, so both buttons agree.
  if(s.melee){s.meleeDamage=s.damage;s.meleeCd*=s.interval/(60/Math.max(1,def.rpm||60/(def.melee?.time||.5)))}
  s.meleeDamage=s.meleeDamage*s.meleeMult+s.meleeBonus;
+ // Faster than a gun (or an arm) can go: the surplus becomes damage, so the third Overdrive still pays.
+ if(s.interval<.03)s.damage*=.03/s.interval;if(s.meleeCd<.14)s.meleeDamage*=.14/Math.max(.02,s.meleeCd);
  s.maxHp=Math.round(clamp(s.maxHp,20,900));s.scale=clamp(s.scale,.45,2);s.taken=clamp(s.taken,.15,3);
  s.interval=clamp(s.interval,.03,5);s.reload=clamp(s.reload,.15,8);s.mag=clamp(Math.round(s.mag),1,999);
  s.pellets=Math.min(s.pellets,24);s.spread=clamp(s.spread,0,24);s.size=Math.min(s.size,6);s.speed=clamp(s.speed,4,600);s.explode=Math.min(s.explode,14);
@@ -267,3 +269,25 @@ export function drawHand(a,n=a.stats?.draw||3){
  for(let i=hand.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[hand[i],hand[j]]=[hand[j],hand[i]]}
  a.lastHand=hand.map(c=>c.id);
  return hand}
+
+// ---- the answer you see and hear when a quiet card pays off (all other cards are drawn by fx/auras, shots, muzzle and trails) ----
+const fx=o=>G.fx?.particles?.burst?.(o),last={};
+const now_=(k,gap)=>{if(G.time-(last[k]??-9)<gap&&G.time>=last[k])return false;last[k]=G.time;return true};          // at most one sound per gap
+const sound=(k,a,pos,fn,vol=.7)=>{if(now_(k,.09))playFn(fn,{pos:a?.isMe?null:pos,vol:a?.isMe?vol:vol*.6})};
+const SOFT_HIT=new Set(['burn','poison','thorns','drone']);
+bus.on('hit',e=>{const{a,v,pos,dir}=e,s=a?.stats;if(!pos||!v)return;
+ if(e.kind==='thorns'){fx({pos,n:7,colors:[0x3f9b4a,0xc9e07a,0x7a5230],kind:'shard',size:.13,size2:.03,speed:5,spread:1,life:.45,gravity:9});sound('thorns',v,pos,v=>v.noise({f:3200,q:3,t:.05,g:.3}).tone({type:'triangle',f:900,f2:380,t:.08,g:.3}));return}
+ if(v.stats?.taken<1&&!SOFT_HIT.has(e.kind)){fx({pos,n:3,colors:[0xb98f5e,0xe2c79c],kind:'chunk',size:.07,speed:3.5,spread:1,life:.5,gravity:11});if(v.isMe)sound('skin',v,pos,v=>v.thump(.35,170,.06).noise({type:'lowpass',f:700,t:.05,g:.3}))}
+ if(!s||a===v||SOFT_HIT.has(e.kind))return;
+ if(e.back&&s.backstab){fx({pos,n:12,colors:[0xef4b3f,0xffffff,0xffc53a],kind:'star',size:.2,size2:.05,speed:6,spread:1,life:.5,drag:3});fx({pos,n:1,colors:[0xef4b3f],kind:'ring',size:.5,size2:2,speed:0,life:.22,glow:1.4});sound('back',a,pos,v=>v.thump(.9,95,.16).tone({type:'triangle',f:1900,f2:2600,t:.16,g:.3}).noise({type:'highpass',f:5000,t:.08,g:.3}),1)}
+ if(s.giantSlayer&&isLeader(v)){fx({pos,n:8,colors:[0xffc53a,0xfff1b8],kind:'star',size:.3,size2:.08,speed:5.5,spread:.9,life:.55,gravity:4,glow:.6});sound('slayer',a,pos,v=>v.tone({type:'triangle',f:1318,t:.09,g:.3}).tone({type:'triangle',f:1976,t:.12,g:.26,delay:.045}))}
+ if(s.airDmg&&!a.onGround){fx({pos,n:4,colors:[0x7fd0ff,0xffffff],kind:'star',size:.16,size2:.05,speed:4,spread:.9,life:.45,drag:2,glow:.6});sound('sky',a,pos,v=>v.tone({f:700,f2:1500,t:.1,g:.22}),.6)}
+ if(s.speedDmg&&dir){const k=clamp(Math.hypot(a.vel.x,a.vel.y,a.vel.z)/16,0,1);if(k>.55)fx({pos,n:3+k*6|0,colors:[0xff8a2b,0xffd257],kind:'spark',size:.1,size2:.02,speed:6+8*k,dir,spread:.35,life:.3,stretch:1.6,glow:2})}});
+/** Ricochet: every bounce that adds damage rings a step higher and throws a bigger spark. */
+bus.on('bounce',e=>{const s=e.a?.stats;if(!s?.bounceDmg||!e.pos||e.def?.proj?.bounceDmg)return;const n=e.n||1;fx({pos:e.pos,n:Math.min(4+n*3,16),colors:[0xffb52e,0xfff1b8],kind:'spark',size:.08+.025*n,size2:.02,speed:4+n,dir:e.normal,spread:.6,life:.3,gravity:5,glow:2});
+ fx({pos:e.pos,n:1,colors:[0xffb52e],kind:'ring',size:.15,size2:.5+.25*n,speed:0,life:.2,glow:1.4});sound('ric'+n,e.a,e.pos,v=>v.tone({type:'triangle',f:620*1.26**Math.min(n,7),t:.1,g:.3}),.6)});
+/** Where an effect on this body can be seen: in front of your own eyes, on the body for everybody else. */
+const seen=(a,p)=>a?.isMe?{x:a.pos.x-Math.sin(a.yaw)*1.7,y:a.pos.y+a.eye-.25,z:a.pos.z-Math.cos(a.yaw)*1.7}:p;
+/** Ghost Dash: a hit goes through you like through mist. */
+bus.on('ghosted',e=>{fx({pos:seen(e.a,e.pos),jitter:e.a.isMe?.7:.1,inherit:e.a.vel,n:9,colors:[0xd8f3ff,0xa9dcff,0xffffff],kind:'puff',size:.16,size2:.45,speed:3,dir:e.dir,spread:.6,life:.4,drag:3,glow:.7});sound('ghost',e.a,e.pos,v=>v.noise({f:600,f2:2400,q:.8,t:.16,g:.45}).tone({f:880,f2:1320,t:.14,g:.16}))});
+bus.on('dash',e=>{const a=e.a;if(!a?.stats?.dashInvuln||e.blink)return;fx({pos:seen(a,{x:a.pos.x,y:a.pos.y+a.height*.5,z:a.pos.z}),inherit:a.vel,n:10,colors:[0xd8f3ff,0xffffff],kind:'glow',size:.3,size2:.05,speed:2.2,spread:1,life:.45,jitter:a.isMe?.9:.4,drag:2})});

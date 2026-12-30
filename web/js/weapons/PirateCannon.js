@@ -15,7 +15,7 @@ export default {id:'PirateCannon',name:'Boom Cannon',desc:'Lobs fat iron bombs i
  auto:false,rpm:72,damage:58,head:1,pellets:1,mag:3,reload:2.1,equip:.5,spread:.6,knock:2.9,range:100,move:.88,
  proj:{kind:'ball',color:0xff8a2b,speed:34,gravity:6.2,radius:.12,life:3,explode:3.2,spin:9,trail:{color:0xffe2b8,width:.15,life:.6},
   build(k){const s=k.mesh(k.ball(.036,12),k.glow(0xff8a1a,2.4),.025,.2,0);s.castShadow=false;const g=k.group(bomb(k,.12),s);g.rotation.x=1.1;return k.group(g)}},   // the same bomb, lit
- hip:[.222,-.262,-.62],hipRot:[.05,.09,0],adsDist:.58,zoom:.8,kick:2.9,
+ hip:[.222,-.262,-.62],hipRot:[.05,.09,0],adsDist:.7,zoom:.8,kick:2.9,
  build(k){const {C,THREE,mesh,rbox:rb,cyl,cylZ,ball,extrude,tube,group,bake,canvasTex,mat}=k,V=THREE.Vector3,PI=Math.PI,g=new THREE.Group(),u=g.userData,rbox=(w,h,d,r)=>rb(w,h,d,r,w<.02?1:2),torus=(R,r,n=32)=>new THREE.TorusGeometry(R,r,6,n);
   grain||=canvasTex(512,256,(c,w,h)=>{c.fillStyle='#bd7438';c.fillRect(0,0,w,h);let s=5;const R=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<70;i++){const y=R()*h,a=3+R()*7,l=.12+R()*.2;c.strokeStyle=i%3?`rgba(96,46,16,${l})`:`rgba(255,196,120,${l})`;c.lineWidth=1.5+R()*5;for(const o of[-h,0,h]){c.beginPath();for(let x=0;x<=w;x+=16)c.lineTo(x,y+o+Math.sin(x/w*TAU+i)*a);c.stroke()}}
    for(const [x,y]of[[130,70],[390,190]])for(let r=22;r>2;r-=5){c.strokeStyle='rgba(84,38,12,.55)';c.lineWidth=2.5;c.beginPath();c.ellipse(x,y,r*1.7,r*.7,0,0,TAU);c.stroke()}},{repeat:[3.2,3.2]});
