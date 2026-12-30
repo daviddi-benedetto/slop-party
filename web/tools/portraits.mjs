@@ -524,5 +524,7 @@ sparks17:{a:'Dog',f:[0xc25d62,0xf4e1e2,0x512426],t:0x38e2a7,bg:[0x3c9e99,0x70e0d
 bolts17:{a:'Panda',f:[0x6b93e0,0xe1e7f4,0x243351],t:0xe27638,bg:[0x9e3c71,0xe070ac,'sun'],hat:['race',0xcedd21,0xbaa7ef],face:[['weld']],toy:['bolt'],look:'happy',yaw:0.09,tilt:0.10},
 feedrelay11:{a:'Duck',f:[0x7e925c,0xedf4e1,0x415124],t:0x4438e2,bg:[0x3c529e,0x708ae0,'dots'],hat:['mail',0xb521dd,0xaaefa7],face:[['mous']],toy:['envelope'],look:'half',yaw:0.03,tilt:0.04},
 feedrelay12:{a:'Elephant',f:[0x9b5a96,0xf4e1f3,0x51244e],t:0x5ee238,bg:[0x3c9e43,0x70e078,'bars'],hat:['mail',0x21dd7e,0xefa7bf],face:[['lash']],toy:['envelope'],look:'strict',yaw:-0.01,tilt:0.06},
+mender18:{a:'Bear',f:[0xd9a35c,0xfbeed6,0x5e3b1c],t:0x2f8fd6,bg:[0x2f6d8f,0x79b9d8,'split'],hat:['bucket',0x2f8fd6,0xfff1d6],face:[['smudge']],toy:['wrench'],look:'happy',yaw:0.12,tilt:-0.05},
+rival18:{a:'Fox',f:[0xb9c4d8,0xf6f9ff,0x39455e],t:0xe0483a,bg:[0x9a3b2f,0xe07a5c,'rays'],hat:['cowboy',0xe0483a,0x4a2616],face:[['shades']],toy:['flag'],look:'sly',yaw:-0.13,tilt:0.04},
 feedrelay10:{a:'Frog',f:[0xc885ae,0xf4e0ec,0x592645],t:0xe24236,bg:[0xa0355e,0xd86390,'dots'],hat:['mail',0x1fd0df,0xefeda8],face:[['three']],toy:['envelope'],look:'sly',yaw:0.13,tilt:-0.13},
 };
