@@ -7,7 +7,7 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const CSP="default-src 'self' blob: data:; font-src 'self' slop:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'";
 const R={ok:false,app:app.getVersion(),game:null,electron:process.versions.electron,chrome:process.versions.chrome,started:new Date(T0).toISOString(),args:process.argv.slice(1),profile:null,gpu:null,screen:null,computer:null,loadSeconds:null,bench:null,script:null,shot:null,page:null,errors:[]};
 const DRIVEN=app.commandLine.hasSwitch('remote-debugging-port');   // an agent drives this copy: Playwright needs eval inside the page
-const TRACE=(process.argv.find(a=>a.startsWith('--trace='))||'').slice(8),NOHUD=process.argv.includes('--nohud'),OFF=(process.argv.find(a=>/^--offscreen=\d+x\d+$/.test(a))||'').slice(12).split('x').map(Number);if(OFF[1])O.hidden=O.agent=true;   // for desktop/pc/freezetest.py: record what every part of the app does while the benchmark plays; play without any text or buttons. --offscreen=3840x2160: draw at that size into thin air at 60 pictures a second, no window, no screen needed
+const TRACE=(process.argv.find(a=>a.startsWith('--trace='))||'').slice(8),NOHUD=process.argv.includes('--nohud'),COLD=process.argv.includes('--cold'),OFF=(process.argv.find(a=>/^--offscreen=\d+x\d+$/.test(a))||'').slice(12).split('x').map(Number);if(OFF[1])O.hidden=O.agent=true;   // for desktop/pc/freezetest.py: record what every part of the app does while the benchmark plays; play without any text or buttons; --cold: without the canary and the rehearsal behind the loading picture. --offscreen=3840x2160: draw at that size into thin air at 60 pictures a second, no window, no screen needed
 let win=null,done=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),note=t=>{if(R.errors.length<50&&!R.errors.includes(t))R.errors.push(String(t).slice(0,900))};
 
@@ -68,7 +68,7 @@ async function start(){
  if(O.agent)setTimeout(()=>{note(`timed out after ${O.timeout} s`);finish(2)},O.timeout*1000);
  if(O.match){const all=maps(),m=all.find(n=>n.toLowerCase()===O.match.auto.toLowerCase());if(!m){note(`There is no map called "${O.match.auto}". Maps: ${all.join(', ')}`);return finish(1)}O.match.auto=m}
  const m=O.match||{},own=fs.existsSync(path.join(GAME,'js/bench.js'));   // with bench= in the address the game skips the menu and plays its own benchmark match
- const q=O.bench&&own?'?'+new URLSearchParams(Object.entries({bench:O.bench,map:m.auto||'Castle',mode:m.mode||'rounds',bots:m.bots??5,diff:m.diff,char:m.char,quality:O.quality,limit:O.uncapped?'max':O.limit,nohud:NOHUD?1:null,marks:TRACE?1:null}).filter(e=>e[1]!=null)):O.match||O.bench?'?'+new URLSearchParams({auto:'Castle',...O.match}):'';
+ const q=O.bench&&own?'?'+new URLSearchParams(Object.entries({bench:O.bench,map:m.auto||'Castle',mode:m.mode||'rounds',bots:m.bots??5,diff:m.diff,char:m.char,quality:O.quality,limit:O.uncapped?'max':O.limit,nohud:NOHUD?1:null,cold:COLD?1:null,marks:TRACE?1:null}).filter(e=>e[1]!=null)):O.match||O.bench?'?'+new URLSearchParams({auto:'Castle',...O.match}):'';
  win.loadURL(HOME+'index.html'+q).catch(e=>note('load: '+e.message));
  if(O.agent)work().catch(e=>{note('agent run: '+(e.stack||e));finish(1)})}
 
@@ -110,7 +110,7 @@ async function work(){
  await snapshot();write(!R.errors.length);
  if(O.jobs&&O.quitAfter===null&&!O.stay)finish()}
 /** --trace=file: Chromium writes down what its threads do, from the first second of the fight to the end of the benchmark. Read by desktop/pc/freezetest.py. */
-const WATCH=['gpu','gpu.angle','disabled-by-default-gpu.service','disabled-by-default-gpu.decoder','viz','cc','toplevel','blink','blink.user_timing','devtools.timeline','loading','disk_cache','skia','skia.gpu','v8','ipc'];
+const WATCH=['gpu','gpu.angle','disabled-by-default-gpu.service','disabled-by-default-gpu.decoder','viz','cc','toplevel','blink','blink.user_timing','devtools.timeline','loading','disk_cache','skia','skia.gpu','skia.shaders','v8','ipc'];
 // Electron's own contentTracing writes a binary format since 2026, so this asks the way the developer tools do and gets readable JSON.
 async function record(){const d=win.webContents.debugger;try{d.attach('1.3');await d.sendCommand('Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:400000,includedCategories:WATCH,excludedCategories:['*','disabled-by-default-cpu_profiler']}});R.trace={from:Date.now()-T0}}catch(e){note('trace: '+e.message)}}
 async function recorded(){if(!R.trace)return;const d=win.webContents.debugger,f=path.resolve(TRACE);try{R.trace.seconds=(Date.now()-T0-R.trace.from)/1000;fs.mkdirSync(path.dirname(f),{recursive:true});

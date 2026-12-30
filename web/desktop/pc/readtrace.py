@@ -6,7 +6,7 @@ from collections import defaultdict
 WHO=[('graphics thread','GPU','CrGpuMain'),('picture assembly','GPU','VizCompositorThread'),('graphics mailman','GPU','Chrome_ChildIOThread'),('app, files and input','Browser','Chrome_IOThread'),('app window','Browser','CrBrowserMain'),('game script','Renderer','CrRendererMain'),('page assembly','Renderer','Compositor')]
 # kind, words, pattern. The first that fits the names of the work, innermost first, wins. SKIA before the shader words: the browser's own drawing compiles too
 SKIA=re.compile(r'Raster|Skia|Skottie|GrContext|GrGL|Gr[A-Z]|SkSL|Ganesh|Graphite|DrawQuad')
-SHADER=re.compile(r'D3DCompile|HLSL|compileTo|Executable|ProgramD3D|ShaderD3D|CompileShader|LinkProgram|::link|Link(Job|Task|Event)|PipelineState|CreatePipeline|GraphicsPipeline|PipelineCache|(Pixel|Vertex|Geometry)Shader|Translat|loadBinary|ProgramCache|ProgramBinary',re.I)
+SHADER=re.compile(r'D3DCompile|HLSL|compileTo|Executable|ProgramD3D|ShaderD3D|CompileShader|LinkProgram|::link|Link(Load)?(Job|Task|Event)|LoadTask|PipelineState|CreatePipeline|GraphicsPipeline|PipelineCache|(Pixel|Vertex|Geometry)Shader|Translat|loadBinary|ProgramCache|ProgramBinary',re.I)
 KINDS=[('disk','reading or writing files',re.compile(r'ReadFile|WriteFile|OpenFile|disk_cache|SimpleEntry|SimpleIndex|SimpleFile|BlockFile|File(::|Util|Proxy|Stream|Info)|GpuDiskCache|ShaderDiskCache|LoadLibrary|MapFile',re.I)),
  ('upload','loading pictures onto the card',re.compile(r'TexImage|TexSubImage|TexStorage|GenerateMipmap|CopySubTexture|CopyTexture|BufferData|BufferSubData|Upload|WritePixels|CopySharedImage|ImageTransferCache|TransferCache',re.I)),
  ('card','waiting until the card has drawn everything it was given',re.compile(r'finishImpl|finishToSerial|WaitForFence|waitForSerial|ClientWaitSync|getQueryResult|SyncQuery',re.I)),
@@ -94,7 +94,9 @@ def read(f,least=100):
             F['who'][w]={'busy':round(busy/1000),'cpu':None if cpu is None else round(cpu/1000),'kinds':{x:round(d/1000) for x,d in sorted(K.items(),key=lambda x:-x[1]) if d>=1000},'longest':[[' > '.join(p[-3:]),round(d/1000)] for p,d in top if d>=1000]}
         h=[(d,p) for k in pool for p,d in work(S[k],a,b)[0].items()];h.sort(key=lambda x:-x[0]);F['helpers']=[[' > '.join(p[-3:]),round(d/1000)] for d,p in h[:2] if d>2e4]
         F['cause'],F['why']=blame(F);out.append(F)
-    return{'file':str(f),'seconds':round((t1-t0)/1e6,1),'t0':t0,'t1':t1,'events':len(ev),'pids':{str(p):n for p,n in proc.items()},'threads':[w for w,_ in ids],'freezes':out}
+    big=[x for k,l in S.items() if 'GPU' in proc.get(k[0],'') for x in l if x[2].startswith(('LoadTaskD3D::load','LinkTaskD3D::link','LinkTaskVk::link','LoadTaskVk','ProgramGL::linkJobImpl'))];made=len(big)-sum(1 for e in ev if e.get('name')=='kLinkProgram' and e.get('ph') in('X','B'))
+    loads={'n':len(big),'ms':round(sum(x[1]-x[0] for x in big)/1000),'worst':round(max((x[1]-x[0] for x in big),default=0)/1000),'skia':made}   # finished programs handed to the driver during the fight; skia = the browser's own among them
+    return{'loads':loads,'file':str(f),'seconds':round((t1-t0)/1e6,1),'t0':t0,'t1':t1,'events':len(ev),'pids':{str(p):n for p,n in proc.items()},'threads':[w for w,_ in ids],'freezes':out}
 def blame(F):
     """The kind of work that filled most of the freeze, looking at the graphics thread first, because everybody else waits for it."""
     W=F['who'];n=F['ms']

@@ -1,0 +1,51 @@
+// Dress rehearsal of everything the screen text ever paints. The browser draws letters, gradients, soft edges and glows with small programs on the graphics card and makes each one at its first use; on some PCs one of them waits a whole second in the driver.
+// So all of them are used once while the loading picture is up. The picture becomes 99% solid for that time: the browser skips what lies under something solid, but not what lies under something nearly solid, and nobody can see the last 1%.
+//   samples(cover) = one little plate for every KIND of paint in our style sheets: menu, cards, banners, pause, settings, results. No module is called, nothing can go wrong in them.   air({...}) = the real screen text, cards and big words.
+import {G} from '../game/state.js';
+/** One picture really shown. If the driver is stuck this takes long, and then it has to: that is the wait we want to have here and not in the fight. A hidden window shows none. */
+const picture=()=>new Promise(r=>{let t=setTimeout(r,document.hidden?30:2500);requestAnimationFrame(()=>{clearTimeout(t);r()})});
+export const log=self.__rehearsal={kinds:0,plates:0,ms:0,air:[]};
+/** Run f while the cover lets the painter look underneath. */
+async function under(cover,f){const s=cover?.style,was=s?.opacity;if(s)s.opacity='.99';try{await picture();return await f()}finally{if(s)s.opacity=was}}
+const LOOK=/^(background|box-shadow|text-shadow|filter|backdrop-filter|-webkit-backdrop-filter|mask|-webkit-mask|clip-path|mix-blend-mode|border|outline|opacity|-webkit-text-stroke|-webkit-text-fill-color|-webkit-background-clip|color$|font-family|font-weight|transform$)/,
+ RARE=/gradient|shadow|filter|mask|clip-path|blend|stroke|background-clip/;
+/** Lengths our style sheets take from variables; every other variable is a colour. */
+const LEN={p:'1px',b:'10px',vw:'10px',vh:'6px',u:'1px',s:'1',k:'1',i:'1',n:'1',t:'0s'};
+/** What the graphics program depends on: which effects, how many colour stops, soft or hard, see-through or not. Sizes and colours do not matter. */
+const kindOf=css=>css.map(([p,v])=>{if(p==='color'||/^font/.test(p))return'';const soft=[...v.matchAll(/(inset\s+)?(-?[\d.]+)[a-z]*\s+(-?[\d.]+)[a-z]*\s+(-?[\d.]+)?/g)].map(m=>(m[1]?'i':'o')+(+m[4]?'s':'h')).slice(0,3).join('');
+ if(/shadow/.test(p))return p+(/shadow/.test(p)?[...new Set(soft.match(/../g)||[])].sort().join(''):'');if(/gradient/.test(v))return p+[...new Set(v.match(/[a-z-]+-gradient/g))].sort().join()+Math.min(9,(v.match(/#[\da-f]{3,8}|rgba?\(|var\(--|transparent/gi)||[]).length)+(/#[\da-f]{8}\b|#[\da-f]{4}\b|rgba|transparent/i.test(v)?'a':'');
+ if(/radius/.test(p))return'r';if(/^(border|outline)/.test(p))return p.split('-')[0]+(/dash|dot/.test(v)?'d':'');return p+v.replace(/[\d.]+[a-z%]*/g,'').replace(/#\w+|var\([^)]*\)/g,'').replace(/\s+/g,'').slice(0,40)}).filter(Boolean).sort().join('|');
+/** Every kind of paint in all style sheets of the page and of its shadow roots, once. */
+export function kinds(){const K=new Map(),sheets=[...document.styleSheets],seen=new Set();for(const e of document.querySelectorAll('#ui *'))if(e.shadowRoot)sheets.push(...e.shadowRoot.styleSheets);
+ const walk=L=>{for(const r of L){if(r.type===7)continue;if(r.cssRules?.length)walk(r.cssRules);const t=r.style?.cssText;if(!t||!RARE.test(t)||/#boot|\.bt-/.test(r.selectorText))continue;const css=[];
+  for(const d of t.split(/;\s*(?![^(]*\))/)){const i=d.indexOf(':'),p=d.slice(0,i).trim(),v=d.slice(i+1).trim();if(i>0&&LOOK.test(p)&&!/url\(/.test(v))css.push([p,v.replace(/!important/,'')])}
+  if(!css.some(([p,v])=>RARE.test(p+v)))continue;const k=kindOf(css);if(!seen.has(k)){seen.add(k);K.set(k,css.filter(([p,v])=>p!=='opacity'||+v>.05).map(d=>d.join(':')).join(';'))}}};
+ for(const s of sheets)try{walk(s.cssRules)}catch{}return K}
+const fill=t=>t.replace(/var\(--([\w-]+)(?:,([^()]*))?\)/g,(m,n,d)=>getComputedStyle(document.documentElement).getPropertyValue('--'+n)?m:d||LEN[n]||(/w$|h$|size|gap|pad/.test(n)&&n.length>2?'4px':'#b98a4a'));
+/** Shows every kind once, each really painted and put together for three pictures. Costs nothing the second time. */
+export async function samples(cover,each=70){if(log.kinds)return;const t0=performance.now(),K=[...kinds()];log.kinds=K.length;const box=document.createElement('div');box.setAttribute('aria-hidden','true');
+ box.style.cssText='position:absolute;inset:0;overflow:hidden;pointer-events:none;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;font-size:19px;contain:strict;--c:#ef4b3f;--l:#ffb0a8;--d:#a02a20';document.getElementById('ui').prepend(box);
+ try{await under(cover,async()=>{for(let i=0;i<K.length;i+=each){box.replaceChildren(...K.slice(i,i+each).map(([,css],n)=>{const o=document.createElement('div'),e=document.createElement('b');o.style.cssText='width:64px;height:34px;flex:none'+(n%3===1?';will-change:transform;transform:rotate(4deg)':n%3===2?';opacity:.9':'');
+   e.textContent='Ab1';e.style.cssText=fill(css)+';display:block;width:58px;height:28px';o.append(e);log.plates++;return o}));for(let n=0;n<3;n++)await picture()}})}finally{box.remove();log.ms=Math.round(performance.now()-t0)}return K.length}
+const toyWord=(t,c='')=>`<span class="wd-t ${c}" style="--bf:#ffb52e;--bh:#ffd994;--bl:#d9891f;--bs:#7c4b12">${[...t].map(x=>`<b data-t="${x}">${x}</b>`).join('')}</span>`;
+const NEWS=`<div class="wd-mid">${toyWord('FIGHT!','wd-go')}<div class="wd-pill">First to 10</div><div class="wd-ring"></div></div><div class="wd-top">${toyWord('MATCH POINT')}<div class="wd-pill">Stop Mochi!</div><div class="wd-note" style="--c:#2f8bff"><i></i><span><b>Mochi took the lead</b><small>From you</small></span></div></div>
+<div class="wd-seat"><div class="wd-ko"><div class="wd-medal">${toyWord('2')}</div><div class="wd-who"><em>You dented</em>${toyWord('MOCHI')}</div></div><div class="wd-got" style="--c:#ef4b3f"><span><b>Mochi <i>got you</i></b><em>with the Pew Pistol</em></span></div></div>`;
+/** Small painted pictures (faces in the knockout feed, photos of guns) in every way they appear: still, turned, fading, with a shadow, round, shrunk. */
+function pics(){const b=document.createElement('div');b.style.cssText='position:absolute;left:4%;top:60%;display:flex;gap:6px';for(const css of['','transform:rotate(-7deg);will-change:transform','opacity:.6','filter:drop-shadow(0 2px 1px rgba(0,0,0,.4))','border-radius:50%','filter:brightness(1.3);opacity:.7;transform:scale(1.2)']){const c=document.createElement('canvas');c.width=c.height=112;const g=c.getContext('2d'),r=g.createRadialGradient(56,56,4,56,56,54);r.addColorStop(0,'#fff');r.addColorStop(1,'#ef4b3f');g.fillStyle=r;g.beginPath();g.arc(56,56,54,0,7);g.fill();
+  const w=document.createElement('div');w.style.cssText='width:40px;height:40px;'+css;c.style.cssText='width:40px;height:40px;display:block';w.append(c);const v=document.createElement('div');v.innerHTML='<svg viewBox="0 0 24 24" width="30" height="30"><path d="M3 12L12 3l9 9-9 9z" fill="#ffc53a" stroke="#2a3450" stroke-width="2" stroke-linejoin="round"/></svg>';v.style.cssText=css;b.append(w,v)}return b}
+const FLY=[[{transform:'none',opacity:1},{transform:'translate(30px,-40px) rotate(9deg) scale(1.3)',opacity:.5}],[{opacity:1,filter:'brightness(1)'},{opacity:.6,filter:'brightness(1.6)'}]];
+/** The real thing: the whole screen text of everybody on the sofa with all that is still hidden (scope, red edge, knockout stamps), the cards as they are dealt, and the big words, moving like they do in the match.
+ *  o = {ui: the modules' screen parts, bus, safe(name,f), cards: ids to deal, cover: the loading picture}. The screen text believes the match is on, and nobody else hears about it. */
+export async function air({ui,bus,safe,cards=[],cover}){const root=document.getElementById('ui'),em=bus.emit,ph=G.phase,t0=performance.now(),back=[],moves=[],set=(e,css)=>{back.push(e,e.getAttribute('style'));e.style.cssText+=css};if(!root||root.style.display==='none')return 0;
+ const extra=document.createElement('div');extra.className='wd';extra.innerHTML=NEWS;extra.append(pics());let dealt=false;const quiet=(n,f)=>{const p=G.phase;try{bus.emit=()=>{};G.phase='countdown';safe(n,f)}finally{bus.emit=em;G.phase=p}};
+ quiet('air hud',()=>ui.hud?.update?.(1/60));if(G.mode==='zombies')quiet('air zhud',()=>ui.zhud?.update?.(1/60));
+ root.append(extra);const tops=[...root.children].filter(e=>e.id==='seats'||e.classList.contains('wd')||e.shadowRoot);
+ const show=r=>{for(const e of r.querySelectorAll('*')){if(e.shadowRoot)show(e.shadowRoot);if(!e.style||/^(style|script|defs|template)$/i.test(e.tagName)||e.closest?.('defs'))continue;const c=getComputedStyle(e),no=c.display==='none';if(no||c.visibility==='hidden'||+c.opacity<.02)set(e,`;transition:none!important;visibility:visible!important;opacity:1!important${no?';display:block!important':''}`)}};
+ const put=()=>{for(let i=0;i<back.length;i+=2)back[i+1]===null?back[i].removeAttribute('style'):back[i].setAttribute('style',back[i+1]);back.length=0};
+ try{await under(cover,async()=>{for(const e of tops){set(e,';visibility:visible!important');show(e)}log.shown=back.length/2;
+   let n=0;for(const e of extra.querySelectorAll('.wd-t,.wd-pill,.wd-note,.wd-who,.wd-ring,canvas,svg'))moves.push(e.animate(FLY[n++%2],{duration:300,iterations:9,direction:'alternate'}));for(let i=0;i<4;i++)await picture();
+   for(const m of moves)m.cancel();put();                                    // now without the hidden things: other neighbours, other layers
+   if(cards.length&&G.mode!=='zombies'){quiet('air cards',()=>{for(const s of G.seats)ui.draft?.show?.(cards,99,s)});dealt=true;                             // dealt, turning in the air and at rest
+    for(let i=0;i<7;i++){quiet('air deal',()=>{for(let k=0;k<3;k++)ui.draft?.update?.(.035)});await picture()}for(const e of tops)show(e);for(let i=0;i<3;i++)await picture()}})}
+ finally{for(const m of moves)m.cancel();put();if(dealt)quiet('air end',()=>{for(const s of G.seats)ui.draft.show([],0,s)});extra.remove();G.phase=ph;log.air.push(Math.round(performance.now()-t0))}
+ await under(cover,()=>new Promise(r=>setTimeout(r,280)));return log.shown||0}                      // fading back takes a quarter of a second and must not be seen
