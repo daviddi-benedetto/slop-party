@@ -21,10 +21,19 @@ shutil.copytree(os.path.join(WEB,'img','cards'),os.path.join(G,'img','cards'))
 v=json.load(open(os.path.join(DESK,'app','package.json')))['version'];json.dump({'version':v},open(os.path.join(G,'version.json'),'w'));print('app ready, game',v,flush=True)
 B=['--mode=rounds','--bots=5','--bench=20'];Z=['--auto=SlopPalace','--mode=zombies','--bots=2','--bench=20']
 RUNS=[('menu-first',['--script='+os.path.join(HERE,'menu.js')]),('castle-first',['--auto=Castle',*B]),('castle',['--auto=Castle',*B]),*[(m.lower(),['--auto='+m,*B]) for m in('NeonYard','FrostLine','Suburb','Stadium')],
- ('zombies',Z),('zombies-8',[*Z,'--script='+os.path.join(HERE,'night.js')]),('castle-free',['--auto=Castle',*B,'--uncapped']),('zombies-8-free',[*Z,'--script='+os.path.join(HERE,'night.js'),'--uncapped']),('menu',['--script='+os.path.join(HERE,'menu.js')])]
+ ('zombies',Z),('zombies-16',[*Z,'--script='+os.path.join(HERE,'night.js')]),('castle-free',['--auto=Castle',*B,'--uncapped']),('zombies-16-free',[*Z,'--script='+os.path.join(HERE,'night.js'),'--uncapped']),('menu',['--script='+os.path.join(HERE,'menu.js')])]
+import ctypes
+def awake():
+    """Wake the screen and keep it on: with a sleeping screen Windows stops showing pictures and every number is worthless (2026-12-30). False = the PC is locked, so nothing would be visible."""
+    k,u=ctypes.windll.kernel32,ctypes.windll.user32;k.SetThreadExecutionState(0x80000003)
+    for d in(3,-3):u.mouse_event(1,d,d,0,0);time.sleep(.2)
+    h=u.OpenInputDesktop(0,False,0x100);h and u.CloseDesktop(h);return bool(h)
+if not awake():sys.exit('LOCKED: the PC shows its lock screen, nothing was tested')
+time.sleep(12)   # a TV needs a while
 only=sys.argv[2].split(',') if len(sys.argv)>2 else None;S={}
 for n,a in RUNS:
     if only and n not in only:continue
+    if not awake():print(n,'LOCKED, skipped',flush=True);continue
     o=os.path.join(REP,n+'.json');os.path.exists(o) and os.remove(o);t=time.time()
     p=subprocess.run([EXE,'--profile=speedtest','--timeout=120','--out='+o,'--shot='+os.path.join(REP,n+'.png'),*a],timeout=180)
     try:r=json.load(open(o,encoding='utf8'))

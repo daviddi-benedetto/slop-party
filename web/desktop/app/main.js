@@ -62,7 +62,7 @@ async function start(){
  wc.on('render-process-gone',(e,d)=>{note('the game page stopped: '+d.reason);if(O.agent)finish(1);else if(d.reason!=='clean-exit')crashed(d.reason)});
  app.on('child-process-gone',(e,d)=>{if(d.type==='GPU'&&d.reason!=='clean-exit')note('the graphics process restarted: '+d.reason)});
  if(!O.hidden)O.agent?win.showInactive():win.show();
- if(!O.agent)powerSaveBlocker.start('prevent-display-sleep');   // a gamepad does not keep the screen awake
+ if(!O.hidden)powerSaveBlocker.start('prevent-display-sleep');   // a gamepad does not keep the screen awake, and a sleeping screen makes every measurement worthless
  if(!GAME){note('The game folder is missing');return O.agent?finish(1):tell('nogame',{})}
  if(O.agent)setTimeout(()=>{note(`timed out after ${O.timeout} s`);finish(2)},O.timeout*1000);
  if(O.match){const all=maps(),m=all.find(n=>n.toLowerCase()===O.match.auto.toLowerCase());if(!m){note(`There is no map called "${O.match.auto}". Maps: ${all.join(', ')}`);return finish(1)}O.match.auto=m}

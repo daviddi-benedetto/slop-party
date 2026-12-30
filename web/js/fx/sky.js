@@ -132,7 +132,7 @@ export function bakeClouds(key,o,done){const c=cache.get(key);if(c){cache.delete
 let gen=null,left=0;
 /** One helping of baking between two pictures: 12 ms while loading or in the menu, 3 ms during play. A machine that needs a second per picture gets a bigger helping, or it would never finish. */
 function work(){if(!G.renderer||document.hidden&&!navigator.webdriver){setTimeout(work,200);return}
- try{const play=G.phase==='play',t=performance.now(),gap=left?Math.min(t-left,1500):0,room=play?(gap>250?gap*.35:3):Math.max(12,gap>60?gap*.6:0);
+ try{const play=G.phase==='play',t=performance.now(),gap=left?Math.min(t-left,1500):0,room=play?(gap>250?gap*.35:3):Math.max(G.booting?36:12,gap>60?gap*.6:0);
   do{if(!gen){if(!jobs.length){busy=false;left=0;return}gen=bake(jobs[0])}const g=gen.next(clamp(room*.7,3,60));if(g.done){gen=null;jobs.shift()}else if(g.value===1)break}while(performance.now()-t<room);left=performance.now();setTimeout(work,play?14:G.phase==='menu'?8:1)}
  catch(e){console.error('sky bake',e);gen=null;jobs.shift();busy=false;if(jobs.length){busy=true;setTimeout(work,50)}}}
 export const stats={};
