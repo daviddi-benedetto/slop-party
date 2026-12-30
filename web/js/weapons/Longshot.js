@@ -15,7 +15,7 @@ function eyeglass(k){if(eye)return eye;const map=k.canvasTex(256,256,(g,w)=>{con
 const seg=(t,a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a))),ease=t=>t*t*(3-2*t);
 const CYCLE=.86,SY=.128,BY=.045;                                                                                     // bolt cycle s, scope and bore height
 export default {id:'Longshot',name:'Longshot',desc:'One body shot is enough\nbullet flies right through',tier:2,cls:'sniper',
- auto:false,rpm:46,damage:150,head:2,mag:5,reload:2.2,equip:.5,spread:3,pellets:1,knock:2,range:200,move:.94,falloff:[90,200,.9],
+ auto:false,aim:'scope',recoil:[3.6,.5],rpm:46,damage:150,head:2,mag:5,reload:2.2,equip:.5,spread:14,pellets:1,knock:2,range:200,adsSpread:.04,limb:.45,move:.94,falloff:[90,200,.9],
  proj:{kind:'hitscan',color:0xffd98c,pierce:1,radius:.05,length:3,trail:{color:0xffe9bd,width:.05,life:.35}},
  hip:[.17,-.183,-.375],hipRot:[.02,.05,0],adsDist:.17,zoom:.28,kick:2.4,
  build(k){const {THREE,cyl,cylZ,tube,mesh,lathe,extrude,plastic,matte,metal,mat,glow,group,bake}=k,P=Math.PI,g=new THREE.Group(),rbox=(w,h,d,r,s=1)=>k.rbox(w,h,d,r,s),torus=(R,r,n=28)=>new THREE.TorusGeometry(R,r,7,Math.min(n,30)),ball=(r,n=16)=>k.ball(r,n),V=(...a)=>new THREE.Vector3(...a);

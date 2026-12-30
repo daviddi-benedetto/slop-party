@@ -4,7 +4,7 @@ const AY=.078,RB=.0385,NC=10,NBELT=9,DX=-.116,DY=AY-.066,DZ=-.012;              
 const ez=(x,a,b)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
 let skin=null,hotMap=null,beat=0;
 export default {id:'Minigun',name:'Minigun',desc:'Six barrels, a wall of hot lead\nheavy, and slow to spin up',tier:2,cls:'heavy',
- auto:true,rpm:1500,damage:10,head:1.5,mag:150,reload:3,equip:.7,spread:3.4,pellets:1,knock:.16,range:60,falloff:[15,60,.5],move:.78,spinup:.35,
+ auto:true,aim:'zoom',recoil:[.25,.35],rpm:1500,damage:12,head:1.5,mag:150,reload:3,equip:.7,spread:3,pellets:1,knock:.16,range:60,falloff:[15,60,.5],move:.88,spinup:.3,
  proj:{kind:'hitscan',color:0xffa126},
  hip:[.262,-.258,-.52],hipRot:[.06,.215,.03],adsDist:.64,zoom:.82,kick:.42,
  build(k){const {C,THREE,cyl,cylZ,ball,lathe,tube,mesh,group,plastic,mat,bake,canvasTex}=k,PI=Math.PI,V=THREE.Vector3,

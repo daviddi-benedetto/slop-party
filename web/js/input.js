@@ -21,6 +21,9 @@ const FIRSTPERSON=()=>G.phase==='play'||G.phase==='countdown';
 const typing=t=>t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!/range|checkbox|radio|button/.test(t.type)));
 /** Circular dead zone: writes the stick into out {x,y,m}; m is 0..1 and starts from 0 at the edge of the dead zone. */
 export function stick(x,y,out,inner=.13,outer=.95){const l=Math.hypot(x,y),m=clamp((l-inner)/(outer-inner),0,1);out.m=m;out.x=l?x/l*m:0;out.y=l?y/l*m:0;return out}
+/** An analog trigger as a button: pulls at 30%, lets go at 18%. Easing off by a third of the travel also counts as letting go, and squeezing again as a new press,
+ *  so quick half-pulls fire one shot each. m={on,peak,low}. */
+export function trigger(m,v){if(m.on){m.peak=Math.max(m.peak,v);if(v<.18||v<.62&&m.peak-v>.33){m.on=false;m.low=v}}else{m.low=Math.min(m.low,v);if(v>.3&&v-m.low>.14){m.on=true;m.peak=v}}return m.on}
 /** Look response: fine control in the middle, fast at the rim. */
 export const curve=m=>.28*m+.72*m**2.7;
 
@@ -33,7 +36,7 @@ export class Input{
   this.queue={};this.seen={};          // taps waiting; taps now standing in the intent
   this.latch={crouch:false,sprint:false,ads:false};this.look={x:0,y:0};     // look = radians turned this frame (gun sway may read it)
   this.mx=this.my=0;this.edge=0;this.wheel=0;this.wheelT=0;this.slot=-1;this.slotT=0;this.hold=0;this.fails=0;this.lostAt=-1e4;this.avg=0;this.stamp=-1;
-  this.ls={x:0,y:0,m:0};this.rs={x:0,y:0,m:0};this.pb=[];this.rim=0;this.navT=0;this.navKey=null;this.kind='xbox';this.layout=null;this.touchAt=-1e4;
+  this.tr=[{on:false,peak:0,low:0},{on:false,peak:0,low:0}];this.ls={x:0,y:0,m:0};this.rs={x:0,y:0,m:0};this.pb=[];this.rim=0;this.navT=0;this.navKey=null;this.kind='xbox';this.layout=null;this.touchAt=-1e4;
   this.t={x:0,z:0,m:0,lx:0,ly:0};this.aim={v:null,n:9,yaw:0,ey:0,ep:0,sees:false,at:0,snap:0};this.a=new Vector3();this.b=new Vector3();
   this.listen();this.touch=new TouchPad(this);this.haptics();navigator.keyboard?.getLayoutMap?.().then(m=>{this.layout=m},()=>{})}
 
@@ -178,11 +181,11 @@ export class Input{
  poll(dt){let p=null;const L=navigator.getGamepads?.()||[];for(const g of L)if(g?.connected&&g.buttons.length>9&&(!p||g.index===this.padI||g.timestamp>p.timestamp&&p.index!==this.padI))p=g;
   if(!p){if(this.padI>=0){this.padI=-1;for(const a of PAD)this.down[a]=0;this.ls.m=this.rs.m=0}return}
   const B=this.pb,ls=stick(p.axes[0]||0,p.axes[1]||0,this.ls),rs=stick(p.axes[2]||0,p.axes[3]||0,this.rs);let used=ls.m>.25||rs.m>.25;
-  for(let n=0;n<16;n++){const b=p.buttons[n],trig=n===6||n===7,v=b?(trig?b.value>(B[n]?.18:.3):b.pressed):false;if(v)used=true}
+  for(let n=0;n<16;n++){const b=p.buttons[n],trig=n===6||n===7,v=b?(trig?b.value>.18:b.pressed):false;if(v)used=true}
   if(used&&this.device!=='pad'){this.setDevice('pad',/054c|sony|dualsense|dualshock|playstation/i.test(p.id)?'sony':/057e|nintendo|joy-con/i.test(p.id)?'nintendo':'xbox')}
   if(this.device!=='pad'){ls.m=rs.m=ls.x=ls.y=rs.x=rs.y=0;return}
   this.padI=p.index;this.padRef=p;const ui=!this.active;
-  for(let n=0;n<16;n++){const b=p.buttons[n],trig=n===6||n===7,v=b?(trig?b.value>(B[n]?.18:.3):b.pressed):false;if(v===!!B[n])continue;B[n]=v;
+  for(let n=0;n<16;n++){const b=p.buttons[n],trig=n===6||n===7,v=b?(trig?trigger(this.tr[n-6],b.value):b.pressed):false;if(v===!!B[n])continue;B[n]=v;
    if(!v){this.release(PAD[n]);continue}
    if(n===8||(n===9&&(!ui||(G.draft&&!G.paused)))){this.press(PAD[n]);continue}
    if(ui){if(MENUPAD[n]&&n<12)this.key(MENUPAD[n]);this.down[PAD[n]]=0}else this.press(PAD[n])}

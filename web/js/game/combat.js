@@ -11,6 +11,7 @@ const eye=V(),aim=V(),dir=V(),muz=V(),t1=V(),t2=V(),t3=V(),ax=V(),ay=V(),org=V()
 const KNOCK=3.5,LEAP=9,SHIELD_COS=Math.cos(75*DEG),GUARD_COS=Math.cos(60*DEG);
 const SOFT=new Set(['burn','poison','thorns']);               // no shove, not blockable, sets nothing else off
 let viewMuzzle=null;import('./viewmodel.js').then(m=>viewMuzzle=m.muzzleWorld||null).catch(()=>{});
+const BUFFER=.2;                                              // a press this early (s) still counts
 const later=[];const after=(t,fn)=>later.push({t,fn});        // rare delayed things (echo shield, chain-reaction blasts)
 
 // ---------------------------------------------------------------- helpers
@@ -19,6 +20,8 @@ const isMelee=d=>!!d&&(d.cls==='melee'||d.proj?.kind==='melee');
 const endless=a=>G.mode==='practice'&&a.isMe;
 const mid=(v,out)=>out.set(v.pos.x,v.pos.y+v.height*.55,v.pos.z);
 const los=(a,b)=>!G.world?.los||G.world.los(a,b);
+/** A weapon with `limb` hurts less when it only hits the legs (the lower 40% of the body). */
+const legs=(d,v,p)=>d?.limb&&p.y<v.pos.y+v.height*.4?d.limb:1;
 const hue=d=>d?.proj?.color??0xffb060;
 /** Where the shot seems to leave the gun: view model for you, the toy's gun for the others, else a good guess. */
 function muzzle(a,out){
@@ -31,11 +34,15 @@ function frontal(v,d,cos){const h=Math.hypot(d.x,d.z);if(h<.25)return true;retur
 /** Turn d by a small random or patterned angle (radians a sideways, b up). */
 function bend(d,a,b,out){ax.crossVectors(d,UP);if(ax.lengthSq()<1e-6)ax.set(1,0,0);ax.normalize();ay.crossVectors(ax,d);return out.copy(d).addScaledVector(ax,Math.tan(a)).addScaledVector(ay,Math.tan(b)).normalize()}
 const fall=(f,d)=>!f||d<=f[0]?1:d>=f[1]?f[2]:1+(f[2]-1)*(d-f[0])/(f[1]-f[0]);
-/** The current cone in degrees (hud crosshair, bots). */
+/** The current cone in degrees: no shot ever lands outside it. */
 export function spreadOf(a){const s=a?.stats,w=a?.weapon;if(!s||!w?.def)return 0;
- let k=1+(w.bloom||0);if(!a.onGround)k*=1.2;if(a.crouch&&a.onGround)k*=.8;
- if(s.pellets===1&&w.bloom<.04&&a.onGround)k*=.5;                 // the first careful shot goes where you point
+ const run=clamp(Math.hypot(a.vel.x,a.vel.z)/10,0,1)*(1-.6*(a.ads||0)),hot=clamp((w.bloom||0)/.25,0,1);
+ let k=(1+(w.bloom||0))*(1+.25*run);if(!a.onGround)k*=1.2;if(a.crouch&&a.onGround)k*=.8;
+ if(s.pellets===1&&a.onGround)k*=.5+.5*Math.max(hot,.5*run);       // the first careful shot goes where you point
  return s.spread*k*(1+(s.adsSpread-1)*(a.ads||0))}
+const FLAME=9,GRAB=7;                                             // half angles: the fire jet, and how far from the centre lightning finds you a target
+/** What the crosshair ring shows, in degrees: everything inside it can be hit. */
+export function ringOf(a){const k=a?.weapon?.def?.proj?.kind;return k==='flame'?FLAME:k==='chain'?GRAB:spreadOf(a)}
 /** Give health; tells the world when it is worth seeing. */
 export function heal(a,n,quiet){if(!a?.alive||!(n>0))return 0;const h=Math.min(n,a.maxHp-a.hp);if(h<=0)return 0;a.hp+=h;if(!quiet)bus.emit('heal',{a,amount:h});return h}
 
@@ -183,7 +190,7 @@ function strike(p,h){const v=h.actor;p.pos.copy(h.point);dir.copy(p.vel).normali
   p.stuck=true;p.hold=v;p.fuse=p.sticky;p.at.copy(p.pos).sub(v.pos);p.at.x*=.8;p.at.z*=.8;p.vel.set(0,0,0);p.off.set(0,0,0);
   damage(v,p.damage*.15,{a:p.owner,def:p.def,pos:p.pos,dir:dir.clone(),knock:.3});return true}
  const d=dir.clone(),knock=p.pull?0:p.knock;
- damage(v,p.damage*(h.head&&p.head>1?p.head:1)*fall(p.falloff,p.dist),{a:p.owner,def:p.def,pos:p.pos,dir:d,head:h.head&&p.head>1,knock});
+ damage(v,p.damage*(h.head&&p.head>1?p.head:legs(p.def,v,p.pos))*fall(p.falloff,p.dist),{a:p.owner,def:p.def,pos:p.pos,dir:d,head:h.head&&p.head>1,knock});
  p.hits.push(v);
  if(p.pierce-->0&&!p.pull){if(p.explode>0&&!p.own)explode(p.pos,p.explode,Math.max(8,p.damage*.9),{a:p.owner,def:p.def,mult:.5});return false}
  burst(p,t3.copy(d).negate(),v,false);return true}
@@ -231,7 +238,7 @@ function ray(a,def,s,o,d,dmg,from,back){const o0=o.clone(),d0=d.clone(),range=s.
   if(!h)break;const v=h.actor,p=h.point.clone(),head=h.head&&s.head>1,g=v.protect>0||v.stats?.dashInvuln&&v.dash?.t>0?0:guarded(v,d0);
   if(g===1){bus.emit('tracer',{from:from.clone(),to:p,def,a});caught(v,a,p);                                             // off the shield and back
    if(!back&&a.alive){const q=p.clone().addScaledVector(d0,-.3);mid(a,t2).sub(q).normalize();bend(t2,rand(-1.6,1.6)*DEG,rand(-1.6,1.6)*DEG,t1);ray(v,def,{...s,pierce:0,frags:0,explode:0},q,t1.clone(),dmg*.8,q,v)}return}
-  damage(v,dmg*(head?s.head:1)*fall(s.falloff,h.dist),{a,def,pos:p,dir:d0.clone(),head,knock:s.knock/s.pellets});hits.push(v);
+  damage(v,dmg*(head?s.head:legs(def,v,p))*fall(s.falloff,h.dist),{a,def,pos:p,dir:d0.clone(),head,knock:s.knock/s.pellets});hits.push(v);
   if(s.explode>0)explode(p,s.explode,Math.max(8,dmg*.9),{a,def,mult:.55,color:hue(def)});
   at=h.dist;if(left--<=0){bus.emit('tracer',{from:from.clone(),to:p,def,a});return}}
  bus.emit('tracer',{from:from.clone(),to:pt?pt.clone():o0.clone().addScaledVector(d0,range),def,a});
@@ -240,11 +247,11 @@ function ray(a,def,s,o,d,dmg,from,back){const o0=o.clone(),d0=d.clone(),range=s.
  if(s.frags>0){const p=launch(a,def,s,pt,nr,dmg,null);p.alive=false;p.pos.copy(pt);scatter(p,s.frags,nr,34,dmg*.45,false)}}
 /** Flame jet: everyone inside the cone burns, further out it is weaker. */
 function flame(a,def,s,dmg){const R=s.range;for(const v of G.actors){if(!v.alive||v===a)continue;t2.set(v.pos.x,clamp(eye.y,v.pos.y+.2,v.pos.y+v.height),v.pos.z).sub(eye);const d=t2.length();if(d-v.radius>R)continue;
-  const an=Math.acos(clamp(t2.dot(aim)/Math.max(d,.01),-1,1))-Math.atan2(v.radius,Math.max(d,.3));if(an>9*DEG&&d>v.radius+.4)continue;const p=mid(v,V());if(!los(eye,p))continue;
+  const an=Math.acos(clamp(t2.dot(aim)/Math.max(d,.01),-1,1))-Math.atan2(v.radius,Math.max(d,.3));if(an>FLAME*DEG&&d>v.radius+.4)continue;const p=mid(v,V());if(!los(eye,p))continue;
   damage(v,dmg*(d<R*.5?1:1.4-.8*d/R),{a,def,pos:p,dir:aim.clone(),knock:s.knock*.35});if(s.explode>0)explode(p,s.explode,dmg*.6,{a,def,skip:v,mult:.3})}
  if(a.weapon.shots%3===0){const w=G.world?.ray?.(eye,aim,R);if(w)bus.emit('impact',{pos:w.point.clone(),normal:w.normal.clone(),def,a,dir:aim.clone()})}}
 /** Storm Staff: grabs the target nearest to the crosshair, then leaps on. */
-function lightning(a,def,s,dmg,from){let best=null,bs=(a.isMe?7:4)*DEG;
+function lightning(a,def,s,dmg,from){let best=null,bs=(a.isMe?GRAB:4)*DEG;
  for(const v of G.actors){if(!v.alive||v===a)continue;mid(v,t2).sub(eye);const d=t2.length();if(d>s.range)continue;const an=Math.acos(clamp(t2.dot(aim)/Math.max(d,.01),-1,1))-Math.atan2(v.radius,Math.max(d,.3));if(an<bs&&los(eye,mid(v,t3))){bs=an;best=v}}
  if(best){const p=mid(best,V());bus.emit('tracer',{from:from.clone(),to:p,def,a,chain:true});damage(best,dmg,{a,def,pos:p,dir:p.clone().sub(eye).normalize(),knock:s.knock});if(s.explode>0)explode(p,s.explode,dmg*.6,{a,def,skip:best,mult:.5});return}
  const w=G.world?.ray?.(eye,aim,s.range),to=w?w.point.clone():V().copy(eye).addScaledVector(aim,s.range);bus.emit('tracer',{from:from.clone(),to,def,a,chain:true});if(w)bus.emit('impact',{pos:to,normal:w.normal.clone(),def,a,dir:aim.clone()})}
@@ -268,13 +275,15 @@ function fireShot(a,def,s){const w=a.weapon,free=endless(a);
  if(kind==='flame')flame(a,def,s,dmg);
  else if(kind==='chain')lightning(a,def,s,dmg,from);
  else{const n=s.pellets,turn=rand(TAU);
-  for(let i=0;i<n;i++){const r=n>1?cone*Math.sqrt((i+.35)/n)*rand(.85,1.1):cone*Math.random(),t=n>1?turn+i*2.39996:rand(TAU);     // pellets: an even sunflower, so close shots never whiff
+  for(let i=0;i<n;i++){const r=n>1?cone*Math.sqrt((i+.35)/n)*rand(.85,1):cone*Math.random(),t=n>1?turn+i*2.39996:rand(TAU);     // pellets: an even sunflower, so close shots never whiff
    bend(d0,Math.cos(t)*r,Math.sin(t)*r,dir);const d=dir.clone();
    if(kind==='hitscan'&&!s.physical)ray(a,def,s,o,d,dmg,from);else launch(a,def,s,o,d,dmg,from)}}
  w.bloom=Math.min(1.6,w.bloom+clamp(s.interval*1.6,.1,.5)*(1-.5*a.ads))}
-function stepGun(a,def,s,dt){const w=a.weapon,I=a.intent,hold=!!(I.fireHeld||I.fire);
+function stepGun(a,def,s,dt){const w=a.weapon,I=a.intent;
+ if(a.bot&&!s.auto&&w.reload<0){w.tap=(w.tap||0)-dt;if(I.fireHeld&&!I.fire&&w.tap<=0&&w.cool<=.03){I.fire=true;w.tap=rand(.13,.26)}}   // bots have fingers too: one press per shot, five or six a second at best
+ const hold=!!s.auto&&!!(I.fireHeld||I.fire);                                    // only automatic weapons listen to a held trigger
  w.cool-=dt;w.fireT=Math.max(0,w.fireT-dt/.15);w.bloom=damp(w.bloom,0,w.cool>-.05?2.5:9,dt);if(w.equip<1)w.equip=Math.min(1,w.equip+dt/Math.max(.05,def.equip||.25));
- if(I.fire){w.buf=.16;I.fire=false;if(w.reload>=0){if(w.ammo>0&&!a.bot&&w.reload<.8)w.reload=-1;else if(w.ammo<=0)bus.emit('dry',{a})}}else w.buf=Math.max(0,(w.buf||0)-dt);   // a fresh press cuts a reload short
+ if(I.fire){w.buf=BUFFER;I.fire=false;if(w.reload>=0){if(w.ammo>0&&!a.bot&&w.reload<.8)w.reload=-1;else if(w.ammo<=0)bus.emit('dry',{a})}}else w.buf=Math.max(0,(w.buf||0)-dt);   // a fresh press cuts a reload short
  if(I.reload){I.reload=false;startReload(a)}
  if(w.reload>=0){w.reload+=dt/s.reload;if(w.reload>=1){w.reload=-1;w.ammo=s.mag;bus.emit('reloaded',{a})}}
  const free=w.reload<0&&w.equip>=.85&&a.melee.t<0&&playing()&&!(a.stagger>0&&a.bot),want=free&&(hold||w.buf>0||w.burstLeft>0);
@@ -304,7 +313,8 @@ function swing(a,def,s){const m=a.melee,q=def?.melee;if(m.t>=0)return;
 function stepMelee(a,def,s,dt){const m=a.melee,I=a.intent;m.cd=Math.max(0,m.cd-dt);
  if(I.melee){I.melee=false;m.buf=.18}else m.buf=Math.max(0,(m.buf||0)-dt);
  const ok=m.t<0&&playing()&&!(a.stagger>0&&a.bot);
- if(ok&&s.melee&&a.weapon.equip>=.85&&(I.fireHeld||I.fire||m.buf>0)){I.fire=false;m.buf=0;swing(a,def,s)}
+ if(I.fire&&s.melee)m.buf=BUFFER;
+ if(ok&&s.melee&&a.weapon.equip>=.85&&((s.auto||a.bot)&&I.fireHeld||m.buf>0)){I.fire=false;m.buf=0;swing(a,def,s)}
  else if(ok&&m.buf>0&&!s.melee){m.buf=0;swing(a,null,s)}
  if(m.t<0)return;
  if(m.lunge>0){m.lunge-=dt;const gap=m.stop?.alive?Math.hypot(m.stop.pos.x-a.pos.x,m.stop.pos.z-a.pos.z)-.95:99,near=gap<.1,go=m.lunge>0&&!near?Math.min(m.speed,Math.max(5,gap/dt)):Math.max(m.keep,near?4:5),now=a.vel.x*m.dir.x+a.vel.z*m.dir.z;
@@ -375,7 +385,7 @@ export function stepWeapon(a,dt){if(!a?.alive||!(dt>0))return;const w=a.weapon,I
  if(I.slot>=0){const id=a.slots[I.slot];I.slot=-1;if(id&&id!==w.def?.id&&giveWeapon(a,id))s=a.stats}
  const def=w.def,want=!!I.ads&&def&&w.equip>=.6&&a.melee.t<0&&w.reload<0;
  a.ads=clamp(a.ads+(want?dt/(def?.cls==='sniper'||def?.cls==='heavy'?.24:.16):-dt/.13),0,1);
- a.guard=!!(s.melee&&def&&a.ads>.5);a.zoomFov=s.melee?1:1+(s.zoom-1)*smooth(a.ads);
+ a.guard=!!(s.melee&&def&&a.ads>.5);a.zoomFov=1+((s.melee?def?.zoom||1:s.zoom)-1)*smooth(a.ads);
  stepShield(a,s,dt);stepMelee(a,def,s,dt);
  if(!a.alive||!def)return;
  if(s.melee){w.cool=0;w.reload=-1;w.fireT=Math.max(0,w.fireT-dt/.15);w.spin=damp(w.spin,a.melee.t>=0?1:0,10,dt);w.equip=Math.min(1,w.equip+dt/Math.max(.05,def.equip||.25));I.reload=false}

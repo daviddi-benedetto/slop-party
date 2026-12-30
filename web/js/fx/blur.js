@@ -31,7 +31,7 @@ const VERT='varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);
 const COC=`uniform highp sampler2D tD;uniform sampler2D tM;uniform vec4 uRect;uniform vec3 uCam,uF,uR,uU;uniform vec2 uNF;uniform vec4 uW;uniform vec3 uFocus;uniform vec4 uStand;uniform vec3 uLens;varying vec2 u;
  float viewZ(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
  float coc(vec2 p,float d){float z=viewZ(d),k=uW.y;vec3 w=uCam+(uF+(p.x*2.-1.)*uR+(p.y*2.-1.)*uU)*z;
-  if(uW.x>0.){float o=d>=.999999?1.:clamp((texture2D(tM,(w.xz-uRect.xy)*uRect.zw).r*${SPAN}.-${IN+1}.)/9.,0.,1.);k=max(k,uW.x*o*(2.-o));}      // sharp up to 1 m outside, full 10 m out
+  if(uW.x>0.){float o=d>=.999999?.1:clamp((texture2D(tM,(w.xz-uRect.xy)*uRect.zw).r*${SPAN}.-${IN+1}.)/9.,0.,1.);k=max(k,uW.x*o*(2.-o));}      // sharp up to 1 m outside, full 10 m out; the sky only a touch, so clouds keep their shape
   if(uW.z>0.){float o=max((z-uFocus.x)*uFocus.y,uStand.w*(length(w.xz-uStand.xy)-uStand.z));k=max(k,uW.z*uFocus.z*smoothstep(0.,1.,o));}
   if(uW.w>0.){vec2 q=(p-.5)*vec2(uLens.x,1.);k=max(k,uW.w*uLens.z*smoothstep(uLens.y,uLens.y+.1,length(q)));}
   return z<.42&&uW.y<=0.?0.:k;}

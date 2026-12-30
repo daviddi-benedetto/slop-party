@@ -1,7 +1,7 @@
 // Sound engine. Everything routes through: voice -> (panner) -> bus (sfx | ui | music) -> limiter -> out.
 // A sound is a function that receives a Voice and layers tones, noise and samples on it: see js/sfx/*.js and weapons' fire().
 import {clamp,rand,pick,load,save} from './util.js';
-let ctx=null,out,buses={},noiseBuf,samples={},listener={x:0,y:0,z:0,yaw:0};
+let ctx=null,out,ducker,dk={g:1,end:0},buses={},noiseBuf,samples={},listener={x:0,y:0,z:0,yaw:0};
 export const volumes=load('vol',{master:.8,sfx:.9,music:.5,ui:.8});
 export const actx=()=>ctx;
 export const musicBus=()=>buses.music;
@@ -11,13 +11,14 @@ const SAMPLES={block:3,boom:4,bounce:2,cannon:2,card:1,crumble:4,door:2,glass:4,
 export function startAudio(){if(ctx){ctx.resume();return}
  const A=self.AudioContext||self.webkitAudioContext;if(!A)return;ctx=new A({latencyHint:'interactive'});
  out=ctx.createDynamicsCompressor();out.threshold.value=-10;out.knee.value=8;out.ratio.value=12;out.attack.value=.002;out.release.value=.12;out.connect(ctx.destination);
- buses.master=ctx.createGain();buses.master.connect(out);for(const b of['sfx','music','ui']){buses[b]=ctx.createGain();buses[b].connect(buses.master)}applyVolumes();
+ buses.master=ctx.createGain();buses.master.connect(out);for(const b of['sfx','music','ui']){buses[b]=ctx.createGain();buses[b].connect(buses.master)}
+ buses.music.disconnect();ducker=ctx.createGain();buses.music.connect(ducker);ducker.connect(buses.master);applyVolumes();   // ducking has its own knob, so it never fights the volume slider
  noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
  for(const[n,c]of Object.entries(SAMPLES))for(let i=1;i<=c;i++)fetch(`./audio/${n}_${i}.mp3`).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>(samples[n]||=[]).push(b)).catch(()=>{})}
 export function applyVolumes(){if(!ctx)return;for(const b in volumes)buses[b]?.gain.setTargetAtTime(volumes[b]**1.6,ctx.currentTime,.03)}
 export function setVolume(b,v){volumes[b]=clamp(v,0,1);save('vol',volumes);applyVolumes()}
 /** Duck the music for a moment (big booms, announcer). */
-export function duck(amount=.5,t=.4){if(!ctx)return;const g=buses.music.gain,v=volumes.music**1.6,n=ctx.currentTime;g.cancelScheduledValues(n);g.setTargetAtTime(v*amount,n,.02);g.setTargetAtTime(v,n+t,.25)}
+export function duck(amount=.5,t=.4){if(!ctx)return;const g=ducker.gain,n=ctx.currentTime,on=n<dk.end;dk.g=on?Math.min(dk.g,amount):amount;dk.end=on?Math.max(dk.end,n+t):n+t;g.cancelScheduledValues(n);g.setTargetAtTime(dk.g,n,.02);g.setTargetAtTime(1,dk.end,.25)}
 export const setListener=(x,y,z,yaw)=>{listener.x=x;listener.y=y;listener.z=z;listener.yaw=yaw};
 let voices=0;
 export class Voice{

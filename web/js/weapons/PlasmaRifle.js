@@ -22,9 +22,9 @@ const plasma=THREE=>new THREE.ShaderMaterial({uniforms:{lv:{value:1},tilt:{value
    #include <colorspace_fragment>
   }`});
 export default {id:'PlasmaRifle',name:'Plasma Rifle',desc:'Crisp green plasma bolts\nthe all-rounder',tier:1,cls:'rifle',
- auto:true,rpm:620,damage:24,head:2,mag:30,reload:1.6,equip:.32,spread:1.8,pellets:1,knock:.45,range:90,
+ auto:true,aim:'sight',recoil:[.6,.25],rpm:520,damage:20,head:2,mag:30,reload:1.6,equip:.32,spread:1.8,pellets:1,knock:.45,range:90,
  proj:{kind:'bolt',color:GREEN,speed:135,radius:.065,length:1.5,trail:{color:GREEN,width:.05,life:.09}},
- hip:[.185,-.2,-.4],hipRot:[.1,.11,-.1],adsDist:.4,kick:1.05,
+ hip:[.185,-.2,-.4],hipRot:[.1,.11,-.1],adsDist:.4,zoom:.85,kick:1.05,
  build(k){const {C,THREE,mesh,rbox,cyl,cylZ,ball,torus,lathe,extrude,tube,plastic,metal,mat,group,bake}=k,g=new THREE.Group(),st=new THREE.Group(),H=Math.PI/2,BY=.08;
   const cream=plastic(C.cream),dark=plastic(C.charcoal),rub=mat(C.black,{rough:.85}),brass=metal(C.gold),lit=mat(0x0c7a30,{emissive:0x04dc36,glow:1.15,rough:.4});
   // side profile (x forward) turned into a slab w thick; X = its centre

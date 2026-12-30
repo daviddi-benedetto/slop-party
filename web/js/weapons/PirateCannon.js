@@ -12,8 +12,8 @@ function bomb(k,r){const {lathe,ball,tube,mesh,group}=k,M=vc(k,{rough:.27,metal:
  return k.bake(group(mesh(tint(k,ball(r,24),0x2c323c),M),mesh(tint(k,lathe([[.52*r,.8*r],[.56*r,.86*r],[.5*r,.98*r],[.4*r,1.16*r],[.3*r,1.2*r],[.24*r,1.12*r],[0,1.1*r]],20),BRASS),M),
   mesh(tint(k,new k.THREE.TorusGeometry(r*.995,r*.055,6,26),RED).rotateX(Math.PI/2),M),mesh(tint(k,tube([[0,1.05*r,0],[.03*r,1.36*r,0],[.2*r,1.56*r,.04*r]],r*.12,8),ROPE),M)))}
 export default {id:'PirateCannon',name:'Boom Cannon',desc:'Lobs fat iron bombs in an arc\nthree huge booms, then reload',tier:3,cls:'heavy',
- auto:false,rpm:72,damage:58,head:1,pellets:1,mag:3,reload:2.1,equip:.5,spread:.6,knock:2.9,range:100,move:.88,
- proj:{kind:'ball',color:0xff8a2b,speed:34,gravity:6.2,radius:.12,life:3,explode:3.2,spin:9,trail:{color:0xffe2b8,width:.15,life:.6},
+ auto:false,aim:'zoom',recoil:[5.5,.8],rpm:72,damage:80,head:1,pellets:1,mag:3,reload:2.1,equip:.5,spread:.6,knock:2.9,range:100,move:.88,
+ proj:{kind:'ball',color:0xff8a2b,speed:44,gravity:6.2,radius:.12,life:3,explode:3.4,spin:9,trail:{color:0xffe2b8,width:.15,life:.6},
   build(k){const s=k.mesh(k.ball(.036,12),k.glow(0xff8a1a,2.4),.025,.2,0);s.castShadow=false;const g=k.group(bomb(k,.12),s);g.rotation.x=1.1;return k.group(g)}},   // the same bomb, lit
  hip:[.222,-.262,-.62],hipRot:[.05,.09,0],adsDist:.7,zoom:.8,kick:2.9,
  build(k){const {C,THREE,mesh,rbox:rb,cyl,cylZ,ball,extrude,tube,group,bake,canvasTex,mat}=k,V=THREE.Vector3,PI=Math.PI,g=new THREE.Group(),u=g.userData,rbox=(w,h,d,r)=>rb(w,h,d,r,w<.02?1:2),torus=(R,r,n=32)=>new THREE.TorusGeometry(R,r,6,n);

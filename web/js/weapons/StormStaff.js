@@ -11,7 +11,7 @@ function strand(u,i,ax,ay,az,bx,by,bz,amp,r,bow=0){const P=u.pos,N=u.nor,dx=bx-a
   for(let k=0;k<NR;k++,o+=3){const a=k/NR*TAU,c=Math.cos(a),s=Math.sin(a),nx=sx*c+ux*s,ny=sy*c+uy*s,nz=sz*c+uz*s;P[o]=x+nx*q;P[o+1]=y+ny*q;P[o+2]=z+nz*q;N[o]=nx*n;N[o+1]=ny*n;N[o+2]=nz*n}}}
 
 export default {id:'StormStaff',name:'Storm Staff',desc:'Live lightning that leaps\nfrom one rival to the next',tier:4,cls:'staff',
- auto:true,rpm:440,damage:20,head:1.5,mag:30,reload:1.6,equip:.45,spread:.8,pellets:1,knock:.6,range:48,move:1,
+ auto:true,aim:'zoom',recoil:[.6,.3],rpm:400,damage:12.5,head:1.5,mag:30,reload:1.6,equip:.45,spread:.8,pellets:1,knock:.6,range:30,move:1,
  proj:{kind:'chain',color:ARC,chain:3,speed:70,radius:.1,length:.8,life:1.2,trail:{color:ARC,width:.09,life:.2},
   build(k){const {mesh,ball,extrude,glow,group}=k,b=extrude([[.035,.2],[-.075,-.02],[-.012,-.02],[-.04,-.2],[.075,.035],[.014,.035]],.03,.014,2).rotateX(-Math.PI/2);   // a flying toy bolt with a hot heart
    return group(mesh(b,glow(ARC,2.2)),mesh(b,glow(0xffffff,3),0,0,0,0,0,0,[.55,1.5,.62]),mesh(ball(.05,14),glow(0xd8f0ff,3)))}},

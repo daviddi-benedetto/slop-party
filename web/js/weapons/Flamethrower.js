@@ -22,9 +22,9 @@ function perforated(THREE,r,th,z0,z1,nA,nZ){const P=[],N=[],U=[],S=12,L=(z0-z1)/
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));return g}
 const cl=x=>Math.max(0,Math.min(1,x)),ez=(x,a,b)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)};
 export default {id:'Flamethrower',name:'Flamethrower',desc:'Hold the trigger for a sweeping jet\nshort range, steady burn damage',tier:1,cls:'heavy',
- auto:true,rpm:540,damage:15,head:1,mag:80,reload:2,equip:.4,spread:7,pellets:1,knock:.18,range:17,falloff:[8,17,.35],move:.96,
- proj:{kind:'flame',color:0xff8a1c,speed:25,gravity:.6,radius:.3,life:.5,burn:10},   // the jet itself (rolling clay flames) is drawn by fx/shots.js in this colour
- hip:[.215,-.205,-.47],hipRot:[.05,.175,.02],adsDist:.5,zoom:.88,kick:.42,
+ auto:true,aim:'zoom',recoil:[.2,.2],rpm:540,damage:8,head:1,mag:60,reload:2,equip:.4,spread:7,pellets:1,knock:.18,range:11,falloff:[8,17,.35],move:.92,
+ proj:{kind:'flame',color:0xff8a1c,speed:25,gravity:.6,radius:.3,life:.5,burn:12},   // the jet itself (rolling clay flames) is drawn by fx/shots.js in this colour
+ hip:[.215,-.205,-.47],hipRot:[.05,.175,.02],adsDist:.5,zoom:.86,kick:.42,
  build(k){const {THREE,cyl,cylZ,ball,lathe,tube,mesh,group,plastic,mat}=k,V=THREE.Vector3,PI=Math.PI,X=paint(k),st=new THREE.Group(),add=(...m)=>st.add(...m);
   const rbox=(w,h,d,r,q=r<.0068?1:2)=>k.rbox(w,h,d,r,q),torus=(R,r,n=28,m=r<.0055?6:8)=>new THREE.TorusGeometry(R,r,m,n),turn=(p,n=30)=>lathe(p,n).rotateX(-PI/2),side=(p,d,b,q=2)=>k.extrude(p,d,b,q).rotateY(-PI/2);   // turn: [radius, forward]; side: [back, up]
   const red=plastic(0xdb2519),cream=plastic(0xffe9c6),dark=mat(0x30353f,{rough:.5}),ink=mat(0x1c1f25,{rough:.7}),steel=mat(0xb9c1cb,{rough:.27,metal:.88}),brass=mat(0xf0aa3c,{rough:.27,metal:.78}),amber=plastic(0xffa21f);

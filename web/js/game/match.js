@@ -1,11 +1,13 @@
 // Match flow for Practice and Rounds: who plays, where they start, score, the card draft, coming back, winning and the silly awards.
 import {Vector3} from 'three';
-import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';
+import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';import {PRESETS,randomLook,sanitize,lookKey} from '../characters/look.js';
 const M={};                                                          // the other game modules, loaded softly: a broken one must not stop the match
 const FILES={stats:'./stats.js',combat:'./combat.js',bot:'./bot.js',puppet:'./puppet.js'};
 /** Team colours, strongest contrasts first. startMatch({team}) takes an index into this list or a hex colour. */
 export const TEAMS=[['RED',0xef4b3f],['BLUE',0x2f8bff],['YELLOW',0xffc629],['GREEN',0x3fb950],['PURPLE',0x9a5bd6],['ORANGE',0xff8a2b],['PINK',0xff78b4],['TEAL',0x19bdb4]].map(([name,c])=>({name,c}));
 const CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
+/** A random person whose name nobody else has yet. */
+const rival=list=>{let l;for(let i=0;i<9;i++){l=randomLook();if(!list.some(a=>a.name===l.name))break}return l};
 const NAMES={Bear:'Bruno',Cat:'Mochi',Bunny:'Clover',Fox:'Ziggy',Panda:'Dumpling',Frog:'Gus',Duck:'Admiral',Croc:'Chomps'};
 const START='PewPistol',SILLY=new Set(['BananaBlaster','PopcornSMG','GumballCannon','PirateCannon','Sticky','Ripper']);
 const PRACTICE=['PewPistol','AssaultRifle','PumpShotgun','RocketLauncher','Longshot','Minigun','RayGun','Vortex','WarHammer'];   // keys 1-9; the wheel reaches the rest
@@ -27,10 +29,11 @@ export async function startMatch(o={}){
  G.mode=mode;G.slow=1;G.paused=false;G.draft=null;
  const mt=G.match={target:mode==='rounds'?(o.target>0?o.target:10):0,time:0,leader:null,point:null,winner:null,difficulty:o.difficulty||'normal',table,draft:null,podium:null,awards:null,opts:o,_called:new Set(),_three:false,_cd:null,_over:-1,_done:false};
  // you first, then rivals: every animal and every colour appears once
- const myChar=CHARS.includes(o.char)?o.char:'Bear',near=TEAMS[o.team]||(o.team>7?TEAMS.reduce((p,q)=>gap(q.c,o.team)<gap(p.c,o.team)?q:p):TEAMS[0]),mine={name:near.name,c:o.team>7?o.team:near.c};   // the menu's shades differ a little: no rival may get your green
+ const myChar=o.char==='Person'&&G.chars?.Person||CHARS.includes(o.char)?o.char:'Bear',near=TEAMS[o.team]||(o.team>7?TEAMS.reduce((p,q)=>gap(q.c,o.team)<gap(p.c,o.team)?q:p):TEAMS[0]),mine={name:near.name,c:o.team>7?o.team:near.c};   // the menu's shades differ a little: no rival may get your green
  const chars=shuffle(CHARS.filter(c=>c!==myChar)),teams=TEAMS.filter(t=>t!==near);
- const list=[makeActor({isMe:true,name:o.name||'You',char:myChar,team:mine.c,teamName:mine.name})];
- for(let i=0;i<n;i++){const c=chars[i%chars.length],t=teams[i%teams.length];list.push(makeActor({name:G.chars?.[c]?.name||NAMES[c],char:c,team:t.c,teamName:t.name}))}
+ const list=[makeActor({isMe:true,name:o.name||'You',char:myChar,look:myChar==='Person'?sanitize(o.look):undefined,team:mine.c,teamName:mine.name})];
+ const twin=list[0].look&&lookKey(list[0].look),crowd=shuffle(PRESETS.filter(p=>lookKey(p)!==twin)),odd=Math.random()<.5?1:0;   // every second rival is a person: a familiar face or somebody nobody has met
+ for(let i=0;i<n;i++){const c=chars[i%chars.length],t=teams[i%teams.length],look=G.chars?.Person&&i%2===odd?(Math.random()<.5?crowd.pop():rival(list)):null;list.push(makeActor({name:look?look.name:G.chars?.[c]?.name||NAMES[c],char:look?'Person':c,look:look||undefined,team:t.c,teamName:t.name}))}
  for(const a of list){a.gun=START;a.fun=newFun();a._m={dead:-1,wait:0,hand:null,handAt:0,pickAt:-1,picked:false,nemesis:null,hitBy:null,hitT:-99,koT:-99,chain:0,lost:0,wx:0,wz:0,card:null,brain:null}}
  G.actors.length=0;G.actors.push(...list);G.me=list[0];
  for(const a of list){place(a,true);revive(a,true)}

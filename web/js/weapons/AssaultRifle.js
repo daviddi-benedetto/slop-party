@@ -10,7 +10,7 @@ function wood(k){if(WOOD)return WOOD;const map=k.canvasTex(256,256,(g,w,h)=>{g.f
 const grain=g=>{g=g.index?g.toNonIndexed():g;const p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getZ(i)*3.2,(p.getY(i)+p.getX(i)*.8)*7);return g};
 const R=.27,Z0=-.1,arc=(a,r)=>[R-Math.cos(a)*r-Z0,-Math.sin(a)*r];   // the magazine curves forward round one centre: [forward, y]
 export default {id:'AssaultRifle',name:'Rattler',desc:'Full auto, 30 rounds\nkicks up as you hold it',tier:3,cls:'rifle',
- auto:true,rpm:620,damage:27,head:2,mag:30,reload:1.7,equip:.35,spread:2,pellets:1,knock:.6,range:90,move:.97,
+ auto:true,aim:'sight',recoil:[.85,.35],rpm:560,damage:25,head:2,mag:30,reload:1.7,equip:.35,spread:2,pellets:1,knock:.6,range:90,falloff:[35,90,.7],move:.97,
  proj:{kind:'hitscan',color:0xffb52e,length:2.2,radius:.03},
  hip:[.195,-.182,-.43],hipRot:[.03,.12,-.02],adsDist:.3,zoom:.78,kick:1.35,
  build(k){const rbox=(w,h,d,r)=>k.rbox(w,h,d,r,Math.max(w,h,d)>.05?2:1),{C,THREE,cyl,cylZ,ball,torus,lathe,extrude,mesh,group,bake,mat,plastic,metal}=k,S=new THREE.Group(),V=THREE.Vector3,q=Math.PI/2;

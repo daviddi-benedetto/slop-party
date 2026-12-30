@@ -34,6 +34,7 @@ export function baseStats(def){
   melee,                  // the held weapon is swung, not fired (no magazine)
   damage:def?.damage||0,  // per pellet; for a melee weapon the same as meleeDamage
   head:def?.head||1.5,    // headshot multiplier
+  auto:!!def?.auto,       // fires on while the trigger is held; Overdrive makes any gun do that
   interval:60/Math.max(1,def?.rpm||60/(swing.time||.5)),   // seconds between shots; divide by haste(a)
   burst:def?.burst||1,    // shots per trigger pull
   mag:Math.max(1,def?.mag||1),
@@ -41,7 +42,7 @@ export function baseStats(def){
   spinup:def?.spinup||0,  // seconds before the first shot
   pellets:Math.max(1,def?.pellets||1),
   spread:def?.spread||0,  // hip spread, degrees
-  adsSpread:.3,           // spread multiplier while fully aimed
+  adsSpread:def?.adsSpread??.3,   // spread multiplier while fully aimed (the Longshot: wild from the hip, dead straight through the scope)
   zoom:def?.zoom||1,      // field-of-view multiplier while aimed (input, camera)
   redDot:false,           // viewmodel: put a red dot on the sight
   range:def?.range||60,   // m
@@ -129,8 +130,8 @@ export const CARDS=[
  card("ShockGuard","Shock Guard",'boom','rare',"Blocking releases a\ndamaging shockwave",s=>{s.blockWave+=22}),
  card("Bouncy","Bouncy",'bounce','rare',"Bullets bounce 2 more times",s=>{s.bounces+=2},{needs:'bullet'}),
  card("Ricochet","Ricochet",'bounce','rare',"+1 bounce, and every bounce\nadds 40% damage",s=>{s.bounces+=1;s.bounceDmg+=.4},{needs:'bullet'}),
- card("Buckshot","Buckshot",'boom','rare',"+3 pellets per shot\n+15% damage in total",s=>{const n=s.pellets;s.pellets+=3;s.damage*=1.15*n/(n+3);s.spread+=2},{needs:'bullet'}),
- card("Vampire","Vampire",'heart','rare',"Heal for 15% of damage dealt",s=>{s.lifesteal+=.15}),
+ card("Buckshot","Buckshot",'boom','rare',"+3 pellets per shot\n+35% damage in total",s=>{const n=s.pellets;s.pellets+=3;s.damage*=1.35*n/(n+3);s.spread+=1.6},{needs:'bullet'}),
+ card("Vampire","Vampire",'heart','rare',"Heal for 25% of damage dealt",s=>{s.lifesteal+=.25}),
  card("DoubleJump","Triple Jump",'jump','rare',"One more jump in mid-air",s=>{s.maxJumps+=1}),
  card("Regeneration","Regeneration",'heart','rare',"Constantly regenerate 6 HP/s",s=>{s.regen+=6}),
  card("ToxicRounds","Toxic Rounds",'drop','rare',"Hits poison for +40% damage over 3s",s=>{s.poison+=.4}),
@@ -164,13 +165,13 @@ export const CARDS=[
  card("Bloodthirst","Bloodthirst",'heart','rare',"A melee KO heals you for 70\nand refills your magazine",s=>{s.meleeHeal+=70}),
  // ---- epic ----
  card("Jetpack","Jetpack",'jump','epic',"Hold jump in the air to fly\nrefuels on the ground",s=>{s.jetpack=s.jetpack?s.jetpack*1.4:1.8}),
- card("ExplosiveRounds","Explosive Rounds",'boom','epic',"Bullets explode on impact\n-15% fire rate",s=>{s.explode+=3;s.interval/=.85},{needs:'bullet'}),
- card("Homing","Homing",'target','epic',"Bullets steer toward enemies\n-20% damage",s=>{s.homing+=3.5;s.damage*=.8},{needs:'bullet'}),
+ card("ExplosiveRounds","Explosive Rounds",'boom','epic',"Bullets explode on impact\n-20% fire rate",s=>{s.explode+=2.4;s.interval/=.8},{needs:'bullet'}),
+ card("Homing","Homing",'target','epic',"Bullets steer toward enemies\n-25% damage",s=>{s.homing+=2.4;s.damage*=.75},{needs:'bullet'}),
  card("GlassCannon","Glass Cannon",'skull','epic',"+70% damage\n-40% max health",s=>{s.damage*=1.7;s.maxHp*=.6}),
- card("Juggernaut","Juggernaut",'shield','epic',"+100 max health\n-15% move speed",s=>{s.maxHp+=100;s.moveSpeed*=.85}),
- card("Overdrive","Overdrive",'bolt','epic',"+100% fire rate, double mag\n-40% damage",s=>{s.interval/=2;s.mag*=2;s.damage*=.6;s.spread+=.7}),
+ card("Juggernaut","Juggernaut",'shield','epic',"+80 max health\n-15% move speed",s=>{s.maxHp+=80;s.moveSpeed*=.85}),
+ card("Overdrive","Overdrive",'bolt','epic',"Any gun fires on while you hold\n2x fire rate and mag, -40% damage",s=>{s.auto=true;s.interval/=2;s.mag*=2;s.damage*=.6;s.spread+=.7}),
  card("Deadeye","Deadeye",'target','epic',"+80% damage, 2x bullet speed\nno bullet drop, -45% fire rate",s=>{s.damage*=1.8;s.speed*=2;s.drop=0;s.interval/=.55},{needs:'bullet'}),
- card("BubbleShield","Bubble Shield",'shield','epic',"A bubble blocks one hit\nand recharges in 9 seconds",s=>{s.bubble=s.bubble?s.bubble*.6:9},{max:3}),
+ card("BubbleShield","Bubble Shield",'shield','epic',"A bubble blocks one hit\nand recharges in 12 seconds",s=>{s.bubble=s.bubble?s.bubble*.6:12},{max:3}),
  card("SecondWind","Second Wind",'heart','epic',"Once per life, survive a\nlethal hit with 1 health",s=>{s.secondWinds+=1},{max:3}),
  card("Rampage","Rampage",'skull','epic',"+15% damage per KO\nuntil you die (max +75%)",s=>{s.rampage+=.15}),
  card("LuckyDraw","Lucky Draw",'star','epic',"Choose from one more card\nevery time you are KO'd",s=>{s.draw+=1},{max:2}),
@@ -179,7 +180,7 @@ export const CARDS=[
  card("BuddyDrone","Buddy Drone",'target','epic',"A little drone follows you\nand shoots nearby enemies",s=>{s.drones+=1},{max:5}),
  card("Martyr","Martyr",'skull','epic',"When you are KO'd you explode:\nup to 75 damage all around",s=>{s.martyr=s.martyr?s.martyr+1:5.5}),
  card("ChainReaction","Chain Reaction",'skull','epic',"Enemies you KO explode\nand hurt their friends",s=>{s.corpseBomb=s.corpseBomb?s.corpseBomb+1:5}),
- card("StickyRounds","Sticky Rounds",'boom','epic',"Bullets stick, then explode\n-35% fire rate",s=>{s.sticky=s.sticky||.8;s.explode=Math.max(s.explode,2.2);s.interval/=.65},{needs:'bullet',max:1}),
+ card("StickyRounds","Sticky Rounds",'boom','epic',"Bullets stick, then explode\n-20% fire rate",s=>{s.sticky=s.sticky||.6;s.explode=Math.max(s.explode,2.2);s.interval/=.8},{needs:'bullet',max:1}),
  card("BullRush","Bull Rush",'speed','epic',"Melee lunges you 6 m forward\n+40% melee damage",s=>{s.meleeCharge+=6;s.meleeMult*=1.4}),
 ];
 const byId=Object.fromEntries(CARDS.map(c=>[c.id,c]));

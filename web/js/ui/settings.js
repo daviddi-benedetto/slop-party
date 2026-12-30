@@ -6,11 +6,11 @@ const phone=matchMedia?.('(hover:none) and (pointer:coarse)').matches;
 /** input.js reads the first two lines, camera.js fov and shake, engine.js quality and resScale, fx/hits.js numbers. */
 export const DEFAULTS={sens:1,aimSens:1,padSens:1,touchSens:1,invertY:false,aimAssist:1,rumble:true,
  toggleCrouch:false,toggleSprint:false,toggleAim:false,autoSprint:false,rawMouse:true,
- fov:100,shake:1,quality:phone?'medium':'high',resScale:1,dof:true,numbers:true,showFps:false};
+ fov:100,shake:1,quality:phone?'medium':'high',frameRate:'60',resScale:1,dof:true,numbers:true,showFps:false};
 const VOL={master:.8,sfx:.9,music:.5,ui:.8},LIMIT={sens:[.1,4],aimSens:[.2,2],padSens:[.3,2.5],touchSens:[.3,2.5],aimAssist:[0,1],fov:[70,120],shake:[0,1],resScale:[.5,1.5]};
 /** Saved values, but only the ones that still make sense (right type, inside the range). */
 export const settings=(()=>{const s={...DEFAULTS},o=load('settings',{})||{};for(const k in s){const v=o[k];if(typeof v!==typeof s[k]||(typeof v==='number'&&!Number.isFinite(v)))continue;s[k]=LIMIT[k]?Math.min(LIMIT[k][1],Math.max(LIMIT[k][0],v)):v}
- if(!['low','medium','high','ultra'].includes(s.quality))s.quality=DEFAULTS.quality;return s})();
+ if(!['low','medium','high','ultra'].includes(s.quality))s.quality=DEFAULTS.quality;if(!['60','display','120','max'].includes(s.frameRate))s.frameRate='60';return s})();
 G.settings=settings;
 let wait=0;const tell=()=>{clearTimeout(wait);wait=setTimeout(()=>bus.emit('settings',{}),140)};   // the engine rebuilds its buffers on every `settings`: once per change, not once per slider step
 function put(k,v){settings[k]=v;save('settings',settings);if(k==='fov')lookAgain();if(k==='showFps')fps.hidden=!v;tell()}
@@ -37,7 +37,7 @@ const CSS=`
 .st-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.55rem 1.1rem;align-content:start}
 .st-grid .sp-stepper .sp-row-ctl{width:12.4rem}.st-grid .sp-track{width:9.8rem}
 .st-grid .sp-row{min-height:3.35rem}
-@media (min-height:593px) and (min-aspect-ratio:1/1){.st-one{grid-template-columns:1fr;gap:.5rem}.st-one .sp-row{min-height:3.02rem}.st-one .sp-row .sp-row-ctl{width:30rem;justify-content:flex-end}.st-one .sp-stepper .sp-row-ctl{justify-content:space-between}.st-one .sp-track{flex:1;width:auto}.st-one.st-seven{gap:.36rem}.st-seven .sp-row{min-height:2.6rem;padding-top:0;padding-bottom:0}}
+@media (min-height:593px) and (min-aspect-ratio:1/1){.st-one{grid-template-columns:1fr;gap:.5rem}.st-one .sp-row{min-height:3.02rem}.st-one .sp-row .sp-row-ctl{width:30rem;justify-content:flex-end}.st-one .sp-stepper .sp-row-ctl{justify-content:space-between}.st-one .sp-track{flex:1;width:auto}.st-one.st-seven{gap:.28rem}.st-seven .sp-row{min-height:2.32rem;padding-top:0;padding-bottom:0}}
 .st-two{display:flex;align-items:flex-start;gap:1.6rem}
 .st-h{grid-column:1/-1;margin:.35rem .3rem -.1rem;font:400 1.1rem/1 var(--num);color:#8a5a14}.st-h:first-child{margin-top:0}
 .st-end{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:.1rem}.st-end .sp-btn--primary{min-width:11rem}
@@ -45,13 +45,18 @@ const CSS=`
 .st-key{display:grid;grid-template-columns:1fr 9.4rem 4.6rem;align-items:center;min-height:2.32rem;padding:.1rem .7rem .1rem .95rem;border-radius:.85rem;background:#f6e2bb;box-shadow:inset 0 .12rem .14rem rgba(130,84,20,.22),0 .09rem 0 #fffdf6;font-weight:600;white-space:nowrap}
 .st-key>span{display:flex;gap:.35rem;align-items:center;justify-content:center;font-size:1.02rem}.st-key i{font-style:normal;font-weight:500;font-size:.8rem;color:var(--ink-soft)}
 .st-key.top{background:none;box-shadow:none;min-height:1.5rem;color:#8a5a14;font-size:1rem}.st-key.top .sp-ico{font-size:1.35rem;color:#a87832}
+.st-song{display:flex;gap:1.1rem;align-items:center;padding:.6rem 1.2rem .65rem .95rem;border-radius:1.1rem;background:linear-gradient(#4a515f,#343a45 45%);color:var(--cream-hi);box-shadow:inset 0 .11rem 0 rgba(255,255,255,.22),0 .24rem 0 #1b1f27}
+.st-song>i{flex:none;width:5rem;height:5rem;border-radius:50%;background:radial-gradient(circle,#2e333d 0 7%,#ffb52e 8% 33%,#c9831a 34% 36%,transparent 37%),conic-gradient(from 20deg,#fff3 0 6%,transparent 12% 50%,#fff3 56%,transparent 62%),repeating-radial-gradient(circle,#1d2027 0 .1rem,#333945 .12rem .2rem);box-shadow:0 .18rem 0 #12141a;animation:st-turn 1.8s linear infinite}@keyframes st-turn{to{transform:rotate(1turn)}}
+.st-song b{display:block;margin-bottom:.25rem;font:400 1.3rem/1.1 var(--num);color:var(--amber)}.st-song p{margin:0;font-weight:500;font-size:1rem;line-height:1.35;overflow-wrap:anywhere}.st-song small{display:block;margin-top:.3rem;font-size:.86rem;opacity:.78}
+.st-cred a{color:inherit;text-decoration:underline;text-underline-offset:.16em;border-radius:.3rem;position:relative}.st-cred .st-grid{margin-top:.75rem;gap:.42rem 1.1rem}
+.st-by{display:flex;flex-direction:column;justify-content:center;min-height:2.6rem;padding:.16rem .95rem .22rem;border-radius:.95rem;background:#f6e2bb;box-shadow:inset 0 .12rem .14rem rgba(130,84,20,.22),0 .09rem 0 #fffdf6}.st-by b{font-weight:600;line-height:1.15}.st-by b a{text-decoration-color:rgba(46,51,61,.35)}.st-by small{font-size:.84rem;line-height:1.15;color:var(--ink-soft)}
 .st-click{z-index:48;cursor:pointer;flex-direction:column;gap:1.1rem}.st-click .sp-title{font-size:3.4rem}.st-click .st-mouse{font-size:4.6rem;color:var(--cream-hi);filter:drop-shadow(0 .3rem 0 var(--ink-deep));animation:st-nod 1s ease-in-out infinite alternate}
 @keyframes st-nod{to{transform:translateY(-.5rem) rotate(4deg)}}
 .st-hint{position:fixed;left:50%;top:62%;translate:-50% 0;z-index:44;font-size:1.25rem;pointer-events:none}
 .st-fps{position:fixed;right:max(.6rem,env(safe-area-inset-right));top:.4rem;z-index:45;font-size:1.05rem;pointer-events:none;color:var(--cream-hi)}.st-fps.bad{color:#ff9d7e}
 @media (max-height:592px){.st{padding:1.5rem .6rem .6rem}.st-grid .sp-row{min-height:2.9rem}.st-foot{display:none}.st-page{height:calc(100vh - 14.6rem)}.st-list{max-height:calc(100vh - 9rem)}.st-menu .sp-panel-body{gap:.55rem}.st-menu .sp-btn--lg .sp-cap{min-height:3.4rem;font-size:1.7rem}}
 @media (max-aspect-ratio:1/1){.st-two{flex-direction:column}.st-grid,.st-keys{grid-template-columns:1fr}.st-cards{width:min(23rem,92vw)}.st-list{max-height:30vh}.st-set .sp-tab span:not(.sp-ico){font-size:.85rem}}
-@media (prefers-reduced-motion:reduce){.st-click .st-mouse{animation:none}}`;
+@media (prefers-reduced-motion:reduce){.st-click .st-mouse,.st-song>i{animation:none}}`;
 
 let root,fps,hint,clicker,pauseEl,setEl,pScope,sScope,cScope,page='aim',body,tabBar,peekT=0,padSeen=false;
 const inFight=()=>G.phase==='play'||G.phase==='countdown';
@@ -109,10 +114,19 @@ const PAGES={
   touch&&T('autoSprint','Always sprint','speed'))},
  video(){return h('div.st-grid.st-one.st-seven',S('fov','Field of view','eye',70,120,1,v=>v+'\u00b0',{then:peek}),
   stepper({label:'Quality',icon:'star',wrap:false,options:[['low','Low'],['medium','Medium'],['high','High'],['ultra','Ultra']].map(([value,label])=>({value,label})),value:settings.quality,onChange:v=>{put('quality',v);peek()}}),
+  stepper({label:'Frame rate',icon:'clock',wrap:false,options:[['60','60, steady'],['120','120'],['display','Same as screen'],['max','No limit']].map(([value,label])=>({value,label})),value:settings.frameRate,onChange:v=>put('frameRate',v)}),
   S('resScale','Sharpness','grow',.5,1.5,.05,pct,{sub:'Lower runs faster',then:peek}),S('shake','Camera shake','boom',0,1,.1,pct),
   T('dof','Depth of field','target','Soft focus past the edge'),T('numbers','Damage numbers','bolt'),T('showFps','Show frame rate','clock'))},
  sound(){return h('div.st-grid.st-one',V('master','Everything','sound',pop),V('sfx','Fight','gun',pop),V('music','Music','music'),V('ui','Menus','cards'))},
- keys};
+ keys,credits};
+const link=(t,u)=>focusable(h('a',{href:u,target:'_blank',rel:'noopener noreferrer'},t),{sfx:'none'});
+// the music line is the exact wording its licence asks for (Unreal game, docs/reference/MUSIC.md): do not shorten it
+function credits(){const by=(n,w,l,u)=>h('div.st-by',h('b',link(n,u)),h('small',w+', '+l));return h('div.st-cred',
+ h('div.st-song',h('i'),h('div',h('b','Music'),h('p','"Lobby Time", "Raving Energy", "Shiny Tech" and "Brain Dance" by Kevin MacLeod (',link('incompetech.com','https://incompetech.com'),'), licensed under Creative Commons: By Attribution 4.0, ',link('http://creativecommons.org/licenses/by/4.0/','https://creativecommons.org/licenses/by/4.0/')),h('small','Changes: silence at the ends cut off, volume evened out, re-encoded.'))),
+ h('div.st-grid',by('Recorded sounds','Kenney','CC0 1.0','https://kenney.nl'),by('Fredoka','The Fredoka Project Authors','Open Font License 1.1','https://openfontlicense.org'),
+  by('Lilita One','Juan Montoreano','Open Font License 1.1','https://openfontlicense.org'),by('three.js','three.js authors','MIT','https://threejs.org'),
+  by('postprocessing','Raoul van R\u00fcschen','Zlib','https://github.com/pmndrs/postprocessing'),by('n8ao','N8python','CC0 1.0','https://github.com/N8python/n8ao'),
+  by('three-mesh-bvh','Garrett Johnson','MIT','https://github.com/gkjohnson/three-mesh-bvh')))}
 // action, keyboard, gamepad, 'practice only'
 const KEYS=[['Move',['W','A','S','D'],'LS'],['Look',['mouse'],'RS'],['Jump',['Space'],'A'],['Sprint',['Shift'],'L3'],['Crouch, slide',['Ctrl','C'],'B'],['Dash',['Q'],'RB'],['Shield',['E','F'],'LB'],
  ['Shoot',['Left','mouse'],'RT'],['Aim',['Right','mouse'],'LT'],['Knife',['V'],'R3'],['Reload',['R'],'X'],['Swap weapon',['1','to','9','Wheel'],'Y'],['Playground',['Tab'],'View'],['Pause',['Esc'],'Menu']];
@@ -120,12 +134,12 @@ const SONY={A:'Cross',B:'Circle',X:'Square',Y:'Triangle',LB:'L1',RB:'R1',LT:'L2'
 function padcap(n){const k=G.input?.kind,t=k==='sony'?SONY[n]||n:k==='nintendo'?NIN[n]||n:n,c=k==='xbox'||!k?{A:'#5fb548',B:'#e0523f',X:'#3f86d8',Y:'#e8a821'}[n]:null;return h('kbd.sp-key.sp-key--pad',{class:c?'sp-key--round':'',style:c?{'--kc':c}:{}},h('span',t))}
 function keys(){const row=([a,k,p])=>h('div.st-key',h('b',{style:{fontWeight:600}},a),h('span',k.map(t=>t==='to'?h('i','to'):keycap(t))),h('span',padcap(p))),top=()=>h('div.st-key.top',h('b'),h('span',icon('mouse')),h('span',icon('pad')));
  const n=KEYS.length/2,out=[top(),top()];for(let i=0;i<n;i++)out.push(row(KEYS[i]),row(KEYS[i+n]));return h('div.st-keys',out)}
-const RESET={aim:['sens','aimSens','padSens','touchSens','invertY','aimAssist','rumble','rawMouse','toggleAim','toggleCrouch','toggleSprint','autoSprint'],video:['fov','quality','resScale','shake','dof','numbers','showFps']};
-function draw(p=page){page=p;const n=PAGES[p]();n.classList.add('st-page','sp-scroll');body.replaceChildren(n);setEl.querySelector('.st-reset').style.visibility=p==='keys'?'hidden':''}
+const RESET={aim:['sens','aimSens','padSens','touchSens','invertY','aimAssist','rumble','rawMouse','toggleAim','toggleCrouch','toggleSprint','autoSprint'],video:['fov','quality','frameRate','resScale','shake','dof','numbers','showFps']};
+function draw(p=page){page=p;const n=PAGES[p]();n.classList.add('st-page','sp-scroll');body.replaceChildren(n);setEl.querySelector('.st-reset').style.visibility=p==='keys'||p==='credits'?'hidden':''}
 function reset(){if(page==='sound')for(const k in VOL)setVolume(k,VOL[k]);for(const k of RESET[page]||[])settings[k]=DEFAULTS[k];save('settings',settings);fps.hidden=!settings.showFps;lookAgain();tell();draw();replay(body,'sp-in')}
-/** Open the settings over whatever is showing (main menu gear, pause screen). tab: 'aim' | 'video' | 'sound' | 'keys'. */
+/** Open the settings over whatever is showing (main menu gear, pause screen). tab: 'aim' | 'video' | 'sound' | 'keys' | 'credits'. */
 export function openSettings(tab){if(!root||open(setEl))return;if(PAGES[tab])page=tab;setEl?.remove();
- body=h('div');tabBar=tabs({items:[{value:'aim',label:'Aim',icon:'target'},{value:'video',label:'Picture',icon:'eye'},{value:'sound',label:'Sound',icon:'sound'},{value:'keys',label:'Controls',icon:'pad'}],value:page,onChange:draw});
+ body=h('div');tabBar=tabs({items:[{value:'aim',label:'Aim',icon:'target'},{value:'video',label:'Picture',icon:'eye'},{value:'sound',label:'Sound',icon:'sound'},{value:'keys',label:'Controls',icon:'pad'},{value:'credits',label:'Credits',icon:'star'}],value:page,onChange:draw});
  setEl=h('div.sp-screen.st',panel({title:'Settings',icon:'gear',class:'st-set'},tabBar,body,h('div.st-end',button({label:'Reset this page',icon:'restart',kind:'ghost',size:'sm',class:'st-reset',onClick:reset}),button({label:'Done',icon:'check',kind:'primary',sfx:'back',onClick:closeSettings}))),
   h('div.st-foot',hints([[{kb:'Enter',pad:'A'},'Select'],[{kb:'Esc',pad:'B'},'Back']])));
  draw();root.append(setEl);if(pauseEl)pauseEl.style.visibility='hidden';show(setEl);sScope=focusScope(setEl,{first:body.querySelector('[data-f]')||tabBar.querySelector('.on'),tabs:tabBar,back:closeSettings})}
@@ -142,7 +156,7 @@ export function update(dt){if(!root)return;const i=G.input;
  // the browser refused the mouse (it does for a second after Esc, or after a long load): say what to do
  lost=i&&inFight()&&!G.paused&&!G.draft&&i.want&&!i.locked&&!i.free&&i.device==='keyboard'?lost+dt:0;const need=lost>1.3;if(hint.hidden===need)hint.hidden=!need;
  if(!settings.showFps)return;frames++;const t=performance.now();if(t-since>500){const f=Math.round(frames*1000/(t-since));if(since&&t-since<2000){fps.textContent=f+' fps';fps.classList.toggle('bad',f<50)}frames=0;since=t}}
-/** view.html?kind=ui&file=settings&state=pause | rounds | click | aim | video | sound | keys | pad */
+/** view.html?kind=ui&file=settings&state=pause | rounds | click | aim | video | sound | keys | credits | pad */
 export async function preview(state){G.phase='play';G.input={device:state==='pad'?'pad':'keyboard',kind:'xbox'};
  if(state==='pause'||state==='rounds'){G.mode=state==='rounds'?'rounds':'practice';G.me={isMe:true,kos:4,cards:state==='rounds'?['BiggerMag','BiggerMag','Vampire','Jetpack','QuickHands','FastFeet']:[]};G.match={target:10,table:()=>[{isMe:false,rank:1},{isMe:true,rank:2}]};G.paused=true;await (await import('./draft.js')).init(h('div'));openPause();return}
  if(state==='click'){show(clicker);return}

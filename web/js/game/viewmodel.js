@@ -23,7 +23,7 @@ const SWING={
 // The V knife: same idea, held closer, comes in from off screen and leaves off screen.
 const KNIFE=[{hit:[.1,.44],k:[key(0,[.42,-.3,-.36],[.5,.6,-.3],[.7,0,.7],lin),key(.12,[.27,-.0,-.4],[.35,.85,-.25],[.8,-.1,.6],out),key(.24,[.08,-.045,-.42],[-.22,.55,-.75],[.8,.6,.1],inn),key(.36,[-.14,-.13,-.4],[-.8,.05,-.55],[.6,.8,0],lin),key(.52,[-.24,-.2,-.37],[-.9,-.25,-.3],[.3,.9,-.3],out),key(.8,[-.44,-.42,-.34],[-.7,-.5,-.4],[.3,.9,-.3],inn)]},
  {hit:[.1,.44],k:[key(0,[-.42,-.28,-.36],[-.6,.5,-.3],[-.6,0,.7],lin),key(.12,[-.23,-.03,-.4],[-.75,.6,-.25],[-.7,-.3,.6],out),key(.24,[-.02,-.07,-.42],[-.05,.5,-.85],[-.85,.5,.1],inn),key(.36,[.17,-.11,-.4],[.65,.2,-.7],[-.6,.8,0],lin),key(.52,[.26,-.15,-.37],[.9,.1,-.35],[-.3,.9,-.3],out),key(.8,[.46,-.4,-.34],[.7,-.4,-.4],[-.3,.9,-.3],inn)]}];
-const GUARD={slash:key(0,[.17,-.15,-.44],[-.82,.55,-.2],[-.3,-.2,.9]),slam:key(0,[.19,-.13,-.46],[-.9,.36,-.15],[0,.5,.8]),stab:key(0,[.2,-.13,-.44],[-.78,.6,-.2],[0,.4,.8])};
+const GUARD={slash:key(0,[.2,-.235,-.46],[-.93,.27,-.2],[-.15,-.2,.9]),slam:key(0,[.2,-.235,-.47],[-.93,.2,-.15],[0,.5,.8]),stab:key(0,[.22,-.23,-.46],[-.92,.3,-.2],[0,.4,.8])};   // held across the chest, below the ring: you see over it
 /** Pose at time u of a swing that starts at pose a and ends at pose b. */
 function swingPose(sw,u,a,b,p,q){let p0=a.p,q0=a.q,t0=0;
  for(const k of sw.k){if(u<=k.t){const e=k.e(seg(u,t0,k.t||1e-4));p.lerpVectors(p0,k.p,e);q.slerpQuaternions(q0,k.q,e);return}p0=k.p;q0=k.q;t0=k.t}
@@ -81,7 +81,7 @@ export class ViewModel{
   const muzzle=u.muzzle?.clone()||new V(0,(b.min.y+b.max.y)/2,b.min.z),sight=u.sight?.clone()||new V(0,b.max.y+.012,0),S=SIZE[def.cls]||1;
   e={g,muzzle,muzzle2:u.muzzle2?.clone()||null,sight,S,eject:new V(b.max.x*.8,muzzle.y+.01,Math.min(-.03,muzzle.z*.3)),axis:new V((b.min.x+b.max.x)/2,lerp(muzzle.y,(b.min.y+b.max.y)/2,.45),(b.min.z+b.max.z)/2),len:Math.max(.3,-b.min.z),back:Math.max(0,b.max.z),   // axis = what it rolls about
    hip:new V(...(def.hip||[.2,-.2,-.42])),hq:new Q().setFromEuler(new THREE.Euler(...(def.hipRot||[0,0,0]))),ads:new V(-sight.x,-sight.y,-(def.adsDist||.32)-sight.z),
-   style:def.melee?.style||'slash',melee:def.cls==='melee'||!!def.melee,kick:def.kick??1,tip:new V(0,muzzle.y,b.min.z),base:new V(0,muzzle.y,lerp(0,b.min.z,def.melee?.style==='slash'?.3:.72))};
+   zoomAim:def.aim?def.aim==='zoom':def.cls==='staff',style:def.melee?.style||'slash',melee:def.cls==='melee'||!!def.melee,kick:def.kick??1,tip:new V(0,muzzle.y,b.min.z),base:new V(0,muzzle.y,lerp(0,b.min.z,def.melee?.style==='slash'?.3:.72))};
   g.visible=false;this.inner.add(g);this.guns.set(def,e);return e}
  /** Build guns behind the loading screen and let them be drawn once there, so no swap ever stutters. */
  warm(){const t0=performance.now(),want=[...(G.me?.slots||[]).map(i=>WEAPONS[i]),G.me?.weapon?.def,...Object.values(WEAPONS)];
@@ -129,7 +129,7 @@ export class ViewModel{
  update(dt){const a=G.me,c=G.camera;this.attach();if(!a||!c)return;
   if(this.warming){this.warming=false;for(const e of this.guns.values())e.g.visible=false;if(this.gun)this.gun.g.visible=true}
   const show=a.alive&&!this.ended&&!G.rig?.third&&G.phase!=='menu'&&eyePos(a,_eye).distanceToSquared(c.position)<.8;   // not while the camera is outside your head
-  const wp=a.weapon||{};this.root.visible=show&&!(a.ads>.8&&wp.def?.cls==='sniper'&&wp.def.zoom<.6);if(!show){this.yaw=a.yaw;this.pitch=a.pitch;return}
+  const wp=a.weapon||{};this.root.visible=show&&!(a.ads>.8&&wp.def?.aim==='scope');if(!show){this.yaw=a.yaw;this.pitch=a.pitch;return}
   dt=Math.min(dt,.05);this.t+=dt;const t=this.t,def=wp.def;
   // --- which toy is up: the old one drops out, the new one swings in, all in under .3 s
   if(def&&def!==this.def){const n=this.get(def);if(this.old)this.old.g.visible=false;this.old=this.gun;this.def=def;this.gun=n;this.swapT=this.old?0:.075;this.riseTime=clamp((def.equip||.25)-.06,.16,.215);
@@ -137,7 +137,7 @@ export class ViewModel{
   const g0=this.gun;if(!g0){this.pose.visible=false;return}this.pose.visible=true;
   let dropping=false;if(this.swapT<9){this.swapT+=dt;dropping=this.old&&this.swapT<.075;if(!dropping&&this.old){this.old.g.visible=false;this.old=null}}
   const e=dropping?this.old:g0;if(!dropping&&this.old)this.old.g.visible=false;if(dropping)g0.g.visible=false;e.g.visible=true;
-  const ads=smooth(a.ads||0),gunAds=e.melee?0:ads,free=1-gunAds*.93,S=e.S;
+  const ads=smooth(a.ads||0),gunAds=e.melee||e.zoomAim?0:ads,calmer=Math.max(gunAds,ads*.7),free=1-gunAds*.93,S=e.S;
 
   // --- body: speed, footsteps, sprint, slide, wall, air
   const l=this.local(a),sp=Math.hypot(l.x,l.z),slideOn=!!a.slide?.on,wallOn=!!a.wall?.on,busy=wp.fireT>.01||this.fire>0||a.intent?.fireHeld||wp.reload>=0||this.swing||ads>.05;
@@ -146,14 +146,14 @@ export class ViewModel{
   const moving=(a.onGround||wallOn)&&!slideOn?clamp(sp/10,0,1.35):0;this.bobA=damp(this.bobA,moving,9,dt);this.phase=(this.phase+dt*Math.PI*sp/(sp>11?3.1:2.7)*(moving>0?1:0))%(TAU*8);
   const st=this;st.ix.target=clamp(-l.x*.0026,-.04,.04);st.ir.target=clamp(-l.x*.0105,-.15,.15);st.iz.target=clamp(-l.z*.0016,-.018,.03);st.iy.target=clamp(-l.y*.0042,-.045,.05);
   // --- mouse: the gun trails behind the view, then swings past it
-  const k=dt>1e-4?1/dt:0,ry=clamp(wrapPi(a.yaw-this.yaw)*k,-14,14),rp=clamp((a.pitch-this.pitch)*k,-10,10);this.yaw=a.yaw;this.pitch=a.pitch;this.sy.target=clamp(-ry*.02,-.16,.16);this.sp.target=clamp(-rp*.018,-.12,.12);
+  const k=dt>1e-4?1/dt:0,ry=clamp(wrapPi(a.yaw-this.yaw-(G.rig?.kickX||0))*k,-14,14),rp=clamp((a.pitch-this.pitch-(G.rig?.kickY||0))*k,-10,10);this.yaw=a.yaw;this.pitch=a.pitch;this.sy.target=clamp(-ry*.02,-.16,.16);this.sp.target=clamp(-rp*.018,-.12,.12);
   if(dt>0)for(const s of this.springs)s.update(dt);
   if(sp>.6||busy||Math.abs(ry)>.25||Math.abs(rp)>.25||!a.onGround||this.swapT<.4||a.shield?.on)this.calm();else this.idle+=dt;
 
   // --- accumulate the offset pose
   let x=0,y=0,z=0,rx=0,rY=0,rz=0,roll=0,str=this.sq.x*.22;
-  const br=lerp(1,.16,gunAds);x+=(Math.sin(t*.83)*.0032+Math.sin(t*1.9+1)*.0011)*br;y+=(Math.sin(t*1.55)*.0046+Math.sin(t*.71+2)*.002)*br;rx+=Math.sin(t*1.55-.7)*.011*br;rY+=Math.sin(t*.67+.5)*.012*br;rz+=(Math.sin(t*.93+1.4)*.017+Math.sin(t*2.3)*.003)*br;   // breathing
-  const ph=this.phase,b=this.bobA*lerp(1,.1,gunAds),run=1+this.sprint*.75;x+=Math.sin(ph)*.0135*b*run;y+=(Math.cos(2*ph)*.0092-.004)*b*run;z+=Math.cos(2*ph+.6)*.005*b;rz+=-Math.sin(ph)*.032*b*run;rx+=Math.cos(2*ph+.9)*.015*b*run;rY+=Math.sin(ph-.35)*.02*b*run;   // footsteps, a figure of eight
+  const br=lerp(1,.16,calmer);x+=(Math.sin(t*.83)*.0032+Math.sin(t*1.9+1)*.0011)*br;y+=(Math.sin(t*1.55)*.0046+Math.sin(t*.71+2)*.002)*br;rx+=Math.sin(t*1.55-.7)*.011*br;rY+=Math.sin(t*.67+.5)*.012*br;rz+=(Math.sin(t*.93+1.4)*.017+Math.sin(t*2.3)*.003)*br;   // breathing
+  const ph=this.phase,b=this.bobA*lerp(1,.1,calmer),run=1+this.sprint*.75;x+=Math.sin(ph)*.0135*b*run;y+=(Math.cos(2*ph)*.0092-.004)*b*run;z+=Math.cos(2*ph+.6)*.005*b;rz+=-Math.sin(ph)*.032*b*run;rx+=Math.cos(2*ph+.9)*.015*b*run;rY+=Math.sin(ph-.35)*.02*b*run;   // footsteps, a figure of eight
   x+=(this.ix.x-this.sy.x*.16)*free;y+=(this.iy.x+this.dy.x*.9+this.sp.x*.12)*free;z+=(this.iz.x+this.dz.x)*free;rY+=this.sy.x*lerp(1,.12,gunAds);rx+=this.sp.x*lerp(1,.12,gunAds)+this.dr.x*lerp(.62,.1,gunAds);rz+=this.ir.x*lerp(1,.3,gunAds)+this.sy.x*.5*free;
   const q=this.sprint*free;x+=-.03*q;y+=-.022*q;z+=.03*q;rY+=.5*q;rx+=.13*q;rz+=.2*q;
   const sl=this.slide*free;x+=-.035*sl;y+=.018*sl;rz+=.5*sl;rY+=.07*sl;rx+=.05*sl;if(slideOn){x+=Math.sin(t*47)*.0012*sl;y+=Math.sin(t*61)*.0015*sl}
@@ -161,6 +161,8 @@ export class ViewModel{
   y+=.01*this.air*free;rx+=.045*this.air*free;x-=.012*this.crouch*free;y+=.008*this.crouch*free;rz+=.075*this.crouch*free;
   z+=this.kz.x;y+=this.ky.x*free*.6;rx+=this.krx.x;rY+=this.kry.x*lerp(1,.35,gunAds);rz+=this.krz.x*lerp(.5,.18,gunAds);
   if(def.spinup||wp.spin>.02){const v=(wp.spin||0)*(def.spinup?1:.35)*lerp(1,.4,gunAds);x+=Math.sin(t*173)*.0011*v*free;y+=Math.sin(t*211+1)*.0013*v*free;rz+=Math.sin(t*157)*.006*v;z+=.008*v}   // motors shake the gun
+
+  if(e.zoomAim&&!e.melee){const tall=def.cls==='staff'?1:0;y-=(.042+.05*tall)*ads;x+=(.012+.05*tall)*ads;z+=.02*ads;rz-=(.05+.07*tall)*ads}                                                // no sights: the view zooms, the gun only makes room for the ring
 
   if(a.jet){x+=Math.sin(t*121)*.0016*free;y+=(Math.sin(t*97)*.002+.012)*free;rx+=.05*free}if(a.slam)this.dr.kick(-26*dt);
 
