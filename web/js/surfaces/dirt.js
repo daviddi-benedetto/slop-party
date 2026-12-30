@@ -1,0 +1,10 @@
+// Packed earth: smooth trodden patches breaking into soft clods, rounded pebbles half sunk in, crumbs. Warm brown of its own: use a white or pale tint.
+import{N,A,rng,noise,blur,layer,wrap,ramp,paint,normals,clamp,smooth}from'./grass.js';
+/** Rounded pebble blob around the origin. */
+function blob(g,r,R,q){g.beginPath();const n=7,p=[];for(let i=0;i<n;i++){const a=i/n*6.283,k=R*(.82+r()*.3);p.push([Math.cos(a)*k,Math.sin(a)*k*q])}for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];g[i?'quadraticCurveTo':'moveTo'](...(i?[a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2]:[(a[0]+b[0])/2,(a[1]+b[1])/2]))}g.quadraticCurveTo(p[0][0],p[0][1],(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2);g.fill()}
+export default{size:4,rough:.95,bump:1,build(THREE,canvasTex){const r=rng(77),lump=noise(6,6,3,4,.48),big=noise(3,3,8,2),fine=noise(64,64,5,2),clus=noise(3,4,15,3);
+ const d=layer(g=>{for(let k=0;k<860;k++){const s=k<770,peb=k>800,R=!s?(peb?3+r()*4:8+r()*10):k<420?55+r()*45:20+r()*r()*60,x=r()*N,y=r()*N,H=(s?70+r()*110:200)|0,t=60+r()*150|0,a=r()*6.3,e=r()*1e6|0;
+  wrap(g,x,y,R*1.45,g=>{g.rotate(a);const G=g.createRadialGradient(0,0,R*.1,0,0,R*1.12),B=s?0:255;G.addColorStop(0,`rgb(${H+(s?12:50)},${t},${B})`);G.addColorStop(.6,`rgb(${H+(s?0:20)},${t},${B})`);G.addColorStop(1,`rgb(${H-(s?34:120)},${t},${B})`);g.fillStyle=G;blob(g,rng(e+1),R,.72)})}},'#505000');
+ let h=new Float32Array(A);for(let i=0;i<A;i++){const p=d[i*4+2]>128,m=p?1:.16+.84*smooth(-.35,.45,clus[i]+lump[i]*.35);h[i]=(d[i*4]/255-.45)*(p?.34:.42)*m+lump[i]*.17+fine[i]*.014};h=blur(h,2);
+ const lo=blur(h,10),wide=blur(h,40),R=ramp([[0,0x4c3325],[.35,0x745038],[.65,0x93694a],[1,0xc09a70]]),P=ramp([[0,0x54402f],[.5,0x8c7056],[1,0xbb9d79]]);
+ return{map:paint(canvasTex,(i,c)=>{const p=d[i*4+2]/255,t=(d[i*4+1]/255-.41)*(.3+.7*smooth(-.35,.45,clus[i])),v=clamp(.46+(h[i]-lo[i])*1.7+(h[i]-wide[i])*.55+big[i]*.09+lump[i]*.07+t*.14)*255|0,m=1+t*.1;for(let k=0;k<3;k++)c[k]=R[v*3+k]*(1-p)+P[v*3+k]*p;c[0]*=m;c[2]*=2-m}),normalMap:normals(canvasTex,h,7)}}};
