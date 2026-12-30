@@ -49,13 +49,12 @@ async function getReady(){const P=G.bootParts={},lap=stopwatch(P);G.phase='menu'
  const draw=()=>M.stage?.renderStage?.(1/60);say(.42,'Mixing the paint');await tick();await rehearse(draw,(n,of)=>say(.42+.2*n/(of||1),`Mixing the paint, ${n} of ${of} pots`));lap('shaders');
  const ids=Object.keys(WEAPONS);let t=performance.now();for(let i=0;i<ids.length;i++){safe('sew',()=>M.pup?.warm?.([ids[i]]));if(performance.now()-t>40){say(.62+.2*i/ids.length,`Packing toy ${i+1} of ${ids.length}`);await tick();t=performance.now()}}lap('guns');
  say(.83,'Drawing the circles');await tick();safe('spots',()=>M.shr?.prepare?.());lap('spots');
- say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');for(t=performance.now();!skies.menu&&performance.now()-t<4000;)await tick();safe('stage',draw);await shadersReady(null,3000);lap('clouds');
- for(t=performance.now();performance.now()-t<2500&&paintAhead(PAINT);){say(.92,'Painting the walls');await tick()}lap('paint');say(.97,'Opening the door');setTimeout(paintQuietly,3000)}
-/** World textures, the ones most arenas share first: 100 ms each, nearly all of an arena's building time. What the boot picture has no time for (2.5 s) is painted in the menu, one at a time, and only while nobody has touched anything for a while. */
+ say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');G.booting=true;t=performance.now();let more=true;const since=()=>performance.now()-t;   // the graphics card bakes the clouds in small helpings, so the processor paints walls meanwhile
+ while(more&&since()<6500||!skies.menu&&since()<4000){if(more){more=paintAhead(PAINT);say(.88+.08*Math.min(1,since()/4000),'Painting the walls')}await tick()}lap('paint');
+ safe('stage',draw);await shadersReady(null,3000);G.booting=false;lap('clouds');say(.97,'Opening the door');if(more)setTimeout(paintQuietly,3000)}
+/** World textures, the ones most arenas share first: 100 ms each, nearly all of an arena's building time. What the boot picture has no time for (6.5 s, clouds included) is painted while the window is hidden, or when an arena needs it. Never in the menu you can see: every wall was a hiccup of 80 to 180 ms. */
 const PAINT=['stone','grass','planks','plaster','woodboard','metalpanel','concrete','tiles','cobble','rooftile','brick','snow','asphalt','dirt','rubber','grate','ice','sand','hazard','marble','carpet','fabric'];
-let touched=0;for(const e of['pointermove','pointerdown','keydown','wheel'])addEventListener(e,()=>{touched=performance.now()},{capture:true,passive:true});
-const padBusy=()=>{for(const s of G.seats)if(s.tap?.size||Math.hypot(s.ls?.x||0,s.ls?.y||0)>.3)return true;return false};
-function paintQuietly(){if(G.phase==='menu'&&!busy&&(document.hidden||performance.now()-touched>4000&&!padBusy())&&!paintAhead(PAINT))return;setTimeout(paintQuietly,document.hidden?100:1500)}
+function paintQuietly(){if(G.phase==='menu'&&!busy&&document.hidden&&!paintAhead(PAINT))return;setTimeout(paintQuietly,document.hidden?100:3000)}
 /** Dress rehearsal: somebody wears every power-up whose gear is only put together when it is first worn (the jet pack took 40 ms in mid-air). Returns the way back. */
 function tryOn(){const a=G.actors.find(a=>!a.isMe&&a.puppet)||G.me,t=G.fx.trails;if(!a||!t||a.cards.includes('Jetpack'))return()=>{};a.cards.push('Jetpack');safe('try on',()=>t.update(1e-4));a.puppet?.root?.traverse(o=>{if(o.userData.pack)o.traverse(x=>{x.visible=true})});
  return()=>{const i=a.cards.lastIndexOf('Jetpack');if(i>=0)a.cards.splice(i,1);safe('take off',()=>t.update(1e-4))}}
