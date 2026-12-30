@@ -2,6 +2,8 @@
 
 *(formerly Slop Game, and before that Fragdeck. Old settings files carry over.)*
 
+> **New: the browser edition.** A newer version of the game, written from scratch for the browser and as its own Windows app, lives in [`web/`](web/README.md). Everything below is about the Godot version.
+
 Local splitscreen first-person shooter for 1–6 players on one PC, with five
 game modes:
 

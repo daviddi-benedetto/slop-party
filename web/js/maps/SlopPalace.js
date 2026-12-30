@@ -23,7 +23,8 @@ const MAP={id:'SlopPalace',name:'Slop Palace',blurb:'The birthday party that nev
   const cream=matte(0xeadfc6),ivory=plastic(0xf4ead2),navy=matte(0x2f4672),blue=plastic(0x3f8fd6),red=plastic(0xd9503f),amber=plastic(C.amber),mint=plastic(0x63bfa0),steel=metal(0x7a8596),iron=metal(0x4a5264),brass=metal(C.gold),dark=matte(0x4c3a30),
    oak=S('planks',0xa87a4e),beam=S('planks',0x6d4e38),board=S('planks',0x8a6547),ply=S('woodboard',0xb58a5a),conc=S('concrete',0x8d93a0),brick=S('brick',0x8f5f55),grate=S('grate',0x7f8b9c),tin=S('metalpanel',0x5f86a8);
   const pane=glass(0x9cc4ee,.28);
-  const carpet=new THREE.MeshStandardMaterial({roughness:1,map:rockets()});{const t=carpet.map,n=S('carpet',0xffffff).normalMap;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/6,1/6);t.anisotropy=8;if(n){carpet.normalMap=n;carpet.normalScale=new THREE.Vector2(.6,.6)}}
+  const carpet=new THREE.MeshStandardMaterial({roughness:1,map:rockets()});carpet.name='surf_carpet';{                                  // the name is what feet, dust and bullet marks ask for
+   const t=carpet.map,n=S('carpet',0xffffff).normalMap;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/6,1/6);t.anisotropy=8;if(n){carpet.normalMap=n;carpet.normalScale=new THREE.Vector2(.6,.6)}}
   // seen, never touched · a flat painted shape on a floor (uvs in metres, so the paint keeps the grain) · a box between two points
   const deco=(x,y,z,w,h,d,m,o={})=>L.box(x,y,z,w,h,d,m,{collide:false,r:Math.min(w,h,d)<.19?0:.03,...o});
   const flat=(shape,m,x,y,z)=>{const g=(shape instanceof THREE.Shape?new THREE.ShapeGeometry(shape,20):shape).rotateX(-H).translate(x,y,z),p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i),p.getZ(i));const e=mesh(g,m);e.castShadow=false;root.add(e)};
@@ -81,9 +82,9 @@ const MAP={id:'SlopPalace',name:'Slop Palace',blurb:'The birthday party that nev
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(I);const e=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));e.renderOrder=5;e.name='moonshafts';L.live(e)}
 
   /* ---- lamps: enamel domes on cables; night.js puts the light in, power:true ones wait for the big switch ---- */
-  L.lamps=[];const bulbs=[[],[]],lamp=(room,x,z,y,power=false,color=0xffc67a)=>{const top=R[room].h||y+.6;put('dome',x,y,z);if(R[room].h)deco(x,y+.3,z,.05,top-y-.3,.05,iron,{r:0});bulbs[+power].push([x,y-.06,z,1]);L.lamps.push({x,y:y-.25,z,color,power,room})};
+  L.lamps=[];const bulbs=[[],[]],lamp=(room,x,z,y,power=false,color=0xffc67a)=>{const top=R[room].h||y+.6;put('dome',x,y,z);if(R[room].h)deco(x,y+.3,z,.05,top-y-.3,.05,iron,{r:0});const s={x,y:y-.25,z,color,power,room};bulbs[+power].push([x,y-.06,z,1,s]);L.lamps.push(s)};
   for(const[x,z]of[[-8.5,20],[8.5,20]])lamp('lobby',x,z,4.1);lamp('lobby',0,28,4.1,true);lamp('lobby',0,14.4,4.3);
-  lamp('hall',-9.5,-1,5.6,true);lamp('hall',9,3,5.6,true);lamp('hall',-9.5,6.5,5.2);lamp('hall',3.5,-9,6.9,true,0xffe2ae);lamp('hall',-3.5,-9,6.9,true,0xffe2ae);
+  lamp('hall',-9.5,-1,5.6,true);lamp('hall',9,3,5.6);lamp('hall',-9.5,6.5,5.2);lamp('hall',3.5,-9,6.9,true,0xffe2ae);lamp('hall',-3.5,-9,6.9,true,0xffe2ae);
   lamp('arcade',-20.5,17,4.2);lamp('arcade',-26,26,4.2,true);lamp('arcade',-38,17,4.2,true);lamp('arcade',-24,7,4.2,true);
   lamp('play',18,25,5.4);lamp('play',36,20,5.4,true);lamp('play',27,7,5.4,true);lamp('kitchen',20,-6,3.5);lamp('kitchen',33,-6,3.5,true);lamp('kitchen',33,-14,3.5,true);
   lamp('stage',0,-25,4.4);lamp('stage',-10.5,-21.5,4.4,true);lamp('stage',10.5,-23,4.4,true);
@@ -176,8 +177,10 @@ const MAP={id:'SlopPalace',name:'Slop Palace',blurb:'The birthday party that nev
   /* ---- copies, bulbs, places ---- */
   L.scatter(group(mesh(lathe([[.05,.34],[.12,.3],[.16,.2],[.44,.02],[.46,-.05],[.42,-.05],[.12,.14]],14),plastic(0x3d6cab)),mesh(new THREE.TorusGeometry(.45,.035,4,14).rotateX(H),brass,0,-.04,0)),N.dome);L.scatter(mesh(new THREE.BoxGeometry(.1,.64,.1),ivory),N.baluster);
   L.scatter(group(mesh(lathe([[.02,.42],[.07,.36],[.06,.3],[.24,.12],[.27,-.12],[.2,-.32],[.02,-.36]],12),matte(0xb79a6b)),mesh(torus(.075,.03,10).rotateX(H),red,0,.33,0)),N.bag);
-  const lit=[1,0].map(p=>new THREE.MeshStandardMaterial({color:0xffe0a8,emissive:0xffb860,emissiveIntensity:3,roughness:.4})),M=new THREE.Matrix4(),bg=ball(.13,10);bulbs.forEach((l,i)=>{const e=new THREE.InstancedMesh(bg,lit[i],l.length);l.forEach(([x,y,z,s],k)=>e.setMatrixAt(k,M.makeScale(s,s,s).setPosition(x,y,z)));e.computeBoundingSphere();L.live(e)});
-  L.lampGlow={on:lit[0],power:lit[1]};let was=null;L.tick.push(()=>{const p=!G.Z?.on||G.Z.power;if(p!==was){was=p;lit[1].emissiveIntensity=p?3:.06;lit[1].color.set(p?0xffe0a8:0x9a907c)}});      // dead bulbs until somebody finds the switch
+  const M=new THREE.Matrix4(),bg=ball(.13,10);bulbs.forEach(l=>{const m=new THREE.MeshStandardMaterial({color:0xffe0a8,emissive:0xffb860,emissiveIntensity:3,roughness:.4}),e=new THREE.InstancedMesh(bg,m,l.length),c=new THREE.Color(),was=new Float32Array(l.length).fill(-1);l.forEach(([x,y,z,s],k)=>{e.setMatrixAt(k,M.makeScale(s,s,s).setPosition(x,y,z));e.setColorAt(k,c.setScalar(1))});e.computeBoundingSphere();
+   m.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <emissivemap_fragment>','totalEmissiveRadiance*=max(vColor.r-.25,0.)*1.334;')};m.customProgramCacheKey=()=>'palace bulb';
+   // every bulb is as bright as the light it gives (night.js writes lamp.k): it trembles, dies and wakes with it. The little ones round the stage follow the mean of the big ones, so they too wait for the switch
+   L.live(e,()=>{let sum=0,n=0,on=false;for(let k=0;k<l.length;k++){const s=l[k][4];let v;if(s){v=Math.min(1.5,s.k??1);sum+=v;n++}else v=n?sum/n:1;if(Math.abs(v-was[k])>.02||v===0&&was[k]>0){was[k]=v;e.setColorAt(k,c.setScalar(.25+.75*v));on=true}}if(on)e.instanceColor.needsUpdate=true})});
   for(const b of PLAN.boxes)L.shrine(b.x,b.y,b.z,b.ry);L.shrine(-30,0,-20);                                                                                 // in Rounds these are the weapon circles; they also tell light and routes how big the place is
   for(const p of PLAN.start)L.spawn(p.x,p.y+.05,p.z,p.yaw)}};
 // The furniture, by two other hands. A broken or missing file leaves an empty room, not a broken map.

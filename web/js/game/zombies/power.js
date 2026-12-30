@@ -159,6 +159,8 @@ function order(){const p=Z.plan.power||{x:0,z:0};return(Z.plan.rooms||[]).slice(
 function current(a){Z.power=true;rig.wake=order();rig.wt=0;bus.emit('z:power',{a:a||null})}
 // ---------------------------------------------------------------- traps: ready -> running -> resting -> ready
 const open=t=>!Z.open.size||Z.open.has(t.room)||!Z.plan.rooms?.length;
+/** While a boss is alive every trap costs half: that is when you want them, and late at night there is little else to buy. */
+export const costOf=t=>Z.horde.some(z=>z.alive&&z.kind==='boss')?Math.ceil(t.cost/100)*50:t.cost;
 /** Starts a trap; false when it cannot. */
 export function fire(T,a){if(!Z.power||T.state!=='ready')return false;T.state='running';T.left=TIME.on;T.by=a;T.run=0;T.tick=.6;T.hit=0;bus.emit('z:trap',{trap:T.t,on:true,a});burst({pos:T.panel,n:10,kind:'spark',colors:[0xfff0c8,0xffb52e],speed:5})}
 /** Is it dangerous to stand here right now? For bots and routes. */
@@ -174,8 +176,8 @@ export function start(){const plan=Z.plan;if(!plan||!plan.power&&!plan.traps?.le
  plan.traps||=[];if(rig?.plan!==plan||rig.level!==G.level){rig=build(plan);rig.level=G.level}
  Object.assign(rig,{pull:-1,by:null,wake:null,flick:0,swing:.38,vel:0,warm:3,sleep:0});Z.lit=new Set(Z.power?plan.rooms?.map(r=>r.id):[]);Z.flares=rig.T.map(T=>T.flare);GRID.value=Z.power?1.5:.03;
  for(const T of rig.T){T.walls=null;Object.assign(T,{state:'ready',left:0,by:null,f:0,run:0,end:0,w:0,dn:0,hit:0,y:T.top});T.flare.k=0;const kd=KIND[T.t.kind];kd.draw?.(T,0);kd.stop?.(T);kd.solid?.(T);if(T.fl)T.fl.visible=true;
-  addUse({id:'trap-'+T.t.id,kind:'trap',trap:T.t,pos:T.panel,r:1.7,hold:.25,label:()=>{if(!open(T.t))return null;const x={text:TEXT[T.t.kind],icon:'trap',cost:T.t.cost};if(!Z.power)return{...x,cost:0,text:x.text+': no power',ok:false,why:'power'};if(T.state==='running')return{...x,cost:0,text:`${x.text}: running, ${Math.ceil(T.left)} s`,ok:false,why:'busy'};if(T.state==='resting')return{...x,cost:0,text:`${x.text}: resting, ${Math.ceil(T.left)} s`,ok:false,why:'busy'};return x},
-   act:a=>{if(fire(T,a)===false)return false;bus.emit('z:buy',{a,what:'trap',id:T.t.id,cost:T.t.cost})}})}
+  addUse({id:'trap-'+T.t.id,kind:'trap',trap:T.t,pos:T.panel,r:1.7,hold:.25,label:()=>{if(!open(T.t))return null;const c=costOf(T.t),x={text:TEXT[T.t.kind],icon:'trap',cost:c};if(!Z.power)return{...x,cost:0,text:x.text+': no power',ok:false,why:'power'};if(T.state==='running')return{...x,cost:0,text:`${x.text}: running, ${Math.ceil(T.left)} s`,ok:false,why:'Give it a moment'};if(T.state==='resting')return{...x,cost:0,text:`${x.text}: resting, ${Math.ceil(T.left)} s`,ok:false,why:'Give it a moment'};if(c<T.t.cost)x.text+=', half price';return x},
+   act:a=>{const c=costOf(T.t);if(fire(T,a)===false)return false;bus.emit('z:buy',{a,what:'trap',id:T.t.id,cost:c})}})}
  if(rig.sw)addUse({id:'power',kind:'power',pos:rig.sw.pos,r:2,hold:.4,label:()=>Z.power||rig.pull>=0?null:{text:'Turn on the power',cost:0,icon:'power'},act:pull});
  pose();G.scene?.add(rig.root)}
 function pose(){const s=rig.sw;if(s){s.a.rotation.x=rig.swing;s.nd.forEach((n,i)=>n.rotation.z=1.9-3.1*clamp(rig.volt||0,0,1.1)-i*.15)}for(const T of rig.T)leds(T);if(s){rig.leds.setColorAt(s.lamp,K.copy(Z.power?GREEN:RED).multiplyScalar(Z.power?1:.25+.75*(Math.sin((G.time||0)*3)>.2)));rig.leds.instanceColor.needsUpdate=true}}

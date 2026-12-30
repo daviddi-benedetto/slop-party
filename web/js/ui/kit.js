@@ -82,7 +82,7 @@ export function keycap(k){const one=(t,c)=>h('kbd.sp-key'+c,{class:PADC[t]&&c.in
 /** Row of control hints: hints([[{kb:'Enter',pad:'A'},'Select'],[{kb:'Esc',pad:'B'},'Back']]) */
 export const hints=list=>h('div.sp-hints',list.map(([k,t])=>h('span.sp-hint',keycap(k),h('span',t))));
 
-// ---------------------------------------------------------------- controls. Every focusable thing has data-f and may have el._adjust(-1|1)
+// ---------------------------------------------------------------- controls. Every focusable thing has data-f and may have el._adjust(-1|1, held)
 /** Make any element focusable by mouse, keys and gamepad. o: {click(), adjust(dir), sfx:'click'|'confirm'|'back'|'none'} */
 export function focusable(el,o={}){el.dataset.f='';if(el.tabIndex<0||!/^(BUTTON|INPUT|A)$/.test(el.tagName))el.tabIndex=0;if(o.click)el.addEventListener('click',o.click);if(o.adjust)el._adjust=o.adjust;if(o.sfx)el.dataset.sfx=o.sfx;return el}
 /** button({label,icon,sub,kind:'cream'|'primary'|'dark'|'danger'|'good'|'ghost',size:'sm'|'md'|'lg',key:{kb,pad},wide,disabled,sfx,onClick}). b.set({label,sub,icon,disabled}) changes it. */
@@ -96,8 +96,8 @@ const norm=a=>a.map(x=>typeof x==='object'?x:{value:x,label:String(x)});
 export function stepper(o){let ops=norm(o.options),i=Math.max(0,ops.findIndex(x=>x.value===o.value));const out=h('span.sp-step-val'),pips=h('span.sp-pips'),L=h('span.sp-step-btn',{onclick:e=>{e.stopPropagation();go(-1)}},icon('left')),R=h('span.sp-step-btn',{onclick:e=>{e.stopPropagation();go(1)}},icon('right'));
  const mid=h('span.sp-step-mid',out,pips),r=row(o,L,mid,R);r.classList.add('sp-stepper');const room=()=>mid.dataset.w=ops.reduce((a,x)=>{const t=(x.icon||x.color!=null?'MM':'')+x.label;return t.length>a.length?t:a},'');const wrap=o.wrap!==false;
  const draw=d=>{const x=ops[i]||{label:'-'};out.replaceChildren(...[x.color!=null&&h('i.sp-dot',{style:{'--c':hex(x.color)}}),x.icon&&icon(x.icon),x.label].filter(Boolean));pips.replaceChildren(...(ops.length>1&&ops.length<=10?ops.map((_,n)=>h('i',{class:n===i?'on':''})):[]));L.classList.toggle('off',!wrap&&i===0);R.classList.toggle('off',!wrap&&i===ops.length-1);r.value=x.value;if(d)replay(out,d>0?'sp-nudge-r':'sp-nudge-l')};
- const go=d=>{let n=i+d;n=wrap?(n+ops.length)%ops.length:clamp(n,0,ops.length-1);if(n===i)return;i=n;draw(d);press(d<0?L:R);sfx('tick');o.onChange?.(ops[i].value,ops[i])};
- r.set=v=>{const n=ops.findIndex(x=>x.value===v);if(n>=0){i=n;draw()}return r};r.setOptions=(l,v)=>{ops=norm(l);i=Math.max(0,ops.findIndex(x=>x.value===(v??r.value)));room();draw();return r};room();draw();return focusable(r,{click:()=>go(1),adjust:go,sfx:'none'})}
+ const go=(d,rep)=>{let n=i+d;n=wrap&&!rep?(n+ops.length)%ops.length:clamp(n,0,ops.length-1);if(n===i){if(!rep)bump(r);return}i=n;draw(d);press(d<0?L:R);sfx('tick');o.onChange?.(ops[i].value,ops[i])};
+ r.set=v=>{const n=ops.findIndex(x=>x.value===v);if(n>=0){i=n;draw()}return r};r.setOptions=(l,v)=>{ops=norm(l);i=Math.max(0,ops.findIndex(x=>x.value===(v??r.value)));room();draw();return r};room();draw();return focusable(r,{click:()=>go(1),adjust:go,sfx:'none'})}   // held down it stops at the last value, a new press goes round
 /** slider({label,min,max,step,value,format:v=>text,onChange(v)}). r.value, r.set(v) (silent). */
 export function slider(o){const {min=0,max=1}=o,st=o.step||(max-min)/20,fmt=o.format||(v=>max<=1&&min>=0?Math.round(v*100)+'%':String(+v.toFixed(2)));const knob=h('i.sp-knob'),track=h('span.sp-track',h('span.sp-groove',h('i.sp-fill')),knob),val=h('span.sp-slide-val');
  const r=row(o,track,val);r.classList.add('sp-slider');let last=0;
@@ -105,9 +105,10 @@ export function slider(o){const {min=0,max=1}=o,st=o.step||(max-min)/20,fmt=o.fo
  const user=v=>{const p=r.value;put(v);if(r.value===p)return;const t=performance.now();if(t-last>45){sfx('tick');last=t}o.onChange?.(r.value)};
  const at=e=>{const b=track.getBoundingClientRect(),k=knob.offsetWidth/2;user(min+(max-min)*clamp((e.clientX-b.left-k)/(b.width-2*k),0,1))};
  track.addEventListener('pointerdown',e=>{e.preventDefault();track.setPointerCapture(e.pointerId);r.classList.add('drag');r.focus({preventScroll:true});at(e)});track.addEventListener('pointermove',e=>{if(r.classList.contains('drag'))at(e)});for(const n of['pointerup','pointercancel','lostpointercapture'])track.addEventListener(n,()=>r.classList.remove('drag'));
- r.set=v=>(put(v),r);put(o.value??min);return focusable(r,{adjust:d=>user(r.value+d*st*(o.big||1)),sfx:'none'})}
+ let run=0;const adjust=(d,rep)=>{run=rep?run+1:0;const p=r.value;user(p+d*st*(o.big||1)*(run<6?1:run<14?3:6));if(r.value===p&&!rep)bump(r)};            // single presses are exact, a held one gets going: 60 steps in 2.2 s
+ r.set=v=>(put(v),r);put(o.value??min);return focusable(r,{adjust,sfx:'none'})}
 /** toggle({label,value,onChange(bool)}). r.value, r.set(v) (silent). */
-export function toggle(o){const r=row(o,h('span.sp-switch',h('i')));r.classList.add('sp-toggle');r.setAttribute('role','switch');r.set=v=>{r.value=!!v;r.classList.toggle('on',r.value);r.setAttribute('aria-checked',r.value);return r};const flip=v=>{if(v===r.value)return;r.set(v);sfx('toggle',{on:r.value});o.onChange?.(r.value)};r.set(o.value);return focusable(r,{click:()=>flip(!r.value),adjust:d=>flip(d>0),sfx:'none'})}
+export function toggle(o){const r=row(o,h('span.sp-switch',h('i')));r.classList.add('sp-toggle');r.setAttribute('role','switch');r.set=v=>{r.value=!!v;r.classList.toggle('on',r.value);r.setAttribute('aria-checked',r.value);return r};const flip=(v,rep)=>{if(v===r.value){if(!rep)bump(r);return}r.set(v);sfx('toggle',{on:r.value});o.onChange?.(r.value)};r.set(o.value);return focusable(r,{click:()=>flip(!r.value),adjust:(d,rep)=>flip(d>0,rep),sfx:'none'})}
 /** tabs({items:['A',{value,label,icon}],value,onChange(v)}): a row of tabs; Q/E and LB/RB switch while its focus scope is active. */
 export function tabs(o){const it=norm(o.items),t=h('div.sp-tabs',{role:'tablist',class:it.length<4?'sp-few':it.length<6?'sp-many':''});const bs=it.map(x=>focusable(h('button.sp-tab',{type:'button',role:'tab'},x.icon&&icon(x.icon),h('span',x.label)),{click:()=>go(x.value),sfx:'none'}));
  const go=(v,quiet)=>{if(v===t.value)return;t.value=v;bs.forEach((b,i)=>{const on=it[i].value===v;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});if(!quiet){sfx('click');o.onChange?.(v)}};
@@ -131,6 +132,8 @@ export function cardFrame(o){const q=o.tier!=null?TIER_UI[o.tier]:RARITY_UI[o.ra
 // ---------------------------------------------------------------- motion
 /** Restart a CSS animation class. */
 export function replay(el,cls){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);return el}
+/** Nothing further that way: a small shake and a soft tap, so no press is ever met with silence. */
+export const bump=el=>{replay(el,'sp-no');sfx('hover')};
 const press=el=>{el.classList.add('is-press');setTimeout(()=>el.classList.remove('is-press'),110)};
 /** Show with a springy entrance / hide with a quick exit. Give containers class sp-stagger to deal their children in one by one. hide() resolves when gone. */
 export function show(el){el._gone=0;el.hidden=false;el.classList.remove('sp-out');replay(el,'sp-in');return el}
@@ -155,14 +158,15 @@ const cur=s=>{const a=document.activeElement;return a?.dataset?.f!==undefined&&s
 export function focusScope(el,o={}){boot();textSize();const s={el,...o,release(){const i=S.indexOf(s);if(i>=0)S.splice(i,1);if(el.contains(document.activeElement))document.activeElement.blur();const t=top();if(t?.last&&seen(t.last))t.last.focus({preventScroll:true})},focus(e){(e||s.last||o.first||items(s)[0])?.focus({preventScroll:true})}};
  const t=top();if(t)t.last=cur(t)||t.last;S.push(s);s.focus(o.first);return s}
 let stepT=0;
-function move(s,dx,dy){const a=cur(s),L=items(s);if(!L.length)return;if(!a){s.focus();return}
- if(dx&&a._adjust){a._adjust(dx);return}
+function move(s,dx,dy,rep){const a=cur(s),L=items(s);if(!L.length)return;if(!a){s.focus();return}
+ if(dx&&a._adjust){a._adjust(dx,rep);return}
  const A=a.getBoundingClientRect(),ax=A.left+A.width/2,ay=A.top+A.height/2;let best=null,bs=1e9,far=null,fs=-1e9;
  for(const e of L){if(e===a)continue;const B=e.getBoundingClientRect(),x=B.left+B.width/2-ax,y=B.top+B.height/2-ay;const along=dx?x*dx:y*dy;const gap=dx?Math.max(0,Math.max(A.top,B.top)-Math.min(A.bottom,B.bottom)):Math.max(0,Math.max(A.left,B.left)-Math.min(A.right,B.right)),off=Math.abs(dx?y:x);
   const edge=dx?(dx>0?B.left-A.right:A.left-B.right):(dy>0?B.top-A.bottom:A.top-B.bottom);
   if(along>2&&edge>-Math.min(dx?A.width:A.height,dx?B.width:B.height)*.5){if(dx&&gap>0&&gap>B.height)continue;const v=Math.max(0,edge)+gap*3+off*.3;if(v<bs){bs=v;best=e}}
   else if(along<-2&&gap===0){const v=-along-off*.3;if(v>fs){fs=v;far=e}}}
- let n=best||far;if(dy&&n?.classList.contains('sp-tab')&&!n.classList.contains('on'))n=n.parentNode.querySelector('.on[data-f]')||n;if(n){n.focus({preventScroll:true});const t=performance.now();n.scrollIntoView({block:'nearest',inline:'nearest',behavior:t-stepT<260?'instant':'smooth'});stepT=t}}   // a held stick must not outrun a gliding list
+ let n=best||(rep?null:far);if(!n){if(!rep)bump(a);return}                                                              // held down it rests on the last one, a new press goes round
+ if(dy&&n?.classList.contains('sp-tab')&&!n.classList.contains('on'))n=n.parentNode.querySelector('.on[data-f]')||n;if(n){n.focus({preventScroll:true});const t=performance.now();n.scrollIntoView({block:'nearest',inline:'nearest',behavior:t-stepT<260?'instant':'smooth'});stepT=t}}   // a held stick must not outrun a gliding list
 const act=s=>{const a=cur(s);if(!a){s.focus();return}press(a);a.click()};
 const goBack=s=>{if(s.back){sfx('back');s.back()}};
 const tab=(s,d)=>{const t=s.tabs||s.el.querySelector('.sp-tabs');if(t&&seen(t)){t._shift(d);return true}};
@@ -170,7 +174,7 @@ const DIR={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0
 const stranger=(s,e,f)=>{const own=f?._seat||s?.only?.();return!!(e.seat&&own&&e.seat!==own)};
 function onKey(e){const s=top();if(!s||e.ctrlKey||e.metaKey||e.altKey)return;if(stranger(s,e)){e.preventDefault();e.stopPropagation();return}if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&e.code!=='Escape')return;setDevice(e.isTrusted?'kb':'pad');
  const eat=()=>{e.preventDefault();e.stopPropagation()};if(s.key?.(e)){eat();return}
- const d=DIR[e.code];if(d){eat();root.dataset.nav='keys';move(s,...d);return}
+ const d=DIR[e.code];if(d){eat();root.dataset.nav='keys';move(s,...d,e.repeat);return}
  if(e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space'){eat();root.dataset.nav='keys';if(!e.repeat)act(s)}
  else if(e.code==='Escape'){eat();if(!e.repeat)goBack(s)}
  else if(e.code==='KeyQ'||e.code==='KeyE'){if(!e.repeat&&tab(s,e.code==='KeyQ'?-1:1))eat()}

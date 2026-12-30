@@ -15,7 +15,7 @@ for(int i=0;i<${SLOTS};i++){int o=i*${ROW};float pw=E[o+3],a=t-E[o+2],du=E[o+5];
  if(kd>3.5){float w=a-fract(atan(dx,dz)/6.2832+1.5)*19.-r1*.22;float q=smoothstep(0.,.55,w)*(1.-smoothstep(.75,1.7,w))*step(.12,r3);up=max(up,q);joy=max(joy,q*.8);continue;}
  a-=.14+r1*.5+d/34.;                                                                    // the news travels through the stands
  float mine=abs(E[o+6]-T)<.5?1.:0.,foe=abs(E[o+7]-T)<.5?1.:0.;
- float w=smoothstep(.0,.5,pw*(.5+m*.8)+mine*.3-foe*.5-min(d,60.)*.0045-r2*.42);       // how much it takes this one: some never look up from their drink
+ float w=smoothstep(.0,.5,pw*(.5+m*.8)+mine*.3-foe*.5-min(d,60.)*(kd>3.2?.06:.0045)-r2*.42);       // how much it takes this one: some never look up from their drink
  float L=du*(.65+r3*.7),q=smoothstep(0.,.5,a)*(1.-smoothstep(L,L+1.3,a));
  if(kd<.5){up=max(up,q*smoothstep(.15,.6,w));joy=max(joy,q*w);clp=max(clp,smoothstep(L*.7,L,a)*(1.-smoothstep(L+1.6,L+2.8,a))*step(.45,r4)*w);ooh=max(ooh,q*foe*.8*(1.-w));}
  else if(kd<1.5){float k=q*max(mine,step(.93,r5));scf=max(scf,k*hS);up=max(up,k);joy=max(joy,k*(1.-hS)*.7);clp=max(clp,q*(1.-mine)*step(.6,r4)*.9);}
@@ -113,7 +113,7 @@ void fan(inout vec3 p,inout vec3 n,float rest){
 const patch=(m,u,depth)=>{m.onBeforeCompile=s=>{Object.assign(s.uniforms,u);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+HEAD);
   if(depth)s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','vec3 fN=normal,transformed=position*2.;fan(transformed,fN,.035);');   // the shadow is drawn once and stays: a little slimmer, so nobody sits in their own shadow
   else{s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normal,fanP=position*2.;fan(fanP,objectNormal,0.);').replace('#include <begin_vertex>','vec3 transformed=fanP;');s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vFan;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vFan;')}};
- m.customProgramCacheKey=()=>'fans15'+!!depth;return m};
+ m.customProgramCacheKey=()=>'fans16'+!!depth;return m};
 /* ---------- 4. What to draw for this pair of eyes: the ring of fans in blocks, each block as fine as it is big on this screen; neighbours alike are one draw call, never more than eight ---------- */
 const CALLS=8,BLOCK=4,RA=new Int16Array(512),RB=new Int16Array(512),RQ=new Int8Array(512),PV=new THREE.Matrix4(),FR=new THREE.Frustum(),BS=new THREE.Sphere(),V4=new THREE.Vector4();
 /** Plans one view: cam, h = its height in dots. Writes the draw ranges and hands back {tris,calls,near}. */
@@ -164,9 +164,9 @@ export function crowd(L,seats,{colors,fill,seed=7}={}){
  sh.onBeforeShadow=()=>g.setDrawRange(c.start[2][0],c.start[2][N]-c.start[2][0]);sh.onBeforeRender=()=>g.setDrawRange(0,-1);g.addEventListener('dispose',()=>tex.dispose());c.meshes.push(sh);L.live(sh);
  thin(c);c.ms=performance.now()-t0|0;L.live(new THREE.Group(),(t,dt)=>step(c,dt));return c}
 /* ---------- 6. What happened, and where: the short list the shader reads ---------- */
-/** Remember one thing. Three places are kept for big moments. A full list drops the new one instead of cutting an old one short: nobody ever twitches. */
-export function tell(what,power,pos,o={}){const c=cur;if(!c)return false;const E=c.u.E.value;let f=-1;for(let i=0,n=power<.85?SLOTS-3:SLOTS;i<n&&f<0;i++){const q=i*ROW;if(E[q+3]<=0||c.t-E[q+2]>(E[q+4]>3.5?24:E[q+5]*1.35+5.5))f=q}
- if(f<0)return false;E.set([pos?.x||0,pos?.z||0,c.t+(o.delay||0),power,WHAT[what],o.dur??2,team(c,o.a),team(c,o.v)],f);if(what!=='wave')c.last=c.t+(o.dur??2);c.want=clamp(c.want+power*.22,0,1);const beat=what==='clap'?(o.delay||0)+.4+((.5-(c.t+(o.delay||0)+.45)/.72)%1+1)%1*.72:0;bus.emit('crowd',{what,beat,power,pos,a:o.a,v:o.v,delay:o.delay||0,dur:o.dur??2,loud:o.loud});return true}
+/** Remember one thing. o.near: small news, only the seats within about 8 m see it, and at most two of those at once. Three places are kept for big moments. A full list drops the new one instead of cutting an old one short: nobody ever twitches. */
+export function tell(what,power,pos,o={}){const c=cur;if(!c)return false;const E=c.u.E.value;if(o.near){let n=0;for(let q=0;q<SLOTS*ROW;q+=ROW)if(E[q+3]>0&&E[q+4]>3.2&&E[q+4]<3.5&&c.t-E[q+2]<E[q+5]*1.35+2.3)n++;if(n>1)return false}let f=-1;for(let i=0,n=power<.85?SLOTS-3:SLOTS;i<n&&f<0;i++){const q=i*ROW;if(E[q+3]<=0||c.t-E[q+2]>(E[q+4]>3.5?24:E[q+5]*1.35+(E[q+4]>3.2?2.3:5.5)))f=q}
+ if(f<0)return false;E.set([pos?.x||0,pos?.z||0,c.t+(o.delay||0),power,WHAT[what]+(o.near?.3:0),o.dur??2,team(c,o.a),team(c,o.v)],f);if(o.near){if(!o.quiet)bus.emit('crowd',{what,beat:0,power:power*.6,pos,a:o.a,delay:0,dur:o.dur??2,near:true});return true}if(what!=='wave')c.last=c.t+(o.dur??2);c.want=clamp(c.want+power*.22,0,1);const beat=what==='clap'?(o.delay||0)+.4+((.5-(c.t+(o.delay||0)+.45)/.72)%1+1)%1*.72:0;bus.emit('crowd',{what,beat,power,pos,a:o.a,v:o.v,delay:o.delay||0,dur:o.dur??2,loud:o.loud});return true}
 const team=(c,a)=>a?Math.max(-1,(G.actors||[]).filter(x=>!x.horde).slice(0,8).indexOf(a)):-1;
 /** Weak machines and many views get a thinner crowd, and simpler fans sooner. */
 const thin=c=>{c.low=G.settings?.quality==='low';const k=(c.low?.65:1)*((G.seats?.length||1)>4?.75:1);if(k!==c.k)admit(c,k)};
@@ -192,6 +192,16 @@ bus.on('matchpoint',e=>{if(cur){cur.point=true;tell('clap',1,e?.a?.pos,{a:e?.a,d
 bus.on('countdown',e=>{if(!cur)return;if(e?.n===3)tell('clap',.8,null,{dur:2.2});if(e?.n===0){cur.point=false;tell('cheer',.95,null,{dur:1.8})}});
 bus.on('matchend',e=>{if(cur){cur.point=false;tell('cheer',2.4,e?.winner?.pos,{a:e?.winner,dur:14})}});
 bus.on('block',e=>{if(cur&&cur.t-ooh>5&&Math.random()<.5){ooh=cur.t;tell('ooh',.75,e.pos||e.a?.pos,{dur:.9})}});
+/** Shoot at the stands and they answer: the fan you hit squeaks and spills the popcorn, the seats around duck, and if you go on they throw popcorn back at you. A rival's stray shot only makes them duck. */
+const POP=[0xffeeb4,0xfff6e6,0xffd873],UP=new THREE.Vector3(0,1,0),AIM=new THREE.Vector3(),fluff=(f,n,dir,speed,spread,life)=>import('../fx/particles.js').then(p=>p.burst({pos:{x:f.px,y:f.py+.8,z:f.pz},n,kind:'fluff',colors:POP,size:.17,speed,dir,spread,life,gravity:11})).catch(()=>{}),
+ squeak=(f,vol)=>import('../audio.js').then(a=>a.playFn(v=>{const h=760+f.s*620;v.tone({f:h,f2:h*1.55,t:.07,g:.4}).tone({f:h*1.5,f2:h*.9,t:.11,g:.3,delay:.07})},{pos:{x:f.px,y:f.py+.7,z:f.pz},vol,life:1})).catch(()=>{});
+function fanAt(c,p,r){let b=null;for(const f of c.fans){if(f.rank>=c.k)continue;const d=Math.hypot(f.px-p.x,f.py+.5-p.y,f.pz-p.z);if(d<r){r=d;b=f}}return b}
+function poke(e,r){const c=cur;if(!c||!e.pos||e.pos.y<3.6+(r>2?-r:0)||c.t-(c.poke??-9)<.1)return;const f=fanAt(c,e.pos,r);if(!f)return;c.poke=c.t;const me=mineOf(e.a);
+ fluff(f,me?7:4,UP,5,.45,.9);squeak(f,me?.8:.45);if(c.t-(c.duck??-9)>1.2&&tell('ooh',.8,{x:f.px,y:f.py,z:f.pz},{near:true,quiet:!me,dur:.9,a:e.a}))c.duck=c.t;
+ if(!me)return;c.cheek=c.t-(c.cheekT??-9)<4?(c.cheek||0)+1:1;c.cheekT=c.t;if(c.cheek>=4&&c.t-(c.throwT??-9)>5){c.throwT=c.t;c.cheek=0;let n=0;for(const g of c.fans){if(n>5)break;if(g.rank>=c.k||Math.hypot(g.px-f.px,g.py-f.py,g.pz-f.pz)>3.2)continue;n++;AIM.set(e.a.pos.x-g.px,Math.max(1.5,e.a.pos.y+1.2-g.py)+2.5,e.a.pos.z-g.pz).normalize();fluff(g,5,AIM.clone(),11,.12,1.5)}squeak(f,1)}}
+bus.on('impact',e=>poke(e,1.5));bus.on('explode',e=>poke(e,(e.r||2)+1));
+/** A knockout right in front of the seats: confetti in the winner's colour from the nearest rows. */
+bus.on('ko',e=>{const c=cur,p=e.v?.pos;if(!c||!p||!e.a||e.a===e.v||e.v.horde||c.t-(c.conf??-9)<1.5)return;const f=fanAt(c,p,8);if(!f)return;c.conf=c.t;let n=0;for(const g of c.fans){if(n>4)break;if(g.rank>=c.k||Math.hypot(g.px-f.px,g.py-f.py,g.pz-f.pz)>3.5)continue;n++;import('../fx/particles.js').then(q=>q.burst({pos:{x:g.px,y:g.py+1.2,z:g.pz},n:5,kind:'chunk',colors:[e.a.team??0xffb52e,0xfff6e6,e.a.team??0xffb52e],size:.1,speed:6,dir:UP,spread:.5,life:1.8,gravity:6,drag:1.6})).catch(()=>{})}});
 /** A groan at a near miss: a heavy shot that lands within 1.7 m of somebody and hurts nobody. */
 bus.on('impact',e=>{const c=cur;if(!c||!e.a||!e.pos||c.t-ooh<6||!((e.def?.damage||0)*(e.def?.pellets||1)>=45||e.def?.cls==='sniper'))return;if(c.t-(miss.get(e.a)??-9)<.4)return;for(const v of G.actors||[])if(v!==e.a&&v.alive&&!v.horde&&Math.hypot(v.pos.x-e.pos.x,v.pos.y+.8-e.pos.y,v.pos.z-e.pos.z)<1.7){ooh=c.t;at(v.pos);tell('ooh',.85,v.pos,{dur:1.1});return}});
 bus.on('explode',e=>{const c=cur;if(c&&e.r>=3&&c.t-ooh>7&&c.t-c.last>1){ooh=c.t;tell('ooh',.62,e.pos,{dur:.8})}});

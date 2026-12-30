@@ -28,6 +28,9 @@ varying vec3 vN,vP,vE;varying vec4 vS;varying float vPal;
 #include <fog_pars_vertex>
 float ss(float a,float b,float x){return smoothstep(a,b,x);}
 float back(float x){x=clamp(x,0.,1.)-1.;return 1.+2.2*x*x*x+1.2*x*x;}
+// The aim belongs to whoever looks: after its first bang the cloud tears open around the middle of the picture. Parts slide off the line of sight and stay slim beside it; the nearer the blast, the sooner and wider.
+void open_(inout vec3 c,inout float s,float t,float seed){vec3 f=-vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z),x=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x),y=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y),o=c-cameraPosition;float z=dot(o,f);if(z<.05)return;
+ float nr=1.-ss(4.,14.,z),k=ss(mix(.12,.05,nr),mix(.22,.14,nr),t);if(k<=0.)return;vec3 l=o-f*z+(x*cos(seed)+y*sin(seed))*.03;float L=length(l),m=max(0.,.1+z*mix(.035,.065,nr)+s*1.16-L)*k;c+=l/max(L,1e-3)*m*.6;s=max(0.,s-m*.345);}
 #define DEAD {gl_Position=vec4(2.,2.,2.,1.);return;}
 `,
 // billowy bumps on a sphere: rounded bulges with creases between them, and the slope for crisp per-pixel normals
@@ -52,7 +55,7 @@ const lobeV=HEAD+BUMP+`varying float vHeat,vErode;
 void main(){float t=uT-iA.w,u=t/iB.w;if(u<0.||u>=1.||iC.x<=0.)DEAD
  vec3 c;float s;if(iD.z>.5&&iD.z<1.5){c=iA.xyz+iB.xyz*u*u;s=iC.x*ss(0.,.25,u)*(1.-u*u*.9);}
  else{c=iA.xyz+iB.xyz*(1.-exp(-iC.w*t))/iC.w;c.y+=iD.x*t*t;s=iC.x*mix(.35,1.,back(u*5.))*(1.-(iD.z>1.5?1.:.72)*ss(.45,1.,u));}
- float d=distance(cameraPosition,c);s*=ss(.4,3.4,d-s*.5);if(s<.004)DEAD
+ open_(c,s,t,iC.z);float d=distance(cameraPosition,c)-s*.5;s*=mix(ss(.4,3.4,d),ss(.7,4.8,d),ss(.05,.14,t));if(s<.004)DEAD                      // one big bang, then what hangs before your nose is gone
  vec3 dir=normalize(position),g;float se=iC.z+t*1.6;float b=bump(dir,se,g);vec3 p=dir*(.8+.36*b);
  float sp=length(iB.xyz);if(sp>.01){vec3 ax=iB.xyz/sp;float st=iD.w*(1.-ss(0.,.45,u));p+=ax*dot(p,ax)*st;}
  vec4 w=vec4(c+p*s,1.);vN=dir;vP=w.xyz;vE=iE;vS=vec4(se,u,iD.z,iC.z);vPal=iC.y;vHeat=iD.y;vErode=iD.z>1.5?0.:ss(.58,1.,u)*.8;
@@ -63,8 +66,9 @@ lobeF=FHEAD+BUMP+`varying float vHeat,vErode;
 void main(){vec3 dir=normalize(vN),g;float b=bump(dir,vS.x,g);if(b<vErode*.95-.02)discard;
  vec3 N=normalize(dir*1.15-.36*(g-dir*dot(g,dir))),V=normalize(cameraPosition-vP);bool in_=!gl_FrontFacing;if(in_)N=-N;float f=max(dot(N,V),0.),u=vS.y;int p=int(vPal+.5);vec3 c;
  if(vS.z>1.5){c=clay(vE*mix(.78,1.05,b),N,V,.05);}
- else{float crack=1.-smoothstep(.12,.5,b);float h=vHeat*(1.-u*1.25)+.2*f+.5*crack*(1.-u*.45)-.14+(b-.5)*.1;if(in_)h+=.35*(1.-u);h=clamp(h,0.,1.);
-  vec3 k=rampAt(h,p);float e=smoothstep(.2,.95,h);c=mix(clay(k,N,V,uInfo[p].x),k*(1.1+2.6*h*h),e);}
+ else{float crack=1.-smoothstep(.12,.5,b);float h=vHeat*(1.-u*1.25)+.2*f+.5*crack*(1.-u*.45)-.14+(b-.5)*.1;if(in_)h+=.35*(1.-u);float fr=smoothstep(2.,9.,length(cameraPosition-vP));h=clamp(h,0.,mix(.66,1.,fr));   // near fire keeps its colour and shape, only far fire is white
+  
+  vec3 k=rampAt(h,p);float e=smoothstep(.2,.95,h);c=mix(clay(k,N,V,uInfo[p].x),k*(mix(.8,1.1,fr)+2.6*h*h*fr),e);}
  gl_FragColor=vec4(c,1.);`+TAIL+'}';
 // bits: iA pos,birth  iB velocity,life  iC size,palette,seed,spin  iD gravity,floor y,mode (0 thrown + one bounce, 1 fluttering paper, 2 crystal grown along iB),ember
 const bitV=HEAD+`mat3 rot(vec3 a,float t){float s=sin(t),c=cos(t),o=1.-c;return mat3(o*a.x*a.x+c,o*a.x*a.y+a.z*s,o*a.x*a.z-a.y*s,o*a.x*a.y-a.z*s,o*a.y*a.y+c,o*a.y*a.z+a.x*s,o*a.x*a.z+a.y*s,o*a.y*a.z-a.x*s,o*a.z*a.z+c);}
@@ -88,7 +92,7 @@ const BASIS=`mat3 frame(vec3 n){vec3 a=abs(n.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.)
 `,
 ringV=HEAD+BASIS+`void main(){float t=uT-iA.w,u=t/iB.w;if(u<0.||u>=1.||iC.x<=0.)DEAD
  float R=iC.x*(1.-pow(1.-u,3.)),th=iC.w*ss(0.,.12,u);float a=uv.x*6.28318,b=uv.y*6.28318;
- float l=abs(sin(a*4.+iC.z))*.6+abs(sin(a*6.5-iC.z*2.))*.4;th*=max(0.,(.55+.75*l)*(1.-ss(.15,.9,u)*.5)-ss(.25,.95,u)*1.05);R+=l*iC.w*.5;
+ float l=abs(sin(a*4.+iC.z))*.6+abs(sin(a*6.5-iC.z*2.))*.4;th*=ss(.8,5.,distance(cameraPosition,iA.xyz+frame(iB.xyz)*(vec3(cos(a),0.,sin(a))*R)));th*=max(0.,(.55+.75*l)*(1.-ss(.15,.9,u)*.5)-ss(.25,.95,u)*1.05);R+=l*iC.w*.5;
  vec3 o=vec3(cos(a),0.,sin(a)),nn=o*cos(b)+vec3(0.,sin(b),0.);mat3 m=frame(iB.xyz);vec3 c=iA.xyz+m*(o*R+nn*vec3(1.25,1.,1.25)*th+vec3(0.,th*.55,0.));
  vN=m*nn;vP=c;vE=iE;vS=vec4(l,u,0.,0.);vPal=iC.y;vec4 mvPosition=viewMatrix*vec4(c,1.);gl_Position=projectionMatrix*mvPosition;
  #include <fog_vertex>
@@ -118,7 +122,7 @@ const flashV=HEAD+`varying vec2 vQ;void main(){float t=uT-iA.w,u=t/iB.w;if(u<0.|
 }`,
 flashF=FHEAD+`varying vec2 vQ;void main(){float r=length(vQ),a=atan(vQ.y,vQ.x),u=vS.y;int p=int(vPal+.5);float ray=pow(abs(cos(a*3.5)),4.)*.55+pow(abs(cos(a*2.+.7)),5.)*.35,e=.34+.7*ray*(1.-u*.5);
  float k=1.-r/e,al=smoothstep(0.,.3,k),g=exp(-r*r*7.)*(1.-smoothstep(.7,1.,r));float f=(1.-u)*(1.-u);vec3 c=mix(uRamp[p*5+1],uRamp[p*5],smoothstep(0.,.5,k))*al*2.4+uRamp[p*5+2]*g*.8;
- gl_FragColor=vec4(c*f*smoothstep(.5,2.5,vS.z),1.);
+ gl_FragColor=vec4(c*f*smoothstep(.5,6.,vS.z),1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`;
@@ -158,8 +162,16 @@ const floorUnder=(p,r)=>{try{const y=G.world?.ground?.(p.x,p.y+.3,p.z);if(y!==nu
 /** Direction in the open half space around the surface normal n (k 0 = anywhere, 1 = hugs the normal). */
 const outward=k=>{do v.set(rand(-1,1),rand(-1,1),rand(-1,1));while(v.lengthSq()>1||v.lengthSq()<.05);v.normalize();if(n.lengthSq()){const d=v.dot(n);if(d<.05)v.addScaledVector(n,-2*d+.05);v.addScaledVector(n,k).normalize()}return v};
 const spray=x=>{try{G.fx?.particles?.burst?.(x)}catch{}};
+/** A shock wave (shield, dive, a friend's drink) is a wall of air and dust that runs along the floor: a fireball would only blind the one who made it. */
+function wave(P,r,K){const y=floorUnder(o,r),low=o.y-y<2.2&&o.y>=y-.3,i=P.i,m=Math.max(5,Math.round(16*K)),a0=rand(TAU);if(low)o.y=y+.05;
+ RING.put(o.x,o.y,o.z,0,0,1,0,.36,r,i,rand(TAU),.34,0,0,0,0,P.dust);RING.put(o.x,o.y,o.z,.07,0,1,0,.4,r*.66,i,rand(TAU),.22,0,0,0,0,P.dust);
+ for(let k=0;k<m;k++){const a=a0+k/m*TAU+rand(-.15,.15),R=r*rand(.8,1)*6,c=k&1;LOBE.put(o.x,o.y+.1,o.z,.01,Math.cos(a)*R,rand(.4,1.4),Math.sin(a)*R,rand(.34,.48),rand(.16,.3)*(c?1:1.25),i,rand(TAU),6,.3,c?.75:0,c?0:2,.6,P.dust)}
+ if(low)MARK.put(o.x,o.y,o.z,0,0,1,0,3,r*.55,i,rand(TAU),0,4,0,0,0,P.dust);
+ spray({pos:o,n:Math.round(16*K),colors:[P.hex[1],P.hex[2]],kind:'spark',size:.07,size2:.01,speed:r*3+3,dir:UP,spread:.95,life:.35,gravity:12,drag:2.4,stretch:1.4,glow:2.6});
+ const L=lights[0].userData.t/lights[0].userData.life>=lights[1].userData.t/lights[1].userData.life?lights[0]:lights[1];L.color.copy(P.light);L.position.copy(o);L.position.y+=.6;L.distance=r*2.5;Object.assign(L.userData,{t:0,life:.26,peak:5*r})}
 /** Spawn the whole effect. e = the bus event {pos,r,a,def,color}. */
-export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r||3,.8,9),low=[.5,.65,.85,1][level()+1];heat+=1;const K=low*clamp(1.35-heat*.12,.4,1);o.copy(e.pos);
+export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r||3,.8,14),low=[.5,.65,.85,1][level()+1];heat+=1;const K=low*clamp(1.35-heat*.12,.4,1),F=clamp(Math.sqrt(r/3.2),.82,1.5),N=K*clamp(r/3.2,.8,1.6);o.copy(e.pos);   // F, N: a big blast burns longer and has more parts, a small one is a pop
+ if(e.wave)return wave(P,r,K);
  // find the surface it went off against: marks and rings lie on it, the fireball is pushed out of it
  n.set(0,0,0);let near=r*.55+.35,hit=null;if(G.world?.ray)for(const d of DIRS){let h=null;try{h=G.world.ray(o,d,near)}catch{}if(h&&h.dist<near){near=h.dist;hit=h}}
  else if(o.y<near){hit={point:q.set(o.x,0,o.z).clone(),normal:UP};near=o.y}
@@ -171,13 +183,16 @@ export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r|
  FLASH.put(o.x,o.y,o.z,T,0,0,0,.1,r*(party||frost?.95:1.15)*(.6+.4*K),i,rand(TAU),0,0,0,0,0);
  LOBE.put(o.x,o.y,o.z,T,n.x*r*.3,n.y*r*.3,n.z*r*.3,.24,r*.42,i,rand(TAU),6,0,1.5,0,0);
  // fireball: big lobes in the middle, smaller ones thrown further
- const big=count(party?6:frost?7:9),small=count(party?7:frost?8:13),drag=9;
- for(let k=0;k<big;k++){outward(.25);const R=r*rand(.28,.5)*drag;LOBE.put(o.x,o.y,o.z,T+rand(0,.02),v.x*R,v.y*R,v.z*R,rand(.36,.48),r*rand(.25,.37)*(party?.7:1),i,rand(TAU),drag,r*rand(.5,1),rand(.95,1.15),0,.25)}
- for(let k=0;k<small;k++){outward(.1);const R=r*rand(.6,.95)*drag;LOBE.put(o.x,o.y,o.z,T+rand(0,.03),v.x*R,v.y*R,v.z*R,rand(.26,.42),r*rand(.1,.19),i,rand(TAU),drag,r*rand(.4,1.2),rand(.8,1.05),0,.7)}
+ const big=Math.max(1,Math.round((party?6:frost?7:9)*N)),small=Math.max(1,Math.round((party?7:frost?8:13)*N)),drag=9;
+ for(let k=0;k<big;k++){outward(.25);const R=r*rand(.28,.5)*drag;LOBE.put(o.x,o.y,o.z,T+rand(0,.02),v.x*R,v.y*R,v.z*R,rand(.36,.48)*F,r*rand(.25,.37)*(party?.7:1),i,rand(TAU),drag,r*rand(.5,1),rand(.95,1.15),0,.25)}
+ for(let k=0;k<small;k++){outward(.1);const R=r*rand(.6,.95)*drag;LOBE.put(o.x,o.y,o.z,T+rand(0,.03),v.x*R,v.y*R,v.z*R,rand(.26,.42)*F,r*rand(.1,.19),i,rand(TAU),drag,r*rand(.4,1.2),rand(.8,1.05),0,.7)}
  // dark puffs that climb out of the top and are gone
- if(!party)for(let k=count(frost?4:5);k--;){const a=rand(TAU),R=r*rand(.05,.3);LOBE.put(o.x+Math.cos(a)*R,o.y+r*rand(.1,.35),o.z+Math.sin(a)*R,T+rand(.1,.17),Math.cos(a)*r*.9,r*rand(2,3.4),Math.sin(a)*r*.9,rand(.36,.46),r*rand(.1,.17),i,rand(TAU),4,r*.4,.42,0,.1)}
+ if(!party)for(let k=count(frost?4:5);k--;){const a=rand(TAU),R=r*rand(.05,.3);LOBE.put(o.x+Math.cos(a)*R,o.y+r*rand(.1,.35),o.z+Math.sin(a)*R,T+rand(.1,.17),Math.cos(a)*r*.9,r*rand(2,3.4),Math.sin(a)*r*.9,rand(.36,.46)*F,r*rand(.1,.17),i,rand(TAU),4,r*.4,.42,0,.1)}
+ // a really big one (from 4.4 m) climbs: a column with a head, and a second, slower hoop
+ if(r>4.4&&!T){for(let k=0,m=Math.max(3,Math.round(6*K));k<m;k++){const u=k/(m-1),a=rand(TAU);LOBE.put(o.x+Math.cos(a)*r*.05,o.y+r*.12,o.z+Math.sin(a)*r*.05,.03+u*.05,Math.cos(a)*r*.7*u,r*(2.2+3.6*u),Math.sin(a)*r*.7*u,rand(.5,.6)*F,r*(.13+.13*u),i,rand(TAU),4.4,r*.25,1.05-.15*u,0,.35)}
+  if(hit)RING.put(sx,sy,sz,.1,n.x,n.y,n.z,.42,r*.72,i,rand(TAU),r*.09,0,0,0,0,P.dust)}
  // shock ring on the surface plus a skirt of dust
- if(hit){RING.put(sx,sy,sz,T,n.x,n.y,n.z,.32,r,i,rand(TAU),r*.12,0,0,0,0,P.dust);
+ if(hit){RING.put(sx,sy,sz,T,n.x,n.y,n.z,.32*F,r,i,rand(TAU),r*.12,0,0,0,0,P.dust);
   tn.set(n.y,n.z,n.x).cross(n).normalize();bt.crossVectors(n,tn);const m=count(11),a0=rand(TAU);
   for(let k=0;k<m;k++){const a=a0+k/m*TAU+rand(-.2,.2),R=r*rand(.86,1.02)*7;v.copy(tn).multiplyScalar(Math.cos(a)).addScaledVector(bt,Math.sin(a));LOBE.put(sx,sy,sz,T+.02,v.x*R+n.x*r*.5,v.y*R+n.y*r*.5,v.z*R+n.z*r*.5,rand(.28,.4),r*rand(.07,.12),i,rand(TAU),7,.2,0,2,.5,P.dust)}
   MARK.put(sx,sy,sz,T,n.x,n.y,n.z,party?4:9,r*(goo?.78:.72)*clamp(1.15-near/r*.8,.5,1.1),i,rand(TAU),0,P.style,0,0,0,P.dust)}

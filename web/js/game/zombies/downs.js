@@ -5,7 +5,7 @@
 import {Vector3} from 'three';
 import {Z,G,bus,RULES,TEAM,standing,stat,addUse,dropUse,reachable} from './state.js';import {clamp,damp,lerp,smooth} from '../../util.js';
 import {giveWeapon,damage,freeze} from '../combat.js';import {resetMovement} from '../movement.js';import {refreshStats} from '../stats.js';
-const T={EYE:.46,FALL:.42,RISE:.8,CRAWL:1,WALK:5,         // eye height on the floor, seconds to drop and to stand up, crawling and crouching speed (WALK = movement.js T.crouch)
+const T={LOOK:1.3,EYE:.46,FALL:.42,RISE:.8,CRAWL:1,WALK:5,         // eye height on the floor, seconds to drop and to stand up, crawling and crouching speed (WALK = movement.js T.crouch)
  BREATH:1.8,WAVE:15,THROW:15,SELF:5,                      // seconds everybody lies there before a shared life is spent; how far and how hard the wave throws; seconds to stand up alone (Buddy Brew)
  FIGHT:6,NEED:5,NEED1:2,MORE:3,SHOTS:5,ROOM:3.6,TIRED:.35,         // ... and before it is spent when somebody can still fight; knockouts that lift you, the same when nobody stands; seconds one of them buys; hits the pistol on the floor needs for a plain guest; how far you push them when you get up; the health you have then (a friend's help gives half, so help stays the better way)
  PROTECT:2,AGAIN:3,RIDE:5,REACH:2,LAST:'PewPistol'};      // seconds nobody can hurt you after help / after a shared life; the ride over the lost map; how close a helper must be
@@ -85,6 +85,8 @@ function again(){Z.lives--;wipe=0;let n=0;each(a=>{if(!a.down)return;for(let i=0
 const spots=[];
 /** No life left. */
 function lose(){wipe=0;cleared=false;const at=new Vector3();let n=0;each(a=>{if(a.down){at.add(a.pos);n++}});if(n)at.multiplyScalar(1/n);else each(a=>{at.copy(a.pos);return true});Z.lost={t:0,at};bus.emit('z:over',{n:Z.round})}
+/** Seen enough? A fresh press of fire, jump or use by any person ends the ride. The buttons you held while you fell do not count. */
+function hurry(a,I){const L=Z.lost;if(L.done||!a.isMe||a.bot||L.t<T.LOOK)return;const on=!!(I.fire||I.fireHeld||I.jump||I.jumpHeld||I.use||I.useHeld);if(!on)a.rideUp=L;else if(a.rideUp===L)L.t=Math.max(L.t,T.RIDE-.1)}
 /** The ride, then the end. The horde leaves one step earlier, so that nobody stands frozen in the winners' photo. */
 function ride(dt){const L=Z.lost;if(L.done)return;L.t+=dt;if(L.t>T.RIDE-.1&&!cleared){cleared=true;Z.parts?.brain?.clear?.();return}if(L.t<T.RIDE)return;L.done=true;
  each(a=>{const d=a.down;if(d){a.down=null;dropUse(d.use);handBack(a,d.keep);a.hp=a.maxHp}a.out=null;stand(a)});Z.ctx?.finish({wait:.3})}
@@ -98,7 +100,7 @@ export function pre(dt){const floor=(G.level?.killY??-12)+3;for(let i=0;i<G.acto
  if(a.out){look(a,dt);continue}if(!a.alive)continue;if(a._m?.dead>=0)a._m.dead=-1;
  if(a.pos.y<floor||!Number.isFinite(a.pos.y)){rescue(a);if(!a.down&&!Z.lost)down(a,null)}
  else if(a.onGround&&(a.sureT-=dt)<=0&&(a.groundNormal?.y??1)>.8&&reachable(a.pos)){a.sureT=.5;a.sure2.copy(a.sure);a.sure.copy(a.pos)}
- if(Z.lost){still(I);continue}if(!a.down)continue;
+ if(Z.lost){hurry(a,I);still(I);continue}if(!a.down)continue;
  const l=Math.hypot(I.x||0,I.z||0),k=l>.06?T.CRAWL/T.WALK/Math.max(.2,(a.stats?.moveSpeed||1)*(1-.12*(a.ads||0)))/l:0;I.x*=k;I.z*=k;I.crouch=true;I.jump=I.jumpHeld=I.dash=I.shield=I.melee=I.sprint=I.use=false;I.slot=-1;a.protect=Math.max(a.protect,.25)}}
 /** Out: whose back do we see? The next friend with every pull of the trigger. */
 function look(a,dt){const o=a.out,f=!!(a.intent.fireHeld||a.intent.fire),tap=f&&!o.held&&o.t>.5;o.held=f;o.t+=dt;const w=o.watch;if(w&&!tap&&standing(w)&&G.actors.includes(w))return;

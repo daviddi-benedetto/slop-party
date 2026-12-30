@@ -12,10 +12,10 @@ export const DRINKS=[
  {id:'slick',name:'Slick Fingers',cost:2500,color:0xffcf2e,short:'reload twice as fast',text:'You reload and change guns twice as fast.'},
  {id:'double',name:'Double Bubble',cost:2000,color:0xff6fa8,short:'more bullets',text:'Automatic guns fire a third faster. All other guns fire one more bullet.'},
  {id:'zoom',name:'Zoomies',cost:2000,color:0xff8427,short:'run and slide faster',text:'You run, slide and dash faster and further.'},
- {id:'buddy',name:'Buddy Brew',cost:1500,color:0x63b8f2,short:'help friends up twice as fast',alone:'get up by yourself',text:'You help friends up twice as fast. Alone, you get up by yourself, three times a game.'},
+ {id:'buddy',name:'Buddy Brew',cost:1500,color:0x63b8f2,short:'help friends up twice as fast',alone:'get up by yourself',text:'You help friends up twice as fast. Alone, you get up by yourself, three times a night.'},
  {id:'pocket',name:'Deep Pockets',cost:4000,color:0x4f9a52,short:'carry a third gun',text:'You carry three guns.'},
  {id:'splash',name:'Belly Flop',cost:2000,color:0x2467c9,short:'land and slide with a bang',text:'Hard landings and slides knock zombies over. Your own blasts never slow you.'},
- {id:'eagle',name:'Eagle Eyes',cost:1500,color:0x7d57cf,short:'better head shots, see through walls',text:'Head shots hurt more, aiming is easier, and near zombies glow through walls.'}];
+ {id:'eagle',name:'Eagle Eyes',cost:1500,color:0x7d57cf,short:'better headshots, see through walls',text:'Headshots hurt more, aiming is easier, and near zombies glow through walls.'}];
 const D=Object.fromEntries(DRINKS.map(d=>[d.id,d]));
 const POCKETS=[5000,10000],LATE=15;                              // late in the night there is still something to want: a fifth and a sixth place for a drink, for good, from round LATE
 const ALONE=500,ALONE_UPS=3,SIP=.32,GULP=.62,DONE=1.22;          // Buddy Brew's price and rescues when alone; seconds: can in hand, it works, gun back up

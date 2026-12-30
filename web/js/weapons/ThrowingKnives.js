@@ -30,7 +30,7 @@ function knife(k,col){const {THREE,C,mesh,lathe,torus,cyl,ball,rbox,extrude,star
  return bake(g)}
 const COL=k=>[k.C.red,k.C.amber,k.C.teal];
 
-export default {id:'ThrowingKnives',name:'Throwing Knives',desc:'Six quick knives a hand\nlight on your feet',tier:0,cls:'thrown',
+export default {id:'ThrowingKnives',name:'Throwing Knives',desc:'Six quick knives, then reload\nlight on your feet',tier:0,cls:'thrown',
  auto:false,aim:'zoom',recoil:[.9,.25],rpm:150,damage:52,head:2,mag:6,reload:.9,equip:.2,spread:.6,pellets:1,knock:.5,range:110,move:1.08,
  proj:{kind:'ball',color:0xdfe9f5,speed:60,gravity:7,radius:.07,life:2.5,spin:26,sticky:.8,trail:{color:0xf2f7ff,width:.05,life:.12},
   build(k){const o=knife(k,COL(k)[0]);o.position.z=.155;const r=k.group(o);r.rotation.z=Math.PI/2;r.scale.setScalar(1.35);return k.bake(k.group(r))}},   // on edge, so it cartwheels in the plane of its blade

@@ -1,6 +1,7 @@
 // Neon Yard: a container harbour at dusk, about 68 x 52 m. West: two double-stacked canyons to wall-run, a tunnel block, a gantry crane, a ship for a north wall.
 // East: the second quay (see quay()): a dry dock 2.6 m deep with a gutted tug you run through, a container street and a catwalk that joins the roofs of both.
-// Four things answer (TOYS, harbour()): the tug toots, its brass propeller spins, the fish over the snack bar swings, the weighbridge shows how many toys stand on it.
+// Things that answer a shot (TOYS). Street 2, harbour(): the tug toots, its brass propeller spins, the fish over the snack bar swings, the weighbridge counts toys.
+// Old yard, answers(): the container on the crane swings and drops rubber ducks, the neon fish blows a fuse, the ship honks and the tug replies. Sea and puddles splash.
 import {THREE,C,rbox,mesh,mat,matte,plastic,metal,glow,group,cyl,cylZ,ball,torus,tube,cone,lathe,extrude,canvasTex,bake} from './lean.js';
 import {surface,normalFromHeight} from '../surfaces.js';
 import {rng,bus} from '../util.js';import {G as GAME} from '../game/state.js';import {litGlass,puddleGeo} from './extras.js';
@@ -9,10 +10,13 @@ const P={coral:0xd9553f,teal:0x1f8f8a,navy:0x3a66a8,cream:0xead9b5,amber:0xe8a02
 // the painted letters use the game's own font; pictures are drawn at once and repainted when it arrives
 const gameFont=new FontFace('Lilita One',`url(${new URL('../../fonts/LilitaOne.ttf',import.meta.url)})`).load().then(f=>document.fonts.add(f)).catch(()=>{});
 const plane=(w,h)=>new THREE.PlaneGeometry(w,h);
-/* Toys that answer. Shoot them or blow them up: {c: where, r: size, kick(direction, power)} */
-let TOYS=[],SCALE=null,burst,ring;import('../fx/particles.js').then(m=>burst=m.burst).catch(()=>{});import('../audio.js').then(m=>ring=m.playFn).catch(()=>{});const tv=new THREE.Vector3(),td=new THREE.Vector3();
+/* Toys that answer. Shoot them or blow them up: {c: where, r: size, s: how deep its solid box sits inside that ball, kick(direction, power)} */
+let TOYS=[],SCALE=null,SEA=[],DUCKS=null,burst,ring;import('../fx/particles.js').then(m=>burst=m.burst).catch(()=>{});import('../audio.js').then(m=>ring=m.playFn).catch(()=>{});const tv=new THREE.Vector3(),td=new THREE.Vector3();
 const here=()=>TOYS.length&&GAME.map?.id==='NeonYard';                                                               // or the tug would toot in the middle of the next map
-bus.on('shot',e=>{if(!here()||!e.pos||!e.dir)return;for(const t of TOYS){tv.copy(t.c).sub(e.pos);const k=tv.dot(e.dir);if(k<0||k>70||tv.addScaledVector(e.dir,-k).lengthSq()>(t.r+.12)**2)continue;td.copy(e.dir);if(k>1&&GAME.world?.ray(e.pos,td,k-t.r-.6))continue;t.kick(e.dir,Math.min(1.6,.7+(e.def?.damage||20)*(e.def?.pellets||1)/90))}});
+bus.on('shot',e=>{if(!here()||!e.pos||!e.dir)return;for(const t of TOYS){tv.copy(t.c).sub(e.pos);const k=tv.dot(e.dir);if(k<0||k>70||tv.addScaledVector(e.dir,-k).lengthSq()>(t.r+.12)**2)continue;td.copy(e.dir);if(k>1&&GAME.world?.ray(e.pos,td,k-t.r-(t.s||.6)))continue;t.kick(e.dir,Math.min(1.6,.7+(e.def?.damage||20)*(e.def?.pellets||1)/90))}});
+bus.on('shot',e=>{if(!here()||!e.pos||!e.dir)return;DUCKS?.shot(e.pos,e.dir);                                        // things that fly splash by themselves (combat.js), a bullet needs help
+ const d=e.dir,p=e.def?.proj?.kind;if(d.y>-.012||(p&&p!=='hitscan'))return;const k=(-2.3-e.pos.y)/d.y;if(k>90)return;tv.copy(e.pos).addScaledVector(d,k);if(!SEA.some(w=>Math.abs(tv.x-w.x)<w.w/2&&Math.abs(tv.z-w.z)<w.d/2)||GAME.world?.ray(e.pos,td.copy(d),k))return;
+ const n=Math.min(3,e.def?.pellets||1);for(let i=0;i<n;i++)bus.emit('splash',{pos:new THREE.Vector3(tv.x+(i?Math.random()*2-1:0),-2.3,tv.z+(i?Math.random()*2-1:0)),speed:n>1?7:10})});
 bus.on('explode',e=>{if(!here()||!e.pos||!(e.r>0))return;for(const t of TOYS){const d=tv.copy(t.c).sub(e.pos).length();if(d<e.r+1.5)t.kick(tv.normalize(),1.7-d/(e.r+1.5))}});
 bus.on('pad',e=>{if(here()&&e.pad&&Math.abs(e.pad.x-34.5)<.1&&e.pad.y<-1)TOYS[0].kick(null,.6)});                 // the pad in the tug's hold shoots you out like a cork
 bus.on('land',e=>{if(here()&&e.a&&SCALE.on(e.a))SCALE.v+=Math.min(9,e.speed*.7)});
@@ -34,23 +38,24 @@ let atlas;function stencilMat(){if(atlas)return atlas;const t=canvasTex(1024,102
 function drawStencils(g){g.clearRect(0,0,1024,1024);
  g.textAlign='center';g.textBaseline='middle';const F=(s)=>g.font=`${s}px "Lilita One",Fredoka,Arial Black,sans-serif`;
  const wide=(i,t,c,s=92)=>{g.fillStyle=c;F(s);g.fillText(t,(i%2)*512+256,(i>>1)*128+68,490)};
- wide(0,'PAW LINE','#fff1d6');wide(1,'DUCK & CO','#2e333d');wide(2,'BIG HONEY','#fff1d6');wide(3,'MARIGOLD','#fff1d6',84);wide(4,'SLP 4021 7','#fff1d6',62);wide(5,'MAX 30 TOYS','#2e333d',56);wide(6,'TOOT TOOT','#fff1d6');
- for(let i=0;i<9;i++){g.fillStyle=i%2?'#2e333d':'#ffb52e';g.beginPath();const x=512+i*64-32;g.moveTo(x,384+30);g.lineTo(x+64,384+30);g.lineTo(x+32,384+98);g.lineTo(x-32,384+98);g.fill()}g.clearRect(0,384+128,1024,512);g.clearRect(470,384,42,128);
+ wide(0,'PAW LINE','#fff1d6');wide(1,'DUCK & CO','#2e333d');wide(2,'BIG HONEY','#fff1d6');wide(3,'MARIGOLD','#fff1d6',84);['SLP 4021 7','SLP 1184 3','SLP 7750 9','SLP 2636 5'].forEach((t,i)=>{g.fillStyle='#fff1d6';F(50);g.fillText(t,(i%2)*256+128,256+(i>>1)*64+34,246)});wide(5,'MAX 30 TOYS','#2e333d',56);wide(6,'TOOT TOOT','#fff1d6');
+ g.save();g.beginPath();g.rect(512,384,512,128);g.clip();for(let i=0;i<9;i++){g.fillStyle=i%2?'#2e333d':'#ffb52e';g.beginPath();const x=512+i*64-32;g.moveTo(x,384+30);g.lineTo(x+64,384+30);g.lineTo(x+32,384+98);g.lineTo(x-32,384+98);g.fill()}g.restore();
  const at=(i,f)=>{g.save();g.translate((i%4)*256+128,512+(i>>2)*256+128);f();g.restore()};
  const num=(i,t)=>at(i,()=>{g.fillStyle='#fff1d6';F(190);g.fillText(t,0,8)});
  at(0,()=>{g.fillStyle='#fff1d6';g.beginPath();g.ellipse(0,38,62,50,0,0,7);g.fill();for(const [x,y] of [[-78,-10],[-30,-58],[30,-58],[78,-10]]){g.beginPath();g.ellipse(x,y,25,32,x/150,0,7);g.fill()}});
  at(1,()=>{g.strokeStyle='#fff1d6';g.lineWidth=20;g.lineCap='round';g.beginPath();g.arc(0,-74,20,0,7);g.moveTo(0,-52);g.lineTo(0,88);g.moveTo(-42,-24);g.lineTo(42,-24);g.moveTo(-84,20);g.quadraticCurveTo(-66,90,0,90);g.quadraticCurveTo(66,90,84,20);g.stroke()});
  at(2,()=>{g.fillStyle='#ffc53a';g.beginPath();for(let i=0;i<6;i++)g.lineTo(Math.cos(i*PI/3)*92,Math.sin(i*PI/3)*92);g.fill();g.fillStyle='#2e333d';F(120);g.fillText('H',0,6)});
  num(3,'07');num(4,'12');num(5,'03');num(6,'A');num(7,'B')}
-function stencil(i,w,h){const g=plane(w,h),u=g.attributes.uv,s=i<8?[.5,.125,(i%2)*.5,1-((i>>1)+1)*.125]:[.25,.25,((i-8)%4)*.25,.5-(((i-8)>>2)+1)*.25];for(let k=0;k<4;k++)u.setXY(k,u.getX(k)*s[0]+s[2],u.getY(k)*s[1]+s[3]);const m=mesh(g,stencilMat());m.castShadow=false;return m}
+let serial=0;
+function stencil(i,w,h,q=-1){const g=plane(w,h),u=g.attributes.uv,s=i<8?[.5,.125,(i%2)*.5,1-((i>>1)+1)*.125]:[.25,.25,((i-8)%4)*.25,.5-(((i-8)>>2)+1)*.25];if(q>=0){s[0]/=2;s[1]/=2;s[2]+=(q%2)*s[0];s[3]+=(1-(q>>1))*s[1]}for(let k=0;k<4;k++)u.setXY(k,u.getX(k)*s[0]+s[2],u.getY(k)*s[1]+s[3]);const m=mesh(g,stencilMat());m.castShadow=false;return m}
 /* ---------- the container ---------- */
 function container(len,c,o={}){const g=group(),m=paint(c),dk=mat(C.charcoal,{rough:.6,metal:.3}),st=metal(0x9aa3ad),A=(geo,M,...p)=>g.add(mesh(geo,M,...p)),x=len/2,z=W/2;
  for(const sx of[-1,1])for(const sz of[-1,1]){A(rbox(.26,H-.1,.26,.06,1),m,sx*(x-.13),H/2,sz*(z-.13));if(!o.far)for(const y of[.13,H-.13])A(rbox(.34,.26,.34,.05,1),dk,sx*(x-.155),y,sz*(z-.155))}
  for(const y of[.11,H-.11]){for(const s of[-1,1]){A(rbox(len-.5,.2,.2,.05,1),m,0,y,s*(z-.1));A(rbox(.2,.2,W-.5,.05,1),m,s*(x-.1),y,0)}}
  A(ribs(len-.5,H-.36),m,0,H/2,z-.07);A(ribs(len-.5,H-.36),m,0,H/2,-z+.07,0,PI);A(ribs(len-.3,W-.3,.05,.8),m,0,H-.03,0,-PI/2);
  if(!o.open){A(ribs(W-.5,H-.36),m,-x+.07,H/2,0,0,-PI/2);if(o.far)A(ribs(W-.5,H-.36),m,x-.07,H/2,0,0,PI/2);else for(const s of[-1,1]){A(rbox(.1,H-.44,W/2-.3,.04,1),m,x-.09,H/2,s*(W/4-.13));for(const q of[.32,1.0]){A(cyl(.035,.035,H-.3,8),st,x+.0,H/2,s*q);for(const y of[.45,1.5,2.4,3.05])A(new THREE.BoxGeometry(.1,.1,.17),dk,x-.01,y,s*q);A(new THREE.BoxGeometry(.06,.07,.5),st,x+.05,1.35,s*(q-.12))}}}
- for(const s of o.sides||[1,-1]){const put=(i,w,h,px,py)=>{const d=stencil(i,w,h);d.position.set(s*px,py,s*(z-.055));if(s<0)d.rotation.y=PI;g.add(d)};
-  if(o.logo!==undefined)put(o.logo,4.6,1.15,len>8?-1.2:.2,1.95);if(o.icon!==undefined)put(o.icon,1.7,1.7,len>8?-4.4:-1.9,1.95);if(len>8)put(4,1.7,.42,4.6,2.85);if(o.num!==undefined)put(o.num,1.5,1.5,4.3,1.55)}
+ for(const s of o.sides||[1,-1]){const put=(i,w,h,px,py,q)=>{const d=stencil(i,w,h,q);d.position.set(s*px,py,s*(z-.055));if(s<0)d.rotation.y=PI;g.add(d)};
+  if(o.logo!==undefined)put(o.logo,4.6,1.15,len>8?-1.2:.2,1.95);if(o.icon!==undefined)put(o.icon,1.7,1.7,len>8?-4.4:-1.9,1.95);if(len>8)put(4,1.3,.325,4.7,2.88,serial++%4);if(o.num!==undefined)put(o.num,1.5,1.5,4.3,1.55)}
  return g}
 /* ---------- props ---------- */
 const gloss=c=>mat(c,{rough:.26});                              // shiny, yet the same paint as everything matt: fewer draw calls than plastic()
@@ -136,13 +141,13 @@ function harbour(L,{dark,yel,pan,PT,LIT,conc}){const F=(z,...o)=>{const g=group(
  /* the board with the paw */
  {const a=stencil(8,2.1,2.1),b=stencil(0,3.4,.85);a.position.set(0,2.75,.13);b.position.set(0,1.25,.13);F(-2.2,mesh(rbox(4.3,3.6,.12,.05),navy,0,2.3,.05),mesh(rbox(4.5,.14,.2,.04,1),yel,0,4.14,.07),mesh(rbox(4.5,.14,.2,.04,1),yel,0,.46,.07),mesh(rbox(.14,3.7,.2,.04,1),yel,-2.2,2.3,.07),mesh(rbox(.14,3.7,.2,.04,1),yel,2.2,2.3,.07),a,b)}
  /* snack bar: lit hatch, counter, striped awning, stools */
- {const o=[];for(const s of[-1,1]){const w=mesh(plane(1.75,1.55),LIT,s*.875,1.95,.04);w.scale.x=s;o.push(w,mesh(rbox(.2,1.9,.24,.05,1),teal,s*1.82,1.95,.1))}o.push(mesh(rbox(3.9,.2,.3,.05,1),teal,0,2.82,.12),mesh(rbox(.1,1.6,.14,.03,1),teal,0,1.95,.08));
-  for(let i=0;i<8;i++){const m=i%2?cream:coral,x=-1.92+i*.549;o.push(mesh(rbox(.549,.07,1.42,.03,1),m,x,2.98,.66,.3),mesh(rbox(.549,.17,.06,.02,1),m,x,2.74,1.34),mesh(new THREE.CylinderGeometry(.274,.274,.055,12,1,false,-PI/2,PI).rotateX(PI/2),m,x,2.67,1.34))}
+ {const o=[];for(const s of[-1,1]){const w=mesh(plane(1.75,1.55),LIT,s*.875,1.95,.04);w.scale.x=s;o.push(w,mesh(rbox(.2,1.9,.24,.05,1),teal,s*1.82,1.95,.1))}o.push(mesh(rbox(3.9,.48,.3,.05,1),teal,0,2.96,.12),mesh(rbox(.1,1.6,.14,.03,1),teal,0,1.95,.08));
+  for(let i=0;i<8;i++){const m=i%2?cream:coral,x=-1.92+i*.549;o.push(mesh(rbox(.549,.07,1.42,.03,1),m,x,3.31,.66,.3),mesh(rbox(.549,.17,.06,.02,1),m,x,3.07,1.34),mesh(new THREE.CylinderGeometry(.274,.274,.055,12,1,false,-PI/2,PI).rotateX(PI/2),m,x,3,1.34))}
   o.push(mesh(rbox(4.0,.98,.6,.06),teal,0,.5,.32),mesh(ribs(3.7,.72,.04,.37),paint(P.cream),0,.52,.64),mesh(rbox(4.2,.12,.9,.05,1),surface('planks',0xd0a06a),0,1.05,.42));
   for(const[x,c]of[[-1.5,P.coral],[-1.28,P.amber]])o.push(mesh(lathe([[0,0],[.075,0],[.085,.16],[.03,.24],[.025,.3],[0,.3]],12),gloss(c),x,1.11,.6));for(let i=0;i<3;i++)o.push(mesh(lathe([[0,0],[.07,0],[.1,.2],[.085,.2],[.06,.03],[0,.03]],12),gloss([0xfff1d6,P.coral,0xfff1d6][i]),.5+i*.27,1.11,.55+i%2*.12));
   o.push(mesh(lathe([[0,0],[.19,0],[.19,.03],[.14,.05],[.12,.12],[.03,.16],[0,.17]],16),metal(C.gold),1.45,1.11,.5));
   for(const x of[-1.25,0,1.25])o.push(mesh(lathe([[0,0],[.24,0],[.24,.05],[.06,.09],[.06,.56],[.25,.6],[.27,.68],[.22,.74],[0,.75]],16),x?coral:gloss(P.amber),x,0,1.35));F(3.4,...o);
-  L.block(44.2,0,3.4,.85,1.1,4.2);L.block(43.95,2.72,3.4,1.3,.3,4.4);L.block(43.25,0,3.4,.5,.74,3)}
+  L.block(44.2,0,3.4,.85,1.1,4.2);L.block(43.95,3.05,3.4,1.3,.3,4.4);L.block(43.25,0,3.4,.5,.74,3)}
  /* roller door, front door with a porthole, lamps */
  {const d=mesh(ribs(3.3,4,.06,.34).rotateZ(PI/2),paint(P.amber),0,1.66,.06);F(9,d,mesh(rbox(4.3,.34,.36,.06,1),yel,0,3.42,.12),mesh(rbox(.2,3.4,.26,.05,1),dark,-2.1,1.7,.08),mesh(rbox(.2,3.4,.26,.05,1),dark,2.1,1.7,.08),mesh(rbox(.5,.1,.1,.03,1),dark,0,.7,.12))}
  F(14.6,mesh(rbox(1.7,2.6,.16,.05,1),cream,0,1.3,.05),mesh(rbox(1.36,2.36,.16,.05,1),coral,0,1.2,.1),mesh(torus(.33,.07,20),metal(C.gold),0,1.72,.19),mesh(cylZ(.31,.31,.04,18),glow(0xffcf8c,1.5),0,1.72,.18),mesh(ball(.07,10),metal(C.gold),.5,1.05,.24),mesh(rbox(1.9,.12,.8,.04,1),conc,0,.06,.4),mesh(rbox(2.1,.12,1,.05,1),teal,0,2.86,.48,.16),mesh(rbox(1.1,.6,.1,.04,1),navy,0,3.5,.06));
@@ -165,6 +170,24 @@ function harbour(L,{dark,yel,pan,PT,LIT,conc}){const F=(z,...o)=>{const g=group(
  L.live(nd,(t,dt)=>{dt=Math.min(dt||0,.05);let n=0;const A=GAME.actors||[];for(let i=0;i<A.length;i++)if(S.on(A[i]))n+=A[i].scale||1;if(n>S.n+.2)ring?.(clang(n>3?1175:784,.45),{pos:dp,vol:.5});S.n=n;S.v+=((Math.min(1,n/5)-S.k)*60-S.v*5)*dt;S.k=Math.max(-.02,Math.min(1.05,S.k+S.v*dt));nd.rotation.z=2.3-4.6*S.k;
   if(HT.puff>0&&(wait-=dt)<=0){wait=.09;HT.puff--;burst?.({pos:top,n:4,colors:[0xffffff,0xf3e2d6],kind:'puff',size:.35,size2:1.1,speed:3.2,dir:up,spread:.25,life:1.3,gravity:-1})}});
  TOYS=[HT,PT,FT]}
+/** The old yard answers too: the container on the crane, the neon fish, the ship. hp: pivot of the container, off: dark tube over the neon, pink: its light. */
+function answers(L,hp,off,pink){const v3=(x,y,z)=>new THREE.Vector3(x,y,z),HT=TOYS[0],up=v3(0,1,0),funnel=v3(-32.5,18.6,-26.7),squeak=q=>v=>{v.tone({type:'triangle',f:820*q,f2:1500*q,t:.07,g:.3});v.tone({type:'triangle',f:1500*q,f2:900*q,t:.1,g:.2,a:.06})};
+ /* rubber ducks: DUCK & CO keeps its word. Nothing is drawn while none is out */
+ const N=8,dk=bake(group(mesh(ball(.3,16),matte(0xffc93a),0,.25,.02,0,0,0,[1,.8,1.2]),mesh(ball(.2,14),matte(0xffc93a),0,.6,-.16),mesh(cone(.12,.3,8),matte(0xffc93a),0,.36,.38,1),mesh(ball(.1,10),matte(0xf07f2a),0,.57,-.37,0,0,0,[1.1,.45,1]),...[-1,1].map(q=>mesh(ball(.035,8),matte(0x23262d),q*.1,.67,-.32)))),ms=dk.children.map(m=>{const I=new THREE.InstancedMesh(m.geometry,m.material,N);I.castShadow=true;I.visible=I.frustumCulled=false;L.live(I);return I}),out=[],o=new THREE.Object3D();let q=0;
+ const drop=(x,z)=>{if(out.length>=N)out.shift();const a=Math.random()*6.28,k=1.5+Math.random()*2.5;out.push({p:v3(hp.position.x+Math.random()*3-1.5,11.7,0),v:v3(Math.cos(a)*k+x*3,1,Math.sin(a)*k+z*3),a:Math.random()*6.28,w:4+Math.random()*4,t:0,rest:false})};
+ DUCKS={out,shot(p,d){for(const b of out){tv.copy(b.p).sub(p);tv.y+=.35;const k=tv.dot(d);if(k<0||k>60||tv.addScaledVector(d,-k).lengthSq()>.25||GAME.world?.ray(p,td.copy(d),k-.5))continue;b.v.set(d.x*4,5.5,d.z*4);b.rest=false;b.t=Math.min(b.t,4);b.w=9;ring?.(squeak(1.25),{pos:b.p,vol:.7})}}};
+ const CT={c:v3(-2,14,0),r:2.4,s:1.4,x:0,z:0,vx:0,vz:0,at:-9,kick(d,k){const h=k*.3/Math.max(.45,Math.hypot(d.x,d.z));this.vz+=d.x*h;this.vx-=d.z*h;const n=GAME.time||0;if(n<this.at)this.at=-9;if(n-this.at<.22)return;this.at=n;ring?.(clang(196,1),{pos:this.c,vol:.9});burst?.({pos:v3(-2,12,0),n:10,colors:[0xd8c4a4,0xb59a7c],kind:'puff',size:.22,size2:.7,speed:1.6,jitter:1.6,life:1.1,gravity:3});drop(d.x,d.z);if(k>1.2)drop(d.x,d.z)}};
+ L.live(hp,(t,dt)=>{dt=Math.min(dt||0,.05);for(const[a,v]of[['x','vx'],['z','vz']]){CT[v]+=(-CT[a]*3.2-CT[v]*.35)*dt;CT[a]+=CT[v]*dt;if(Math.abs(CT[a])>.24){CT[a]=Math.sign(CT[a])*.24;CT[v]*=-.3}}hp.rotation.set(CT.x,Math.sin(t*.31)*.09,CT.z+Math.sin(t*.7)*.02);
+  if(!out.length){if(ms[0].visible)for(const m of ms)m.visible=false}else{for(let i=out.length;i--;){const b=out[i];b.t+=dt;if(b.t>10){out.splice(i,1);continue}if(b.rest)continue;b.v.y-=15.7*dt;const g=b.v.y<0?GAME.world?.ground(b.p.x,b.p.y+.25,b.p.z):null;b.p.addScaledVector(b.v,dt);b.a+=b.w*dt;
+    if(g!=null&&b.p.y<=g){b.p.y=g;if(b.v.y<-2){ring?.(squeak(.85+Math.random()*.4),{pos:b.p,vol:Math.min(.7,-b.v.y*.07)});b.v.y*=-.48;b.v.x*=.72;b.v.z*=.72;b.w*=.6}else{b.rest=true;b.v.set(0,0,0)}}if(b.p.y<-9)b.t=11}
+   ms.forEach(m=>{m.visible=out.length>0;m.count=out.length;out.forEach((b,i)=>{const k=Math.min(1,b.t*8,(10-b.t)*3),h=b.rest?0:Math.min(.7,Math.abs(b.v.y)*.06);o.position.copy(b.p);o.rotation.set(h*Math.sin(b.a*2),b.a,h*Math.cos(b.a*1.7));o.scale.setScalar(Math.max(.01,k)*1.15);o.updateMatrix();m.setMatrixAt(i,o.matrix)});m.instanceMatrix.needsUpdate=true})}
+  if(NT.t>=0){NT.t+=dt;const T=NT.t,on=T<.6?(T*9|0)%2:T<4.6?0:T<5.2?(T*8|0)%2:1;if(on!==NT.on){NT.on=on;off.visible=!on;pink.intensity=on?NT.i:0;if(on||T<.7)ring?.(buzz,{pos:NT.c,vol:.35})}if(T>5.3){NT.t=-1;NT.on=1;off.visible=false;pink.intensity=NT.i}}
+  if(SH.wait>0&&(SH.wait-=dt)<=0)HT.kick(null,.6);if(SH.puff>0&&(q-=dt)<=0){q=.12;SH.puff--;burst?.({pos:funnel,n:4,colors:[0xffffff,0xf3e2d6],kind:'puff',size:.8,size2:2.6,speed:5,dir:up,spread:.3,life:1.8,gravity:-1})}});
+ /* the neon fish blows a fuse: five flickers, four dark seconds, back on */
+ const buzz=v=>{v.tone({type:'sawtooth',f:118,t:.09,g:.22,lp:2400});v.noise({f:5200,q:1.2,t:.05,g:.18})},NT={c:v3(-1,7.1,19.4),r:2,t:-1,on:1,i:pink.intensity,kick(){burst?.({pos:this.c,n:14,colors:[0xffb0d0,0xffffff,0xffd98a],kind:'spark',size:.07,speed:7,life:.6,gravity:12,jitter:1.2});if(this.t<0||this.t>4.6)this.t=0}};
+ /* the ship honks, and the tug has to have the last word */
+ const SH={c:v3(-31,11,-26.75),r:4.6,s:1.2,at:-9,wait:0,puff:0,kick(){const n=GAME.time||0;if(n<this.at)this.at=-9;if(n-this.at<4)return;this.at=n;this.puff=9;this.wait=1.9;ring?.(horn(98,1.5),{pos:this.c,vol:1})}};
+ TOYS.push(CT,NT,SH)}
 function quay(L,{put,solid,cr1,conc,dark,yel,steel,tyre,LIT}){const grate=surface('grate',0x7c8793),pan=surface('metalpanel',0xa9b0ae);
  /* painted ground: one picture over five slabs */
  {const P=[],U=[],I=[];for(const[a,b,c,d]of[...QUAY,[23.9,-9.2,25,-9.1]]){const o=P.length/3;for(const[x,z]of[[a,b],[a,d],[c,d],[c,b]]){P.push(x,.014,z);U.push((x-17)/28,1-(z+33)/54)}I.push(o,o+1,o+2,o,o+2,o+3)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();
@@ -188,7 +211,7 @@ function quay(L,{put,solid,cr1,conc,dark,yel,steel,tyre,LIT}){const grate=surfac
  L.live(pb,(t,dt)=>{pb.rotation.y=.5+Math.sin(t*.37)*.35;pb.rotation.z=Math.sin(t*.8)*.02;PT.w+=(.25-PT.w)*Math.min(1,(dt||0)*.45);pw.rotation.z+=PT.w*(dt||0)});L.block(32.6,1.6,-12,1.5,2.5,1.5);
  harbour(L,{dark,yel,pan,PT,LIT,conc});
  /* container street: two long rows with roofs you can run on, a double stack at the warehouse, one block to break the view */
- put(25.4,0,2,12,P.navy,{v:1,logo:0,icon:9});put(35.4,0,2,12,P.coral,{v:1,logo:2,icon:10,flip:1});put(25.4,0,17,6,P.sage,{v:1,logo:1});put(25.4,H,17,6,P.amber,{v:1,logo:6,flip:1});put(23.4,0,-14.4,6,P.teal,{v:1,logo:0});
+ put(25.4,0,2,12,P.sage,{v:1,logo:0,icon:9});put(35.4,0,2,12,P.cream,{v:1,logo:1,icon:10,flip:1});put(25.4,0,17,6,P.sage,{v:1,logo:2});put(25.4,H,17,6,P.amber,{v:1,logo:6,flip:1});put(23.4,0,-14.4,6,P.teal,{v:1,logo:0});
  L.stairs(35.4,0,14,3,6,H,pan);for(const s of[-1,1])L.box(35.4+s*1.56,1.72,11,.12,.3,6.9,yel,{rx:Math.atan(H/6),collide:false});
  const deck=(x,z,w,d)=>{L.box(x,3.25,z,w,.25,d,grate);const a=w>d;for(const q of[-1,1])L.box(x+(a?0:q*(w/2-.02)),3.18,z+(a?q*(d/2-.02):0),a?w:.12,.4,a?.12:d,yel)};
  deck(20.5,-2.8,6.6,2.4);deck(30.4,5.2,6.8,2.4);deck(35.4,-8.3,2.4,8.6);
@@ -202,23 +225,25 @@ function quay(L,{put,solid,cr1,conc,dark,yel,steel,tyre,LIT}){const grate=surfac
  an.rotation.order='YXZ';solid(an,43.7,0,-7.3,-PI/2);L.scatter(group(...[0,1,2].map(i=>mesh(torus(.62-i*.03,.15,24).rotateX(PI/2),matte(0xd9b98a),0,.15+i*.27,0))),[[26.6,0,-27.4],[43.4,0,-26.8],[18.4,0,-19]]);for(const[x,z]of[[26.6,-27.4],[43.4,-26.8],[18.4,-19]])L.block(x,0,z,1.4,.85,1.4)}
 
 export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a crane and a sunset.',bot:5,
- sky:{top:0x5f86b8,horizon:0xffc79a,ground:0x8d7a72,sun:{az:-74,el:34,color:0xffbf84,intensity:4},fog:{color:0xf3bd9c,near:60,far:330},ambient:1.6,clouds:.55},
+ sky:{top:0x5f86b8,horizon:0xffc79a,ground:0x8d7a72,sun:{az:-74,el:34,color:0xffbf84,intensity:4},exposure:1.1,fog:{color:0xf3bd9c,near:60,far:330},ambient:1.6,clouds:.55},
  build(L){const r=rng(11),conc=surface('concrete',0xc7bcae),dark=mat(0x343b46,{rough:.6,metal:.3}),yel=paint(0xf0a92c),steel=metal(0x8f99a5);
   // put(): a solid container. x,z centre, y bottom, turned along z when o.v
   const put=(x,y,z,len,c,o={})=>{const ry=(o.v?PI/2:0)+(o.flip?PI:0);L.add(container(len,c,o),x,y,z,{ry});L.block(x,y,z,o.v?W:len,H,o.v?len:W)};
   const solid=(obj,x,y,z,ry=0,s=1)=>L.add(obj,x,y,z,{ry,s,collide:'box'});
   /* ground */
   L.floor(0,0,0,50,41,conc,{t:2.6});for(const [a,b,c,d] of QUAY)L.floor((a+c)/2,0,(b+d)/2,c-a,d-b,conc,{t:3.1});const fl=mesh(plane(50,42),new THREE.MeshStandardMaterial({map:floorTex(),transparent:true,depthWrite:false,roughness:.8,polygonOffset:true,polygonOffsetFactor:-1}),0,.012,0,-PI/2);fl.castShadow=false;L.group.add(fl);
+  SEA=[[20,-82.2,200,99.6],[9.5,-26.5,15,11.8],[78,-20.7,64.8,23.4]].map(([x,z,w,d])=>({x,z,w,d,y:-2.3,deep:3}));L.waters=SEA.slice();
   // wet patches that hold the sunset
-  {const wet=new THREE.MeshStandardMaterial({color:0x6d6f74,roughness:.05,metalness:.9,transparent:true,opacity:.6,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});[[-6,7.2,2.3,1.1],[5.6,-7,2.6,1],[-14.5,6.6,1.6,.9],[14,-6.4,1.9,1.2],[0,14.6,2.4,1.2],[-17.6,-14.6,1.8,1.5],[2.2,-13.8,2.8,1.1],[-20.6,1.2,1.3,2.2],[21,2,1.2,2],[9.6,6.2,1.3,.8],[18.2,15.2,2,1.2],[-10.2,14.2,1.5,1],[30.3,-22.5,1.1,2.4,-2.6],[38.8,-14.6,1.3,2,-2.6],[30.6,1.8,1.6,2.2],[41.6,9.6,1.3,2],[21.6,-28.8,2.2,1.3]].forEach(([x,z,a,b,y=0],i)=>{const m=mesh(puddleGeo(i*1.7),wet,x,y+.017,z,0,i,0,[a,1,b]);m.castShadow=false;L.group.add(m)})}
+  {const wet=new THREE.MeshStandardMaterial({color:0x6d6f74,roughness:.05,metalness:.9,transparent:true,opacity:.6,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});[[-6,7.2,2.3,1.1],[5.6,-7,2.6,1],[-14.5,6.6,1.6,.9],[14,-6.4,1.9,1.2],[0,14.6,2.4,1.2],[-17.6,-14.6,1.8,1.5],[2.2,-13.8,2.8,1.1],[-20.6,1.2,1.3,2.2],[21,2,1.2,2],[9.6,6.2,1.3,.8],[18.2,15.2,2,1.2],[-10.2,14.2,1.5,1],[30.3,-22.5,1.1,2.4,-2.6],[38.8,-14.6,1.3,2,-2.6],[30.6,1.8,1.6,2.2],[41.6,9.6,1.3,2],[21.6,-28.8,2.2,1.3]].forEach(([x,z,a,b,y=0],i)=>{const m=mesh(puddleGeo(i*1.7),wet,x,y+.017,z,0,i,0,[a,1,b]);m.castShadow=false;L.group.add(m);const q=(a+b)*.72;L.waters.push({x,z,w:q,d:q,y:y+.06,deep:.06})})}
   const LIT=litGlass(1);
   /* the two canyons: 7 m walls, 12 m long, gaps with jump pads */
-  put(-13,0,-10.5,12,P.teal,{icon:9,num:11});put(-13,H,-10.5,12,P.coral,{logo:0,icon:8});put(3,0,-10.5,12,P.amber,{logo:1,flip:1});put(3,H,-10.5,12,P.navy,{logo:6,icon:9,flip:1});
+  // colours say where you are. Sea side: navy, teal, cream. Warehouse side: coral, rust, amber. Street 2: sage and cream. West lane: rose
+  put(-13,0,-10.5,12,P.navy,{icon:9,num:11});put(-13,H,-10.5,12,P.teal,{logo:0,icon:8});put(3,0,-10.5,12,P.cream,{logo:1,flip:1});put(3,H,-10.5,12,P.navy,{logo:6,icon:9,flip:1});
   put(16,0,-10.5,6,P.cream,{});put(16,H,-10.5,6,P.teal,{logo:0});
-  put(13,0,10.5,12,P.rust,{logo:2,icon:10});put(13,H,10.5,12,P.sage,{icon:8,num:13,flip:1});put(-3,0,10.5,12,P.navy,{logo:0,icon:8});put(-3,H,10.5,12,P.cream,{logo:1});
-  put(-16,0,10.5,6,P.amber,{logo:1,flip:1});put(-16,H,10.5,6,P.coral,{logo:2,flip:1});
+  put(13,0,10.5,12,P.rust,{logo:2,icon:10});put(13,H,10.5,12,P.coral,{icon:8,num:13,flip:1});put(-3,0,10.5,12,P.coral,{logo:0,icon:8});put(-3,H,10.5,12,P.amber,{logo:1});
+  put(-16,0,10.5,6,P.amber,{logo:1,flip:1});put(-16,H,10.5,6,P.rust,{logo:2,flip:1});
   /* side blocks with ramps to 3.5 m, then stairs to 7 m */
-  for(const s of[1,-1]){put(s*15.6,0,-s,12,s>0?P.coral:P.sage,{v:1,flip:s<0,logo:s>0?6:2,icon:9});const ry=s>0?0:PI,rampM=surface('metalpanel',0xb7a892);
+  for(const s of[1,-1]){put(s*15.6,0,-s,12,s>0?P.coral:P.rose,{v:1,flip:s<0,logo:s>0?6:2,icon:9});const ry=s>0?0:PI,rampM=surface('metalpanel',0xb7a892);
    L.ramp(s*18.85,0,s*5,3.3,6.6,H,rampM,{ry});for(const q of[-1,1])L.box(s*18.85+q*1.62,1.72,s*1.7,.14,.3,7.5,yel,{rx:s*Math.atan(H/6.6),collide:false});
    for(let i=1;i<9;i++)L.box(s*18.85,H*i/9+.005,s*(5-6.6*i/9),2.9,.05,.12,dark,{rx:s*Math.atan(H/6.6),collide:false});
    L.stairs(s*15.6,H,-s*1.6,3,5.4,H,surface('metalpanel',0xa9b0ae),{ry});L.box(s*15.6,6.8,-s*7.95,2.6,.2,2.3,yel);
@@ -238,26 +263,29 @@ export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a cran
   for(const sx of[-1,1]){cr.add(mesh(rbox(.8,.9,11.4,.12),yel,sx*10.5,8.6,0),mesh(rbox(.9,1.2,12,.14),yel,sx*10.5,16.6,0));for(const q of[-1,1])cr.add(mesh(rbox(.3,.3,9.1,.06),yel,sx*10.5,12.6,0,q*.98))}
   for(const z of[-1.9,1.9]){cr.add(mesh(rbox(34,.36,.5,.08),yel,0,18.9,z),mesh(rbox(34,.5,.6,.1),yel,0,17.2,z));for(let i=0;i<17;i++)cr.add(mesh(rbox(.2,2.3,.2,.04,1),yel,-16+i*2,18.05,z,0,0,i%2?.86:-.86))}
   cr.add(mesh(rbox(2.6,.7,4.6,.12),paint(P.coral),0,17.9,0),mesh(rbox(1.7,2.1,1.9,.2),paint(P.cream),6.4,15.7,0),mesh(rbox(1.75,.9,1.6,.08),glow(0xffd9a0,1.3),6.4,16,0),mesh(rbox(1.9,.16,2.1,.06),paint(P.coral),6.4,16.8,0));L.add(cr);
-  const hang=bake(group(container(6,P.amber,{logo:1}),mesh(rbox(5,.3,1.6,.08),yel,0,3.85,0),...[-1,1].flatMap(a=>[-.7,.7].map(b=>mesh(cyl(.035,.035,1.9,6),dark,a*1.9,4.7,b)))));hang.position.set(-2,12.1,0);L.block(-2,12.2,0,6.6,3.6,3.8);
-  L.live(hang,t=>{hang.rotation.y=Math.sin(t*.31)*.09;hang.rotation.z=Math.sin(t*.7)*.012;hang.position.x=-2+Math.sin(t*.7)*.12});
+  const hang=bake(group(container(6,P.amber,{logo:1}),mesh(rbox(5,.3,1.6,.08),yel,0,3.85,0),...[-1,1].flatMap(a=>[-.7,.7].map(b=>mesh(cyl(.035,.035,1.9,6),dark,a*1.9,4.7,b)))));L.block(-2,12.2,0,6.6,3.6,3.8);
+  hang.position.set(0,-5.6,0);const hp=new THREE.Group();hp.add(hang);hp.position.set(-2,17.7,0);                                  // it hangs from the trolley and swings there
   const beacon=mesh(ball(.28,12),new THREE.MeshStandardMaterial({color:0xff6a50,emissive:0xff4a30}),0,19.5,0);L.live(beacon,t=>{beacon.material.emissiveIntensity=Math.sin(t*3)>.3?4:.3});
   /* cover */
   solid(barrier(),3,0,-6.2);solid(barrier(),-4.5,0,6.2);solid(barrier(),-21,0,2.6,PI/2);solid(barrier(),40.3,0,-2.6,PI/2-.15);
   solid(reel(),9.4,0,2.9,.5);solid(reel(),-9.2,0,-4.6,1.9);solid(reel(),1.4,0,-16.6,.3);solid(reel(),-19.6,0,17,.9);
   const cr1=(x,z,y=0)=>{solid(crate(1.4),x,y,z,.1);solid(crate(1.2,0xc98a4b),x+1.45,y,z+.25,-.22);solid(crate(1.0),x+.3,y+1.4,z,.5)};cr1(-10.5,-16.4);cr1(-1.2,14.6);cr1(18.6,-23);cr1(9.4,-14.6);solid(crate(1.3),-16,7,-10.6,.3);solid(crate(1.3),16.5,7,10.8,.5);solid(crate(1.2),4.6,3.5,-.6,.2);
-  solid(forklift(C.amber),-4.6,0,-15.6,2.2);solid(forklift(C.teal),11.4,0,15.9,-.9);put(15,0,-17.9,6,P.rose,{logo:0,icon:undefined});
+  solid(forklift(C.amber),-4.6,0,-15.6,2.2);solid(forklift(C.teal),11.4,0,15.9,-.9);put(15,0,-17.9,6,P.navy,{logo:0});
   for(const [x,z,c] of[[8.2,-3.2,C.coral],[8.95,-3.5,C.teal],[8.5,-4.2,C.coral],[-8.4,3.4,C.amber],[-8.9,4.1,C.teal],[-21,-5.6,C.coral],[-21.6,-6.3,C.amber],[23.25,8.6,C.teal],[23.3,9.45,C.coral]]){L.add(barrel(c),x,0,z);L.block(x,0,z,.72,1.06,.72)}
   L.scatter(cone1(),[[-6.8,0,-13.2],[-3.2,0,-13.2],[3.2,0,13.2],[6.8,0,13.2],[19.6,0,14.2],[-19.8,0,-14.2],[12.2,0,7.2,1],[-12.4,0,-7.4,1],[6.8,0,-18.9],[9.8,0,-19]]);
   const lp=[[-22.8,-11,PI/2],[-22.8,9,PI/2],[21.2,-10.7,-PI/2],[23.4,13.5,-PI/2],[44,-24.5,-PI/2],[44,-10.5,-PI/2],[17.9,-30.6,PI/2],[28.6,19.2,PI],[7.6,-19,0],[-12.5,-19.2,0],[-20.4,19.2,PI],[17.4,19.2,PI],[6.9,5.4,-2.2],[-6.9,-5.6,.9]];for(const q of[lp.slice(0,8),lp.slice(8)])L.scatter(lamp(),q.map(p=>[p[0],0,p[1],p[2]]));for(const p of lp)L.block(p[0],0,p[1],.4,6,.4);
+  // a warm pool under every lamp: one draw call
+  {const o=new THREE.Object3D(),pool=new THREE.InstancedMesh(plane(6.6,6.6).rotateX(-PI/2),new THREE.MeshBasicMaterial({map:canvasTex(128,128,(g,w,h)=>{const q=g.createRadialGradient(64,64,0,64,64,64);[[0,255],[.25,214],[.5,122],[.75,40],[1,0]].forEach(([k,v])=>q.addColorStop(k,`rgb(${v},${v},${v})`));g.fillStyle=q;g.fillRect(0,0,w,h)}),color:new THREE.Color(0xffb060).multiplyScalar(L.night?1.1:.6),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-3}),lp.length);
+   lp.forEach((p,i)=>{o.position.set(p[0]+Math.sin(p[2])*1.08,.03,p[1]+Math.cos(p[2])*1.08);o.updateMatrix();pool.setMatrixAt(i,o.matrix)});pool.renderOrder=2;L.live(pool)}
   /* string lights over both plazas */
   const bulbs=[];for(const s of[-1,1]){const a=[s*8.5,8.9,-9.4],b=[s*8.5,8.9,9.4],y=z=>8.9-1.5*(1-(z/9.4)**2),pts=[];for(let i=0;i<=12;i++){const z=-9.4+i*18.8/12;pts.push([a[0],y(z),z]);if(i&&i<12)bulbs.push([a[0],y(z)-.14,z])}L.add(mesh(tube(pts,.025,30),dark));for(const p of[a,b])L.add(mesh(cyl(.06,.08,2.1,8),dark),p[0],7.95,p[2])}
   {const pts=[];for(let i=0;i<=8;i++){const k=i/8,p=[27.4+k*6,6.2-1.1*(1-(k*2-1)**2),7.2-k*9.6];pts.push(p);if(i&&i<8)bulbs.push([p[0],p[1]-.14,p[2]])}L.add(mesh(tube(pts,.025,20),dark));for(const [x,z] of[[27.3,7.2],[33.5,-2.4]])L.add(mesh(cyl(.06,.08,2.9,8),dark),x,4.9,z)}
   L.scatter(group(mesh(ball(.13,10),glow(0xffc070,3.4),0,-.1,0),mesh(cyl(.06,.07,.12,8),matte(C.charcoal),0,.06,0)),bulbs);
   /* west edge: stacked containers. east: harbour office and wall. south: warehouse. north: ship and railing */
-  const ws=[P.navy,P.coral,P.teal,P.amber,P.rust,P.cream];for(let i=0;i<4;i++){L.add(container(12,ws[i],{far:1,sides:[1],logo:[6,0,2,1][i],icon:9}),-25.7,0,-18+i*12.2,{ry:PI/2});if(i!==1)L.add(container(12,ws[(i+2)%6],{far:1,sides:[1],icon:8,num:11+i%3}),-25.7,H,-18+i*12.2,{ry:PI/2})}L.block(-25.5,0,0,3,25,46);
+  const ws=[P.navy,P.rose,P.coral,P.rust],wt=[P.teal,0,P.rust,P.amber];for(let i=0;i<4;i++){L.add(container(12,ws[i],{far:1,sides:[1],logo:[6,0,2,1][i],icon:9}),-25.7,0,-18+i*12.2,{ry:PI/2});if(i!==1)L.add(container(12,wt[i],{far:1,sides:[1],icon:8,num:11+i%3}),-25.7,H,-18+i*12.2,{ry:PI/2});L.block(-25.6,0,-18+i*12.2,3.2,i===1?H:H*2,12.2)}L.block(-25.6,0,0,3,25,46);
   const brick=surface('brick',0xc07a5c),pl=surface('plaster',0xe9d3b0);const D=20.6;L.box(24.6+D,0,7,1.2,4.6,27,surface('concrete',0xd6c8b4));L.box(24.6+D,4.6,7,1.5,.3,27.2,paint(P.teal),{collide:false});for(let i=0;i<5;i++)L.box(23.95+D,0,-5+i*5.6,.4,4.6,.6,conc);L.block(25.6+D,0,-6,2,25,56);
   L.box(31+D,-3,6,14,2.9,30,conc,{collide:false,r:.1});L.box(29.5+D,0,3,8,9,12,pl,{r:.2,collide:false});L.box(29.5+D,9,3,8.8,.6,12.8,paint(P.coral),{collide:false,r:.15});L.box(30+D,9.6,3,4,2.6,5,pl,{collide:false,r:.2});for(let i=0;i<4;i++){{L.box(25.46+D,5.6,-1.2+i*2.8,.12,1.9,1.7,dark,{collide:false});const w=mesh(plane(1.7,1.9),LIT,25.385+D,6.55,-1.2+i*2.8,0,-PI/2);w.scale.x=i%2?-1:1;L.group.add(w)}L.box(25.38+D,5.4,-1.2+i*2.8,.3,.2,2,paint(P.teal),{collide:false});L.box(25.38+D,6.5,-1.2+i*2.8,.2,.12,1.7,dark,{collide:false})}
-  L.box(10.3,0,21.4,70.6,8.4,2.8,brick,{r:.1});L.box(10.3,8.3,21.2,71.2,.5,3.4,surface('concrete',0xd8cab6),{collide:false});L.block(10.3,0,21.2,71,25,2.4);for(let i=0;i<12;i++){const x=-24+i*6;L.box(x,0,20.0,.7,8.4,.5,surface('brick',0xa9654a),{collide:false})}
+  L.box(10.3,0,21.4,70.6,8.4,2.8,brick,{r:.1});L.box(10.3,8.3,21.2,71.2,.5,3.4,surface('concrete',0xd8cab6),{collide:false});L.block(10.3,0,21.3,71,25,2.4);for(let i=0;i<12;i++){const x=-24+i*6;L.box(x,0,20.0,.7,8.4,.5,surface('brick',0xa9654a),{collide:false})}
   for(let i=0;i<11;i++){const x=-21+i*6,up=i>1&&i<6;L.box(x,up?4.6:5,19.96,3.6,2.4,.14,glow(0xffc57e,1.05),{collide:false});{const p=mesh(plane(1.8,2.4),LIT,x-.9,up?5.8:6.2,19.885,0,PI),q=mesh(plane(1.8,2.4),LIT,x+.9,up?5.8:6.2,19.885,0,PI);q.scale.x=-1;L.group.add(p,q)}for(const q of[-1.2,0,1.2])L.box(x+q,up?4.6:5,19.9,.12,2.4,.16,dark,{collide:false});L.box(x,up?5.7:6.1,19.9,3.6,.12,.16,dark,{collide:false});L.box(x,up?4.36:4.76,19.88,4,.26,.36,conc,{collide:false})
    if(i!==1&&i!==6){const d=mesh(ribs(3.4,3,.06,.34).rotateZ(PI/2),paint([P.teal,0,P.amber,P.coral,P.teal,P.navy,0,P.coral][i%8]),x,1.6,19.9,0,PI);d.scale.y=.9;L.group.add(d);L.box(x,3.1,19.86,3.7,.3,.4,yel,{collide:false})}}
   for(let i=0;i<7;i++){const s=new THREE.Shape([[-5,0],[5,0],[5,3.6]].map(p=>new THREE.Vector2(...p)));L.add(mesh(extrude(s,14,.05,1),paint(P.teal)),-20+i*10,8.7,28)}
@@ -267,8 +295,11 @@ export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a cran
   for(let i=0;i<9;i++){const x=-23+i*3.1;S.add(mesh(torus(.36,.09,20),metal(C.gold),x,3.6,.16),mesh(cylZ(.32,.32,.06,18),glow(0xffcf8c,1.7),x,3.6,.14))}const nm=stencil(3,5.6,1.4);nm.position.set(-1.6,2.5,.135);S.add(nm);
   for(let i=0;i<14;i++)S.add(mesh(cyl(.05,.05,1,6),matte(C.cream),-24+i*2,6.1,-.3));S.add(mesh(rbox(27,.09,.09,.03,1),matte(C.cream),-11,6.6,-.3),mesh(rbox(27,.07,.07,.03,1),matte(C.cream),-11,6.15,-.3));
   const cab=(y,w,h,d)=>{S.add(mesh(rbox(w,h,d,.3),matte(0xf5ead6),-31,y+h/2,-6),mesh(rbox(w+.06,h*.34,d-1.2,.05,1),glow(0xffd296,1.5),-31,y+h*.6,-6),mesh(rbox(w+1,.24,d+1,.1),matte(P.coral),-31,y+h,-6))};cab(5.5,9,3.2,10);cab(8.7,7.6,3,9);cab(11.7,6,2.8,7.6);S.add(mesh(cyl(1.1,1.3,4,24),plastic(P.amber),-32.5,16.3,-6),mesh(cyl(1.14,1.16,.8,24),plastic(P.navy),-32.5,17.2,-6),mesh(cyl(.09,.12,7,8),matte(C.cream),-28.6,18,-6));L.add(S,0,0,-20.75);
-  [P.coral,P.teal,P.cream,P.navy].forEach((c,k)=>L.scatter(container(6,c,{far:1}),[0,1,2,3,4,5].map(i=>[-21.5+((i*4+k)%4)*6.3,5.6+((i*7+k*3)%3)*H*(i<4?1:0),-24.4-((i+k*2)%3)*3.4])));
-  L.block(-10,0,-21.2,30,25,1.2);L.block(9.4,0,-21,15.2,25,1.2);L.block(16.4,0,-26.6,1.2,25,12.4);L.block(31,0,-33,30,25,1.2);
+  {const load=[[2,1,2],[1,2,3],[2,1,2],[1,2,2]],lots=[[],[],[],[]];load.forEach((q,k)=>q.forEach((n,r)=>{const x=-21.5+k*6.3,z=-24.4-r*3.4;for(let i=0;i<n;i++)lots[(k+r*3+i*2)%4].push([x,5.6+i*H,z]);L.block(x,5.6,z,6,n*H,W)}));   // how many high, four across, three deep
+   [P.coral,P.teal,P.cream,P.navy].forEach((c,k)=>L.scatter(container(6,c,{far:1}),lots[k]))}
+  L.block(-10,0,-21.3,30,25,1.2);L.block(9.4,0,-21,15.2,25,1.2);L.block(-11.5,0,-21.2,27,5.5,1.2);                          // a border lets shots through and nobody can run on it: the hull is its own wall, .1 m in front
+  for(const s of[1,-1]){const Q=[0,.25,.5,.75,1].map(t=>{const u=1-t,y=2*t*u*.4+6*t*t;return[2*u*u+20*t*u+16*t*t,-20.65-(s>0?y:12.1-y)]});for(let i=0;i<4;i++){const[a,b]=Q[i],[c,d]=Q[i+1];L.block((a+c)/2,-3,(b+d)/2,Math.hypot(c-a,d-b)+.1,8.5,.3,Math.atan2(b-d,c-a))}}   // the bow, both cheeks: nobody gets there, shots do
+  for(const[x,y,w,h,d]of[[-31,5.5,9,3.2,10],[-31,8.7,7.6,3,9],[-31,11.7,6,2.8,7.6]])L.block(x,y,-26.75,w,h,d);L.block(16.4,0,-26.6,1.2,25,12.4);L.block(31,0,-33,30,25,1.2);
   const tyre=mesh(torus(.52,.2,20),matte(0x23262d));L.scatter(tyre,Array.from({length:8},(_,i)=>[-22+i*3.6,.35,-20.35]));L.scatter(bollard(),[-20,-14,-8,-1,8.5].map(x=>[x,0,-19.5]).concat([[18,0,-21.6],[18,0,-27],[27,0,-31.7],[42.4,0,-31.7],[43.7,0,-17]]));
   for(const [x,k] of[[-8,-13],[-1,3.5]])L.add(mesh(tube([[x,.55,-19.5],[(x+k)/2,1.4,-20.2],[k,5.6,-20.8]],.07,18),matte(0xd9b98a)));
   const row=(n,f)=>Array.from({length:n},(_,i)=>f(i));L.scatter(group(mesh(rbox(.16,1.2,.16,.04,1),yel,0,.6,0),mesh(rbox(2,.12,.12,.04,1),yel,1,1.15,0),mesh(rbox(2,.09,.09,.03,1),yel,1,.72,0)),
@@ -277,9 +308,10 @@ export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a cran
   const ring=group(mesh(torus(.36,.1,20),plastic(C.coral)),...[0,1,2,3].map(i=>mesh(torus(.36,.106,8),matte(C.cream),0,0,0,0,0,i*PI/2)));ring.children.slice(1).forEach(m=>m.geometry=new THREE.TorusGeometry(.36,.106,10,6,.5));L.scatter(ring,[[14,1,-20],[21,1,-32],[44.2,1,-14.4,-PI/2]]);
   /* two signs only: a pink fish over the mezzanine, a cyan anchor on the office */
   const board=(w,h)=>mesh(rbox(w,h,.24,.12),mat(0x27303c,{rough:.6}));const pk=glow(0xff7fae,2.6),cy=glow(0x58dcea,2.4),wm=glow(0xffd9a0,2.2);
-  const fish=group(board(5.4,2.7),mesh(tube([[1.9,.8,.2],[1.1,.05,.2],[.2,.75,.2],[-.9,.72,.2],[-1.9,0,.2],[-.9,-.72,.2],[.2,-.75,.2],[1.1,-.05,.2],[1.9,-.8,.2],[1.7,0,.2],[1.9,.8,.2]],.075,90),pk),mesh(ball(.13,12),wm,-1.15,.18,.2),mesh(tube([[-.4,.45,.2],[-.15,0,.2],[-.4,-.45,.2]],.05,12),wm));L.add(fish,-1,7.1,19.55,{ry:PI});
+  const fp0=[[1.9,.8,.2],[1.1,.05,.2],[.2,.75,.2],[-.9,.72,.2],[-1.9,0,.2],[-.9,-.72,.2],[.2,-.75,.2],[1.1,-.05,.2],[1.9,-.8,.2],[1.7,0,.2],[1.9,.8,.2]],off=mesh(tube(fp0,.09,60),mat(0x5a3044,{rough:.35}),-1,7.1,19.55,0,PI);off.castShadow=off.visible=false;L.live(off);
+  const fish=group(board(5.4,2.7),mesh(tube(fp0,.075,90),pk),mesh(ball(.13,12),wm,-1.15,.18,.2),mesh(tube([[-.4,.45,.2],[-.15,0,.2],[-.4,-.45,.2]],.05,12),wm));L.add(fish,-1,7.1,19.55,{ry:PI});
   const an=group(board(3.2,3.8),mesh(torus(.3,.075,22),cy,0,1.2,.2),mesh(tube([[0,.9,.2],[0,-1.35,.2]],.075,4),cy),mesh(tube([[-.65,.45,.2],[.65,.45,.2]],.075,4),cy),mesh(tube([[-1.15,-.35,.2],[-.9,-1.05,.2],[0,-1.4,.2],[.9,-1.05,.2],[1.15,-.35,.2]],.075,30),cy),mesh(tube([[-1.25,1.55,.17],[1.25,1.55,.17]],.04,4),wm));L.add(an,23.7+D,6.9,11.4,{ry:-PI/2});
-  L.light(-1,6.4,17.6,0xff86b0,26,11);L.light(22.2+D,6,11.4,0x5fdcea,24,12);L.light(-3.4,2.5,-1.6,0xffc080,16,8);L.light(3.4,2.5,-1.6,0xffc080,16,8);L.light(-1,2.6,17.6,0xffc27a,14,9);L.light(34.5,.2,-17.6,0xffbf78,20,9);
+  const pink=L.light(-1,6.4,17.6,0xff86b0,26,11);L.light(22.2+D,6,11.4,0x5fdcea,24,12);L.light(-3.4,2.5,-1.6,0xffc080,16,8);L.light(3.4,2.5,-1.6,0xffc080,16,8);L.light(-1,2.6,17.6,0xffc27a,14,9);L.light(34.5,.2,-17.6,0xffbf78,20,9);
   /* beyond the edge: sea, headland, town */
   const wn=normalFromHeight(256,256,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);const q=rng(5);for(let i=0;i<150;i++){const x=q()*w,y=q()*h,a=18+q()*40,b=4+q()*7,l=q()<.5;for(const ox of[-w,0,w])for(const oy of[-h,0,h]){const f=g.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,l?'rgba(255,255,255,.35)':'rgba(0,0,0,.3)');f.addColorStop(1,'rgba(128,128,128,0)');g.save();g.translate(x+ox,y+oy);g.scale(a,b);g.fillStyle=f;g.fillRect(-1,-1,2,2);g.restore()}}},3);wn.wrapS=wn.wrapT=THREE.RepeatWrapping;wn.repeat.set(70/900,70/900);
   const ss=new THREE.Shape([[-450,-450],[450,-450],[450,450],[-450,450]].map(p=>new THREE.Vector2(...p))),sh=new THREE.Path([[28.1,8.9],[28.1,29.4],[40.9,29.4],[40.9,8.9]].map(p=>new THREE.Vector2(...p)));ss.holes.push(sh);
@@ -303,10 +335,10 @@ export default {id:'NeonYard',name:'Neon Yard',blurb:'Stacked containers, a cran
   const GN=4,gb=new THREE.InstancedMesh(ball(.2,10).scale(1,.9,2.4),matte(C.white),GN),gg=new THREE.InstancedMesh(extrude(gw,.04,.01,1).rotateX(PI/2),new THREE.MeshStandardMaterial({color:0xe6e2dc,roughness:.8,side:2}),GN*2),go=new THREE.Object3D(),GM=new THREE.Matrix4(),GS=new THREE.Matrix4();gb.frustumCulled=gg.frustumCulled=false;go.rotation.order='YXZ';L.live(gg);
   L.live(gb,t=>{for(let i=0;i<GN;i++){const a=t*(.16+i*.02)+i*1.6,R=20+i*5,f=Math.sin(t*7+i*2)*.4*Math.max(0,Math.sin(t*.7+i))+.1;go.position.set(Math.cos(a)*R+10,24+i*1.3+Math.sin(t*.5+i)*1.2,Math.sin(a)*R-14);go.rotation.set(0,PI-a,.25);go.updateMatrix();gb.setMatrixAt(i,go.matrix);
    for(let k=0;k<2;k++){GM.makeRotationZ(k?-f:f);if(k)GM.multiply(GS.makeScale(-1,1,1));gg.setMatrixAt(i*2+k,GM.premultiply(go.matrix))}}gb.instanceMatrix.needsUpdate=gg.instanceMatrix.needsUpdate=true});
-  quay(L,{put,solid,cr1,conc,dark,yel,steel,tyre,LIT});
+  quay(L,{put,solid,cr1,conc,dark,yel,steel,tyre,LIT});answers(L,hp,off,pink);
   /* play spots */
-  L.pad(-5,0,-10.5,9.2);L.pad(5,0,10.5,9.2);L.pad(21.6,0,16,9.4,[-4.2,-3.6]);L.pad(-21.6,0,-16,9.4,[4.2,3.6]);L.pad(34.5,-2.3,-16.2,5.6,[0,1.9]);L.pad(42.8,0,-30.2,8,[-4,3.6]);
-  L.shrine(30.6,0,9.4);L.shrine(22.4,0,-28.6,.5);L.shrine(34.5,-2.3,-20);L.shrine(41.4,0,13.2,PI/2);L.shrine(-21,0,13.4);L.health(-1.5,3.5,-1.7);L.health(-1,3.5,18.4);L.health(5.6,0,-15);L.health(34.5,0,-30.7);L.health(43,0,-15.6);
+  L.pad(-5,0,-10.5,9.2);L.pad(5,0,10.5,9.2);L.pad(21.6,0,16,9.4,[-4.2,-3.6]);L.pad(-21.6,0,-16,9.4,[4.2,3.6]);L.pad(34.5,-2.3,-16.2,5.6,[0,.6]);L.pads.at(-1).tight=true;L.pad(42.8,0,-30.2,8,[-4,3.6]);
+  L.shrine(30.6,0,9.4);L.shrine(22.4,0,-28.6,.5);L.shrine(34.5,-2.3,-20);L.shrine(41.4,0,13.2,PI/2);L.shrine(-21,0,13.4);L.health(-1.5,3.5,-1.7);L.health(-21,0,-3);L.health(5.6,0,-15);L.health(34.5,0,-30.7);L.health(43,0,-15.6);
   const sp=(x,y,z,tx,tz)=>L.spawn(x,y,z,Math.atan2(x-tx,z-tz));
   for(const a of[[-21.5,0,-12,-21,4],[-17.5,0,-14.6,0,-14.6],[20.5,0,-7.6,10,-7],[7,0,-13.4,-10,-13.4],[-20,0,7.6,-10,7],[21.5,0,12.6,10,14.8],[-13,0,14.8,0,14.8],[17.4,0,13.5,0,13.2],[-9.5,0,7,8,6],[9.5,0,-7,-8,-6],[-15.6,3.5,-3.6,0,-1],[15.6,3.5,3.6,0,-1],[6.4,3.5,18.5,-9,18.5],[-9,7,-10.5,10,-10.5],[8.4,7,10.5,-8,10.5],[-7.6,0,-1.6,10,-1.6],[19.4,0,-25.6,34,-18],[27,0,-30.8,34,-18],[43.2,0,-21.5,34,-18],[30,-2.6,-26.2,30,-14],[39,-2.6,-11,38,-22],[29,0,11,30.4,0],[42.6,0,5.4,40,-6],[42.8,0,18,36,14],[35.6,3.5,5.6,35.4,-10],[33.4,.9,-13.9,33,-24]])sp(...a);
   L.sounds={water:[[12,-1,-23],[31,-1,-35],[47,-1,-20]],sign:[[-1,7,19.4],[23.6+D,6.9,11.4]]};

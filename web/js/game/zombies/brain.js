@@ -90,7 +90,7 @@ function shoved(z,dt){if(z.stood&&!z.onGround&&z.vel.y<3.2&&!z.boom){z.onGround=
 /** The dead fall to the floor (also out of the air) and are cleared away. */
 function fallen(z,dt,i){if(z.mode!=='dead')mode(z,'dead');z.modeT+=dt;z.dead=(z.dead||0)+dt;z.attack=z.tear=-1;
  if(z.floorY===undefined){const y=G.world.ground(z.pos.x,z.pos.y+.4,z.pos.z);z.floorY=y===null?z.pos.y-30:y;z.fall=0}
- if(z.pos.y>z.floorY+.01){z.fall+=GRAV*1.2*dt;z.pos.y=max(z.floorY,z.pos.y-z.fall*dt)}
+ if(z.pos.y>z.floorY+.01){z.fall=(z.fall||0)+GRAV*1.2*dt;z.pos.y=max(z.floorY,z.pos.y-z.fall*dt)}
  if(z.dead>6.5){Z.horde.splice(i,1);const j=G.actors.indexOf(z);if(j>=0)G.actors.splice(j,1)}}
 
 /** Turn toward a direction, at most `rate` radians a second. */

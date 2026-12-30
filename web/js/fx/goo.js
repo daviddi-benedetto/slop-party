@@ -128,16 +128,30 @@ export function glass(seat,n=2,color=GREEN){if(!GL||!seat)return;const A=GL.user
 
 // ───────────── throwing: every crowd pays from one purse, so 24 zombies under a Minigun stay readable ─────────────
 let purse=60;const take=(n,far)=>{n=round(n*share()*(far>24?24/far:1)+rand(-.3,.3));n=min(max(0,n),purse|0);purse-=n;return n};
-const D=V(),far=p=>G.camera||G.seats?.length?eyeDist(p):5;
+const D=V();
+/** Bits right before somebody's nose would hide the next attacker. From 3.2 m on they get fewer and smaller, below 2.2 m half as many at 60 % of the size, and everything flies off to the sides and up, never at the eye. near.k = 0 far .. 1 close. */
+const near={k:0,d:9,x:0,z:1};
+function far(p){near.k=0;if(!(G.camera||G.seats?.length))return 5;const f=eyeDist(p);if(f<3.2){let c=null,b=1e9;for(const s of G.seats?.length?G.seats:[G]){const q=s.camera?.position;if(!q)continue;const d=hypot(q.x-p.x,q.y-p.y,q.z-p.z);if(d<b){b=d;c=q}}if(c){const x=p.x-c.x,z=p.z-c.z,l=hypot(x,z)||1;near.x=x/l;near.z=z/l;near.d=f;near.k=clamp((3.2-f)/1,0,1)}}return f}
+const aside=V();let turn=1;
+/** The way out of the picture: across the view, a little away and up. Left and right take turns. */
+const away=()=>{turn=-turn;return aside.set(-near.z*turn+near.x*.35,.75,near.x*turn+near.z*.35)};
 /** n bits of one shape out of p, along D with a fan f, at `speed`, plus `up`. */
-function fling(pool,shape,n,p,colors,s0,s1,speed,f,up,l0,l1,jit=.06){for(let i=0;i<n;i++){const u=rand(-1,1),a=rand(TAU),q=sqrt(1-u*u),x=q*cos(a),z=q*sin(a),v=speed*rand(.45,1.15);pool.add(shape,p.x+x*jit,p.y+u*jit,p.z+z*jit,(D.x+x*f)*v,(D.y+u*f)*v+up*rand(.6,1.2),(D.z+z*f)*v,pick(colors),rand(s0,s1),rand(l0,l1))}}
-const B=(kind,o)=>({kind,pos:null,n:1,...o}),puffs=o=>{G.fx?.particles?.burst?.(o)},send=(o,p,n,k=1)=>{if(n<=0)return;const a=o.size,b=o.size2;o.pos=p;o.n=Math.ceil(n);o.size=a*k;o.size2=b*k;puffs(o);o.size=a;o.size2=b};
+function fling(pool,shape,n,p,colors,s0,s1,speed,f,up,l0,l1,jit=.06){const q=near.k;if(q>0){fend(pool,shape,Math.ceil(n*(1-.5*q)),p,colors,s0*(1-.4*q),s1*(1-.4*q),speed,f,up,l0,l1,jit);return}for(let i=0;i<n;i++){const u=rand(-1,1),a=rand(TAU),q=sqrt(1-u*u),x=q*cos(a),z=q*sin(a),v=speed*rand(.45,1.15);pool.add(shape,p.x+x*jit,p.y+u*jit,p.z+z*jit,(D.x+x*f)*v,(D.y+u*f)*v+up*rand(.6,1.2),(D.z+z*f)*v,pick(colors),rand(s0,s1),rand(l0,l1))}}
+/** fling() for the bits near an eye: whatever would come back at it is turned round, and all of it gets a push sideways. */
+function fend(pool,shape,n,p,colors,s0,s1,speed,f,up,l0,l1,jit){const q=near.k;for(let i=0;i<n;i++){const u=rand(-1,1),a=rand(TAU),w=sqrt(1-u*u),x=w*cos(a),z=w*sin(a),v=speed*rand(.45,1.15),A=away(),k=q*rand(1.8,3.2);let X=(D.x+x*f)*v,Z=(D.z+z*f)*v;const b=X*near.x+Z*near.z;if(b<0){X-=near.x*b*(1+.6*q)*q;Z-=near.z*b*(1+.6*q)*q}
+ pool.add(shape,p.x+x*jit+near.x*.12*q,p.y+u*jit,p.z+z*jit+near.z*.12*q,X+A.x*k,(D.y+u*f)*v+up*rand(.6,1.2)+.7*q,Z+A.z*k,pick(colors),rand(s0,s1),rand(l0,l1))}}
+const B=(kind,o)=>({kind,pos:null,n:1,...o}),puffs=o=>{G.fx?.particles?.burst?.(o)},send=(o,p,n,k=1)=>{if(n<=0)return;if(!calm&&SOFT.has(o)){far(p);if(near.k>0){shy(o,p,n,k);return}}const a=o.size,b=o.size2;o.pos=p;o.n=Math.ceil(n);o.size=a*k;o.size2=b*k;puffs(o);o.size=a;o.size2=b};
 const spray=B('drop',{colors:GOO,size:.05,size2:.02,speed:4.4,dir:D,spread:.35,life:.5,gravity:13,drag:.8,stretch:1.8,glow:.12}),lint=B('puff',{colors:STUFF,size:.08,size2:.3,speed:1.3,dir:D,spread:.6,life:.38,gravity:-.2,drag:5,opacity:.65}),boom=B('puff',{colors:STUFF,size:.2,size2:.75,speed:3,life:.55,gravity:-.4,drag:5,jitter:.2,opacity:.7}),
  star=B('star',{colors:GOLD,size:.13,size2:.1,speed:4.6,dir:UP,spread:.7,life:.8,gravity:9,drag:1.4}),ring=B('ring',{colors:[0xffe39a],size:.15,size2:1.2,life:.24,glow:.8}),flash=B('glow',{colors:[0xffe9a8],size:.5,size2:.8,life:.1,glow:2}),
  earth=B('chunk',{colors:[0x5a3d24,0x7a5534,0x93693f],size:.1,size2:.06,speed:5.2,dir:UP,spread:.2,life:1.1,gravity:15,drag:.4,jitter:.28,bounce:true}),dust=B('puff',{colors:[0xb8a489,0x9d8a70],size:.22,size2:.95,speed:1.5,dir:UP,spread:.45,life:.9,gravity:-.3,drag:2.6,jitter:.3,opacity:.6}),
  chips=B('shard',{colors:WOOD,size:.13,size2:.09,speed:4.2,dir:D,spread:.4,life:1,gravity:14,drag:.5,jitter:.35,bounce:true}),gas=B('puff',{colors:[0x9fdc4a,0x7fbf3a,0xc4ec7a],size:.5,size2:1.7,speed:1.6,life:2.4,gravity:-.12,drag:1.6,jitter:.5,opacity:.42}),
  gold=B('spark',{colors:GOLD,size:.045,size2:.01,speed:2.6,dir:UP,spread:.35,life:.8,gravity:-1.2,drag:1.2,stretch:3,jitter:.4,glow:3}),wave=B('ring',{colors:[0xffe6a0],dir:UP,size:.6,size2:9,life:.7,glow:1.6}),
  arc=B('spark',{colors:[0xbfeaff,0xffffff,0x6fc4ff],size:.04,size2:.01,speed:6.5,life:.3,gravity:12,drag:1.5,stretch:9,jitter:.1,glow:4,bounce:true}),grind=B('spark',{colors:[0xffd27a,0xff9a3a],size:.035,size2:.01,speed:5,life:.35,gravity:12,drag:1.5,stretch:7,jitter:.15,glow:3}),ember=B('spark',{colors:[0xffb03a,0xff7a2a],size:.045,size2:.01,speed:1.8,dir:UP,spread:.4,life:.9,gravity:-1.6,drag:1,stretch:2,jitter:.4,glow:3});
+
+/** Clouds and spray before a nose: thinner, smaller, in two halves to the left and the right; under 1.2 m no cloud at all. */
+const SOFT=new Set([boom,lint,spray,gas,star,ring,flash]),vg=V();let calm=false;
+function shy(o,p,n,k){const q=near.k,cloud=o===boom||o===lint;if(cloud&&near.d<1.2)return;calm=true;n*=1-.5*q;k*=1-.4*q;
+ if(cloud||o===spray){const d=o.dir,s=o.spread,c=o.opacity;o.spread=.22;if(c)o.opacity=c*(1-.35*q);for(let i=0;i<2;i++){o.dir=vg.copy(away());send(o,p,n/2,k)}o.dir=d;o.spread=s;o.opacity=c}else send(o,p,n,k);calm=false}
 
 export function confetti(p,n=20,speed=6,up=3){fling(paper,CONF,take(n,far(p)),p,PARTY,.07,.115,speed,.85,up,2.4,3.8,.1)}
 export function streamers(p,n=6,speed=8,up=3.5){fling(paper,STREAM,take(n,far(p)),p,PARTY,.7,1.15,speed,.9,up,3,4.6,.15)}

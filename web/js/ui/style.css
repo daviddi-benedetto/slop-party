@@ -52,12 +52,14 @@
 .sp-btn:hover .sp-cap{transform:translateY(-.12rem);filter:brightness(1.04)}
 .sp-btn:active .sp-cap,.sp-btn.is-press .sp-cap{transform:translateY(calc(var(--d) - .06rem)) scale(1.012,.965);transition-duration:.04s;filter:brightness(.96)}
 [aria-disabled=true]{cursor:default!important}.sp-btn[aria-disabled=true]{filter:saturate(.2) opacity(.72)}.sp-btn[aria-disabled=true] .sp-cap{transform:translateY(.16rem)}
-/* the focus ring: thick amber with a dark edge, breathing; only for keys and pad (mouse has hover) */
-[data-nav=keys] [data-f]:focus::after{content:"";position:absolute;inset:-.42rem;border-radius:1.4rem;border:.22rem solid var(--amber);box-shadow:0 0 0 .1rem var(--ink-deep),inset 0 0 0 .1rem var(--ink-deep);pointer-events:none;animation:sp-ring .9s ease-in-out infinite alternate;z-index:3}
+/* the focus mark, the same on every screen: fat navy with a white line outside, and a small pop where it lands; only for keys and pad (mouse has hover).
+   A screen that draws its own takes border:var(--mark);box-shadow:var(--mark-edge);animation:sp-ring .13s var(--out) */
+:root{--mark:.32rem solid #24406b;--mark-edge:0 0 0 .14rem #fffdf6}
+[data-nav=keys] [data-f]:focus::after{content:"";position:absolute;inset:-.46rem;border-radius:1.4rem;border:var(--mark);box-shadow:var(--mark-edge);pointer-events:none;animation:sp-ring .13s var(--out);z-index:3}
 [data-nav=keys] .sp-btn:focus .sp-cap{transform:translateY(-.12rem)}
 [data-nav=keys] .sp-btn.is-press:focus .sp-cap{transform:translateY(calc(var(--d) - .06rem)) scale(1.012,.965)}
 [data-nav=keys] .sp-btn--lg:focus::after{border-radius:1.75rem}[data-nav=keys] .sp-btn--sm:focus::after{border-radius:1.05rem}
-@keyframes sp-ring{to{inset:-.55rem}}
+@keyframes sp-ring{from{transform:scale(1.035)}}
 
 /* ---- panel: a moulded cream tray with a pressed groove and four screws */
 .sp-panel{position:relative;padding:1.5rem 1.7rem 1.95rem;border-radius:1.6rem;background:radial-gradient(120% 80% at 22% 0,#fffaf0,transparent 60%),var(--cream);box-shadow:inset 0 .16rem 0 #fff,inset 0 -.3rem 0 var(--cream-lo),0 .5rem 0 var(--cream-side),0 .62rem 0 rgba(22,40,66,.3),0 1.4rem 2.6rem rgba(22,48,84,.34)}
@@ -77,7 +79,8 @@
 /* ---- rows: stepper, slider, toggle sit in a pressed-in channel */
 .sp-row{container-type:inline-size;position:relative;display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-height:3.3rem;padding:.25rem .5rem .25rem .95rem;border-radius:var(--r-m);background:#f6e2bb;box-shadow:inset 0 .14rem .16rem rgba(130,84,20,.24),0 .09rem 0 #fffdf6;cursor:pointer;transition:background .12s;user-select:none;-webkit-user-select:none}
 .sp-row:hover,[data-nav=keys] .sp-row:focus{background:#fbeccc}
-[data-nav=keys] .sp-row:focus::after{inset:-.2rem;border-radius:1.2rem;animation:none}
+[data-nav=keys] .sp-row:focus{background:#ffc65c}
+[data-nav=keys] .sp-row:focus::after{inset:-.3rem;border-radius:1.2rem}
 .sp-row-label{display:flex;align-items:center;gap:.4em;flex:0 4 auto;font-size:var(--t3);line-height:1.1;font-weight:600;white-space:nowrap}.sp-row-label .sp-ico{color:#a87832;font-size:.88em}.sp-row-label small{display:block;font-weight:500;font-size:var(--t1);line-height:1.15;color:var(--ink-soft);white-space:normal}
 .sp-row-ctl{display:flex;align-items:center;justify-content:flex-end;gap:.4rem;flex:0 1 auto;min-width:0}
 .sp-stepper .sp-row-ctl{justify-content:space-between}
@@ -161,5 +164,5 @@
 .sp-stagger>*{animation:sp-in .34s var(--pop) backwards}.sp-stagger>:nth-child(2){animation-delay:.045s}.sp-stagger>:nth-child(3){animation-delay:.09s}.sp-stagger>:nth-child(4){animation-delay:.135s}.sp-stagger>:nth-child(5){animation-delay:.18s}.sp-stagger>:nth-child(n+6){animation-delay:.22s}
 .sp-no{animation:sp-no .28s}
 @keyframes sp-in{from{transform:translateY(1.4rem) scale(.94);opacity:0}}@keyframes sp-outk{to{transform:translateY(.7rem) scale(.96);opacity:0}}@keyframes sp-drop{from{transform:translateY(-3.5rem) scale(.9);opacity:0}}@keyframes sp-fade{from{opacity:0}}
-@keyframes sp-no{20%{transform:translateX(-.35rem)}45%{transform:translateX(.3rem)}70%{transform:translateX(-.18rem)}}
+@keyframes sp-no{20%{translate:-.35rem 0}45%{translate:.3rem 0}70%{translate:-.18rem 0}}
 @media (prefers-reduced-motion:reduce){.sp-in,.sp-stagger>*,.sp-toast,.sp-card-shine::before,[data-f]::after{animation-duration:.01s!important;animation-delay:0s!important}}

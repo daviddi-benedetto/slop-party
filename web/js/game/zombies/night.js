@@ -1,7 +1,7 @@
 // The night: blue moonlight and warm lamps, never black. Gives every map its night sky, and runs the lamps: many glow, but only six real lights exist, and each person's picture borrows them for the lamps nearest to their eyes.
 // Lamps come from L.lamps=[{x,y,z,color,power:bool,room,i:candela?,r:metres?}]; a map without any gets ten lanterns on its walls. After every step lamp.k (0..1) says how bright that lamp is now: let the bulb follow it.
 import * as THREE from 'three';
-import {Z,G,bus} from './state.js';import {beforeView} from '../../fx/particles.js';import {LOOKS} from '../../fx/sky.js';import * as kit from '../../kit.js';import {clamp,smooth} from '../../util.js';
+import {Z,G,bus,standing} from './state.js';import {beforeView} from '../../fx/particles.js';import {LOOKS} from '../../fx/sky.js';import * as kit from '../../kit.js';import {clamp,smooth} from '../../util.js';
 const POOL=6,EYES=64,LAMPS=96,V3=THREE.Vector3;
 
 /* ---------- 1. The sky of each map at night ---------- */
@@ -35,7 +35,7 @@ function serve(seat){if(!Z.on||!pool||!lamps.length)return;const c=G.engine?.cam
  for(let i=0;i<use;i++){const s=N[i],p=pool[i];s.w+=(s.t-s.w)*(1-Math.exp(-9*dt));if(!s.l){p.intensity=0;continue}p.position.copy(s.l.p);p.color.copy(s.l.now);p.distance=s.l.r;p.intensity=s.l.i*s.l.k*smooth(s.w);p.updateMatrixWorld()}}
 
 /* ---------- 3. What the light says: power, rounds, trouble ---------- */
-const mood={t:9,flick:0,dip:0,kind:'normal',mix:0,power:0};const TINT={boss:[new THREE.Color(0xff5a34)],pinata:[0xff6fb0,0x4fd6d0,0xffd84a,0x9a8bff].map(c=>new THREE.Color(c))};
+const mood={t:9,flick:0,dip:0,kind:'normal',mix:0,power:0,gloom:0};const TINT={boss:[new THREE.Color(0xff5a34)],pinata:[0xff6fb0,0x4fd6d0,0xffd84a,0x9a8bff].map(c=>new THREE.Color(c))};
 /** Soft trembling, three times a second at most and never all lamps together: nobody at the sofa may get ill from it. */
 const wave=(l,t)=>.5+.5*Math.sin(t*9+l.seed*40)*Math.sin(t*5.3+l.seed*17);
 bus.on('z:flicker',e=>{mood.flick=Math.max(mood.flick,e?.t??1)});bus.on('z:roar',()=>{mood.flick=Math.max(mood.flick,1.6)});bus.on('z:slop',()=>{mood.dip=1});bus.on('z:trap',e=>{if(e.on)mood.dip=1});
@@ -44,22 +44,30 @@ bus.on('z:power',()=>{const known=Z.parts?.power&&new Set((Z.plan?.rooms||[]).ma
 bus.on('z:lit',e=>wake(null,l=>l.room===e.room));                          // power.js wakes the house room by room; lamps outside any room come at once
 /** The switch is thrown: lamps come on one after the other, away from the switch. */
 function wake(from,mine=()=>true){for(const l of lamps)if(l.power&&!l.want&&mine(l)){l.want=1;l.wait=from?Math.hypot(l.p.x-from.x,l.p.z-from.z)/24+l.seed*.25:l.seed*.35;l.age=0}}
+/** Lights out (z:twist 'dark', the whole round): the lamps go one after the other, moon and sky sink, the eyes burn. A lamp wakes up again when somebody stands near it and dies down behind them. */
+const HOLD=[6.5,11],folk=[];let sunk=false;
+function held(l){let d=99;for(const a of folk){const q=Math.hypot(a.pos.x-l.p.x,a.pos.z-l.p.z)+Math.max(0,Math.abs(a.pos.y+2-l.p.y)-4);if(q<d)d=q}return 1-smooth((d-HOLD[0])/(HOLD[1]-HOLD[0]))}
+/** Air, mist and reflections of the sky follow; at 0 everything is exactly as the map's sky asks. */
+function sink(g){const E=G.engine,F=E?.haze?.uniforms,s=E?.skyDef;if(!F||!s?.night)return;if(!g&&!sunk)return;sunk=g>0;F.get('uFog').value.set(s.fog?.color??s.horizon).multiplyScalar(1-.72*g);if(s.mist){F.get('uMistCol').value.set(s.mist.color??0x8fb0e8).multiplyScalar(.6*(1-.72*g))}
+ if(E.scene&&E.envK)E.scene.environmentIntensity=E.envK*(1-.6*g);const e=G.fx?.horde?.edge;if(e){e.eyes.value=1+1.1*g;e.rim.value.w=RIM*(1+.12*g);e.own.value=.05+.02*g}if(halo)halo.material.uniforms.uDark.value=g}
+const RIM=.62;
 /** How strong the round's opening swell is at second t: the lamps draw a breath, then rise above their usual strength and settle. */
 const swell=t=>t>2.4?0:t<.35?-.7*smooth(t/.35):t<.9?-.7+1.1*smooth((t-.35)/.55):.4*(1-smooth((t-.9)/1.5));
 export function step(dt){if(!lamps.length&&!pool)return;const t=G.time;mood.t+=dt;mood.flick=Math.max(0,mood.flick-dt);mood.dip=Math.max(0,mood.dip-dt*1.6);const tint=TINT[mood.kind];mood.mix=clamp(mood.mix+(tint?dt:-dt)/1.2,0,1);if(tint)mood.tint=tint;mood.power+=((Z.power?1:0)-mood.power)*(1-Math.exp(-1.4*dt));
- const sw=swell(mood.t),shake=Math.min(1,mood.flick*2);
+ const sw=swell(mood.t),shake=Math.min(1,mood.flick*2),out=Z.on&&Z.twist==='dark'&&mood.t>.8?1:0;mood.gloom=clamp(mood.gloom+(out?dt/2.2:-dt/1.4),0,1);const gl=mood.gloom,sky=smooth(gl);if(gl>0){folk.length=0;for(const a of G.actors)if(!a.horde&&standing(a))folk.push(a)}
  for(const l of lamps){if(l.want&&l.wait>0)l.wait-=dt;else if(l.want)l.age+=dt;
   let k=!l.want||l.wait>0?0:l.age<.9?smooth(l.age/.9)*(.35+.65*wave(l,l.age*2.4)):1;                                                  // a tube that wakes up stutters
   if(k){k*=1+sw-.55*shake*wave(l,t)-.4*mood.dip;if(l.candle)k*=.9+.1*Math.sin(t*7+l.seed*50)*Math.sin(t*3.1+l.seed*9);else if(l.seed<.12&&(t*.13+l.seed*31)%1<.09)k*=.45+.55*wave(l,t)}
+  if(gl>0){l.held+=(held(l)-l.held)*(1-Math.exp(-3.2*dt));const own=clamp(gl*1.9-l.seed*.9,0,1),die=own<1?smooth(own)*(.6+.4*wave(l,t)):1;k*=1-die*(1-l.held*.95)*.96}else l.held=1;      // each at its own moment, with one last tremble
   l.k=l.src.k=Math.max(0,k);l.now.copy(l.c);if(mood.mix>0&&mood.tint)l.now.lerp(mood.tint[(l.seed*97|0)%mood.tint.length],mood.mix*.6)}
- if(fill){const p=mood.power;fill.color.setHex(0x9a94ea).lerp(_w.setHex(0xffc792),p*.8);fill.intensity=.45+.35*p}
- G.engine?.nightMood?.(1+.3*Math.max(0,sw),1+.12*sw+.16*mood.power);glows()}
+ if(fill){const p=mood.power;fill.color.setHex(0x9a94ea).lerp(_w.setHex(0xffc792),p*.8);fill.intensity=(.45+.35*p)*(1-.6*sky)}
+ G.engine?.nightMood?.((1+.3*Math.max(0,sw))*(1-.35*sky),(1+.12*sw+.16*mood.power)*(1-.58*sky));sink(sky);glows()}
 
 /* ---------- 4. Halos: round every lamp, and in the eyes of far zombies ---------- */
 function makeHalo(){const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);const n=LAMPS+EYES*2;for(const k of['iP','iC'])g.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(THREE.DynamicDrawUsage));g.instanceCount=0;
- const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uPx:{value:.002}},
-  vertexShader:`attribute vec4 iP,iC;uniform float uPx;varying vec2 u;varying vec3 c;void main(){u=position.xy;vec4 q=viewMatrix*vec4(iP.xyz,1.);float z=max(-q.z,.01),s=abs(iP.w),k=1.;c=iC.rgb;
-   if(iP.w<0.){vec3 e=normalize(cameraPosition-iP.xyz);vec2 f=vec2(-sin(iC.a),-cos(iC.a));k=smoothstep(.05,.45,dot(e.xz,f))*smoothstep(6.,13.,z);float w=max(s,uPx*z*3.2);k*=mix(1.,.8,step(s,w));s=w;}   // eyes: only from the front, only far away, never smaller than three dots
+ const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uPx:{value:.002},uDark:{value:0}},
+  vertexShader:`attribute vec4 iP,iC;uniform float uPx,uDark;varying vec2 u;varying vec3 c;void main(){u=position.xy;vec4 q=viewMatrix*vec4(iP.xyz,1.);float z=max(-q.z,.01),s=abs(iP.w),k=1.;c=iC.rgb;
+   if(iP.w<0.){vec3 e=normalize(cameraPosition-iP.xyz);vec2 f=vec2(-sin(iC.a),-cos(iC.a));k=smoothstep(.05,.45,dot(e.xz,f))*smoothstep(mix(6.,1.5,uDark),mix(13.,5.,uDark),z)*(1.+.5*uDark);float w=max(s,uPx*z*3.2);k*=mix(1.,.8,step(s,w));s=w;}   // eyes: only from the front, only far away (near too when the lights are out), never smaller than three dots
    else{k=smoothstep(.5,2.5,z);q.xyz*=1.-min(.35/z,.5);s*=1.+z*.012;}
    c*=k;q.xy+=position.xy*s;gl_Position=k<.004?vec4(0.,0.,2.,1.):projectionMatrix*q;}`,
   fragmentShader:'varying vec2 u;varying vec3 c;void main(){float r=length(u);if(r>1.)discard;float a=1.-r;gl_FragColor=vec4(c*(exp(-r*r*14.)*.9+a*a*.22),1.);}'}));m.frustumCulled=false;m.renderOrder=6;m.name='night halos';m.visible=false;return m}
@@ -93,11 +101,11 @@ function putLanterns(){lanterns=new THREE.Group();lanterns.name='lanterns';const
 
 /* ---------- 6. The part ---------- */
 export function init(S){scene=S||G.scene;beforeView(serve)}
-export function start(){clearLamps();lights();if(!halo)halo=makeHalo();if(halo.parent!==scene)scene?.add(halo);const L=G.level;Object.assign(mood,{t:9,flick:0,dip:0,kind:'normal',mix:0,power:Z.power?1:0});
+export function start(){clearLamps();lights();if(!halo)halo=makeHalo();if(halo.parent!==scene)scene?.add(halo);const L=G.level;Object.assign(mood,{t:9,flick:0,dip:0,kind:'normal',mix:0,power:Z.power?1:0,gloom:0});sink(0);
  const list=L.lamps?.length?L.lamps:scene?putLanterns():[];
- lamps=list.slice(0,LAMPS).map((s,i)=>({src:s,p:new V3(s.x,s.y,s.z),c:new THREE.Color(s.color??0xffbe78),now:new THREE.Color(),i:s.i??15,r:s.r??13,halo:s.halo??.55,room:s.room,power:!!s.power,candle:!!s.candle,seed:(i*.618034+.13)%1,seen:[],want:s.power&&!Z.power?0:1,wait:0,age:9,k:0}));
+ lamps=list.slice(0,LAMPS).map((s,i)=>({src:s,p:new V3(s.x,s.y,s.z),c:new THREE.Color(s.color??0xffbe78),now:new THREE.Color(),i:s.i??15,r:s.r??13,halo:s.halo??.55,room:s.room,power:!!s.power,candle:!!s.candle,seed:(i*.618034+.13)%1,seen:[],want:s.power&&!Z.power?0:1,wait:0,age:9,k:0,held:1}));
  for(const l of lamps)l.now.copy(l.c);for(const s of G.seats){s.lamps=null;s.lampT=undefined}step(0)}
 function clearLamps(){lanterns?.traverse(m=>m.isInstancedMesh&&m.dispose());lanterns?.removeFromParent();lanterns=null;lamps=[];if(halo){halo.geometry.instanceCount=0;halo.visible=false}for(const p of pool||[])p.intensity=0}
-export function clear(){clearLamps();halo?.removeFromParent();dark();G.engine?.nightMood?.(1,1)}
+export function clear(){mood.gloom=0;sink(0);clearLamps();halo?.removeFromParent();dark();G.engine?.nightMood?.(1,1)}
 /** For tests: the lamps and lights as they are now. */
 export const peek=()=>({lamps,pool,fill,mood});export{serve as serveFor};

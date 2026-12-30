@@ -1,15 +1,17 @@
-// Powers you can see: toy-glass shield, bubble, capsule for fresh spawns, buddy drone, guard waves, card burst, healing plus signs, rampage flames.
+// Powers you can see: toy-glass shield, bubble, capsule for fresh spawns, buddy drone, guard waves, card burst, healing plus signs, rampage flames, and the gold crown over whoever is at match point.
 // In split screen the glass is moved before each person's picture (beforeView): round your own eyes for you, round your toy for the others.
 // Everything is pooled; one glass shader and one wave shader are shared by all actors. Drawing only, except the drone, which also shoots.
 import * as THREE from 'three';
 import * as k from '../kit.js';
+import {mergeGeometries} from '../../vendor/addons/BufferGeometryUtils.js';
 import {bus,clamp,damp,easeOutBack,rand,smooth,TAU} from '../util.js';
-import {G} from '../game/state.js';import {seatOf} from '../game/seats.js';import {sides,eyeNear,beforeView,eyeMask,level} from './particles.js';
+import {G} from '../game/state.js';import {seatOf} from '../game/seats.js';import {sides,eyeNear,eyeDist,beforeView,eyeMask,level} from './particles.js';
 import {playFn} from '../audio.js';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),{sin,cos,PI,min,max,abs,exp,hypot}=Math,UP=V(0,1,0);
 const v1=V(),v2=V(),v3=V(),v4=V(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),e1=new THREE.Euler(0,0,0,'YXZ'),m1=new THREE.Matrix4(),c1=new THREE.Color(),c2=new THREE.Color();
-let S=null,damage=null,CARD=null,now=0;                       // scene, combat.damage (loaded when it exists), own clock
+let S=null,damage=null,tough=null,CARD=null,now=0;                       // scene, combat.damage (loaded when it exists), own clock
 const burst=o=>G.fx.particles?.burst?.(o);
+let won=false;                                                  // the last knockout has fallen: no crown any more
 const RAR={common:0x41b86a,rare:0x2f7fea,epic:0xa858da};
 
 // ---- glass ---------------------------------------------------------------------------------------------------------
@@ -48,7 +50,8 @@ void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);float nv=dot(N,V
  else{float rim=smoothstep(.75,.95,vE);a=clamp(uBody+.3*F+rim*.35,0.,.96);o=mix(c,c*c,.6)*a*(.5+.6*max(dot(N,uSun),0.))+env*(.01+.14*F)+vec3(1.,.97,.9)*(win*.4+sp);}
  o+=(L+c)*.6*uFlash*(.25+F);float m=uFade;
  if(uB>=0.&&uK>.5&&uK<1.5){float h=sin(vL.x*17.+3.*sin(vL.y*9.))*sin(vL.y*15.+2.*sin(vL.z*11.));if(h*.5+.5<uB*5.)discard;}
- if(uIn>.5){float r=length(vC*vec2(.92,1.));m*=mix(.035,.62,smoothstep(.5,1.25,r))+min(vG,1.)*(.05+.2*smoothstep(.7,.85,vE));}
+ if(uIn>.5){float r=length(vC*vec2(.92,1.));if(uK<.5){o=mix(o,dot(o,vec3(.45,.75,.3))*vec3(.86,1.14,1.32)+vec3(.1,.13,.15)*a,.8);m*=.5*smoothstep(.62,1.25,r)+min(vG,1.)*(.03+.2*smoothstep(.7,.85,vE));if(uB>=0.)m*=1.-smoothstep(0.,.18,uB);}   // red also means "I am being hurt": your own glass is pale, only the others see your colour
+  else m*=mix(.035,.62,smoothstep(.5,1.25,r))+min(vG,1.)*(.05+.2*smoothstep(.7,.85,vE));}
  o*=m;a*=m;if(a<.003)discard;gl_FragColor=vec4(o,a);
  #ifdef USE_FOG
  float ff=smoothstep(fogNear,fogFar,vFogDepth);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*a,ff);
@@ -77,6 +80,14 @@ function addHit(m,dir){const h=m.material.uniforms.uH.value;let o=h[0];for(const
 // ---- small solid toys (instanced): plus, bolt, flame, star, crystal, card -------------------------------------------------
 const T={},CAP=110,pops=[];
 const gem=(c,g,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.3,emissive:c,emissiveIntensity:g,...o});
+/** A chubby toy crown, .35 m wide: a fat rolled rim, five rounded points with a ball on each, three big gems. */
+function crownGeo(){const g=[],put=(q,c,x=0,y=0,z=0,ry=0)=>{q=q.index?q.toNonIndexed():q;for(const n in q.attributes)if(n!=='position'&&n!=='normal')q.deleteAttribute(n);q.rotateY(ry).translate(x,y,z);c1.set(c);const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([c1.r,c1.g,c1.b],i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));g.push(q)};
+ const N=60,H=8,P=[],I=[],wall=(t,h,o)=>{const top=.1+.105*(.5+.5*cos(t*5))**1.5,y=h*top,r=.15+y*.17+o;P.push(sin(t)*r,y,cos(t)*r)};for(const o of[.016,-.016])for(let i=0;i<=N;i++)for(let j=0;j<=H;j++)wall(i/N*TAU,j/H,o);
+ const W=H+1,L=(N+1)*W;for(let i=0;i<N;i++){for(let j=0;j<H;j++){const a=i*W+j,b=a+W;I.push(a,b,a+1,b,b+1,a+1,L+a,L+a+1,L+b,L+b,L+a+1,L+b+1)}const a=i*W+H,b=a+W;I.push(a,b,L+a,b,L+b,L+a)}
+ const w=new THREE.BufferGeometry();w.setAttribute('position',new THREE.Float32BufferAttribute(P,3));w.setIndex(I);w.computeVertexNormals();put(w,0xffffff);put(new THREE.TorusGeometry(.155,.026,12,48).rotateX(PI/2),0xffffff);put(new THREE.TorusGeometry(.172,.011,8,48).rotateX(PI/2),0xffffff,0,.075);
+ for(let i=0;i<5;i++){const t=i*TAU/5;put(new THREE.SphereGeometry(.029,14,10),0xffffff,sin(t)*.187,.222,cos(t)*.187);put(new THREE.SphereGeometry(.024,14,10).scale(1,1,.6),i%2?0x2f8bff:0xe8323c,sin(t+PI/5)*.17,.036,cos(t+PI/5)*.17,t+PI/5)}return mergeGeometries(g)}
+/** For looking at it alone (view.html?kind=obj&file=fx/auras.js&fn=crownModel). */
+export const crownModel=()=>new THREE.Mesh(crownGeo(),gem(0xffc02e,.32,{roughness:.22,metalness:.35,vertexColors:true}));
 function buildToys(){const x=.075,y=.24,plus=[[-x,-y],[x,-y],[x,-x],[y,-x],[y,x],[x,x],[x,y],[-x,y],[-x,x],[-y,x],[-y,-x],[-x,-x]];
  const bolt=[[.06,.3],[-.16,-.03],[-.02,-.03],[-.08,-.3],[.16,.06],[.02,.06],[.13,.3]];
  const fl=k.lathe([[0,-.2],[.1,-.18],[.165,-.09],[.16,.02],[.11,.13],[.05,.24],[.015,.33],[0,.36]],24),p=fl.attributes.position;for(let i=0;i<p.count;i++){const t=max(0,p.getY(i)+.05);p.setX(i,p.getX(i)+t*t*.55)}fl.computeVertexNormals();
@@ -84,11 +95,12 @@ function buildToys(){const x=.075,y=.24,plus=[[-x,-y],[x,-y],[x,-x],[y,-x],[y,x]
  const cr=k.lathe([[0,-.05],[.13,-.05],[.17,.45],[0,1]],6).toNonIndexed();cr.computeVertexNormals();
  const cardB=k.bake(k.group(k.mesh(k.rbox(.42,.6,.035,.05),k.matte(0)))).children[0].geometry,face=k.bake(k.group(k.mesh(k.rbox(.34,.52,.05,.035),k.matte(0)))).children[0].geometry;
  const st=k.extrude(k.star(.24,.125),.07,.035,3),cs=k.extrude(k.star(.13,.065),.07,.012,2);
- const def={plus:[k.extrude(plus,.07,.035,3),gem(0x18a848,.3)],bolt:[k.extrude(bolt,.06,.025,2),gem(0xffb300,.45)],flame:[fl,gem(0xffffff,0,{vertexColors:true})],star:[st,gem(0xffffff,0,{emissiveIntensity:0})],
+ const crownG=crownGeo(),crownM=gem(0xffc02e,.32,{roughness:.22,metalness:.35,vertexColors:true}),crownX=new THREE.MeshBasicMaterial({color:0xffc84a,transparent:true,opacity:.35,depthWrite:false,depthFunc:THREE.GreaterDepth,fog:false});
+ const def={crown:[crownG,crownM],crownX:[crownG.clone(),crownX],plus:[k.extrude(plus,.07,.035,3),gem(0x18a848,.3)],bolt:[k.extrude(bolt,.06,.025,2),gem(0xffb300,.45)],flame:[fl,gem(0xffffff,0,{vertexColors:true})],star:[st,gem(0xffffff,0,{emissiveIntensity:0})],
   crystal:[cr,new THREE.MeshStandardMaterial({color:0x8fd2ff,roughness:.12,metalness:0,emissive:0x2a8fe0,emissiveIntensity:.55,flatShading:true})],card:[cardB,k.plastic(k.C.cream).clone()],face:[face,new THREE.MeshPhysicalMaterial({roughness:.35,clearcoat:.6})],cstar:[cs,gem(0xffd257,.35)]};
  // flames and stars take their colour per instance and glow in that same colour
  for(const n of['flame','star'])def[n][1].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`totalEmissiveRadiance+=diffuseColor.rgb*${n==='flame'?'.9':'.25'};`)};
- for(const n in def){const m=new THREE.InstancedMesh(def[n][0],eyeMask(def[n][1]),CAP);m.who=new THREE.InstancedBufferAttribute(new Float32Array(CAP),1).setUsage(THREE.DynamicDrawUsage);def[n][0].setAttribute('aWho',m.who);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.setColorAt(0,c1.set(0xffffff));m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;m.castShadow=n==='crystal';m.receiveShadow=false;S.add(m);T[n]=m}
+ for(const n in def){const m=new THREE.InstancedMesh(def[n][0],eyeMask(def[n][1]),CAP);m.who=new THREE.InstancedBufferAttribute(new Float32Array(CAP),1).setUsage(THREE.DynamicDrawUsage);def[n][0].setAttribute('aWho',m.who);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.setColorAt(0,c1.set(0xffffff));m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;m.castShadow=n==='crystal'||n==='crown';m.receiveShadow=false;if(n==='crownX')m.renderOrder=8;S.add(m);T[n]=m}
  for(let i=0;i<96;i++)pops.push({on:false,kind:'plus',pos:V(),vel:V(),t:0,life:1,delay:0,size:1,color:0xffffff,spin:0,yaw:0,roll:0,g:0,drag:0,face:true,tilt:0,a:null,eye:0})}
 /** Draw one toy this frame. */
 function put(kind,pos,q,s,color=0xffffff,sy=s,eye=0){const m=T[kind];if(m.count>=CAP)return;m1.compose(pos,q,v4.set(s,sy,s));m.setMatrixAt(m.count,m1);m.who.array[m.count]=eye;m.setColorAt(m.count++,c1.set(color))}
@@ -174,7 +186,7 @@ function stepDrone(a,F,d,i,n,dt){const s=now*2.2/1.6+i*TAU/n+a.id,yaw=a.yaw,fx=-
  u.rotor.rotation.y+=dt*38;u.gun.position.z=-.06+d.fire*.05;const bl=d.blink<0?.12:1+d.fire*.15;u.eye.scale.set(1,bl,1)}
 function droneFire(a,d,b){d.fire=1;v1.set(-sin(d.yaw)*.2,-.11,-cos(d.yaw)*.2).add(d.pos);const from=v1.clone(),to=chest(b,V()),dir=to.clone().sub(from).normalize();
  bus.emit('tracer',{from,to,def:DRONE,a,drone:true});burst({pos:from,n:4,colors:[0xc9f5ff,0x59dcff],kind:'spark',size:.07,speed:4,dir,spread:.35,life:.14,glow:2});
- damage?.(b,DRONE.damage,{a,def:DRONE,pos:to,dir,head:false,melee:false,kind:'drone'});
+ damage?.(b,DRONE.damage*(tough?.(b,240)??1),{a,def:DRONE,pos:to,dir,head:false,melee:false,kind:'drone'});
  playFn(v=>v.tone({type:'square',f:1500,f2:520,t:.07,g:.11,lp:3800}).tone({type:'triangle',f:760,f2:240,t:.09,g:.22}).noise({f:4200,t:.025,g:.12}),{pos:a.isMe?null:from,vol:a.isMe?.5:.7})}
 
 // ---- per-actor kit ----------------------------------------------------------------------------------------------------
@@ -203,8 +215,8 @@ function shieldUp(a){const f=kitOf(a);f.sOn=true;f.sT=0;f.sBreak=-1;const p=a.po
 function frostRing(p,r){for(let i=0,N=level()<1?20:30;i<N;i++){const t=i/N*TAU+rand(.15),far=i%3,q=r*(far===0?.93:far===1?.66:.4)*rand(.93,1.05),x=p.x+cos(t)*q,z=p.z+sin(t)*q,y=G.world?.ground?.(x,p.y+1,z)??p.y;if(abs(y-p.y)>1.6)continue;
   pop('crystal',x,y-.04,z,{life:rand(1.1,1.5),delay:q/r*.2,size:rand(.75,1.2)*(far?.72:1),yaw:-t+PI/2,tilt:.34,face:false})}
  for(let i=0;i<14;i++){const t=i/14*TAU;burst({pos:v1.set(p.x+cos(t)*r*.55,p.y+.2,p.z+sin(t)*r*.55),n:2,colors:[0xffffff,0xd9f3ff],kind:'puff',size:.3,size2:.7,speed:3,dir:v2.set(cos(t),.25,sin(t)),spread:.25,life:.6,drag:3})}}
-function shieldDown(a){const f=kits.get(a);if(!f?.sOn)return;f.sOn=false;f.sBreak=0;f.sVel.copy(a.vel).multiplyScalar(.6);sitShield(f,f.sIn&&G.seats.length<2);const p=f.shield.position;
- for(let i=0;i<4;i++)burst({pos:v1.set(p.x-sin(a.yaw+(i-1.5)*.6)*1.05,p.y,p.z-cos(a.yaw+(i-1.5)*.6)*1.05),n:a.isMe?2:4,colors:[a.team,0xffffff],kind:'shard',size:.07,speed:3,spread:.9,life:.6,gravity:9,bounce:true,glow:.6})}
+function shieldDown(a){const f=kits.get(a);if(!f?.sOn)return;f.sOn=false;f.sBreak=0;f.sVel.copy(a.vel).multiplyScalar(.6);sitShield(f,f.sIn&&G.seats.length<2);
+ for(const r of sides(a))if(!r.me||!a.alive)for(let i=0;i<4;i++)burst({eye:r.eye,pos:v1.set(a.pos.x-sin(a.yaw+(i-1.5)*.6)*1.05,a.pos.y+a.height*.53,a.pos.z-cos(a.yaw+(i-1.5)*.6)*1.05),n:4,colors:[a.team,0xffffff],kind:'shard',size:.07,speed:3,spread:.9,life:.6,gravity:9,bounce:true,glow:.6})}
 function bubblePop(f,pos){const a=f.a;f.bOn=false;f.bBreak=0;sitBubble(f,alone(a));const c=f.bubble.position,r=f.bubble.scale.x;for(let i=0;i<22;i++){const u=rand(-1,1),t=rand(TAU),h=Math.sqrt(1-u*u);v2.set(h*cos(t),u,h*sin(t));v1.copy(c).addScaledVector(v2,r);burst({pos:v1,n:1,colors:[0xd8f6ff,0xffffff,a.team,0xffc9ef],kind:'drop',size:.1,speed:3.2,dir:v2,spread:.15,life:.5,gravity:8})}
  burst({pos:c,n:1,colors:[0xffffff],kind:'ring',size:r*1.2,size2:r*3,speed:0,life:.22,glow:1.2});playFn(v=>v.tone({f:420,f2:1700,t:.06,g:.4}).noise({type:'highpass',f:3500,t:.05,g:.25}).tone({f:900,f2:300,t:.12,g:.2,delay:.05}),{pos:a.isMe?null:a.pos,vol:.9})}
 function cardBurst(a,id){const r=CARD?.(id)?.rarity,c=RAR[r]||RAR.rare,p=a.pos;wave('ring',p,2.4,{life:.55,h:.65,color:c,a});wave('ring',p,1.7,{life:.5,h:.45,color:0xffd257,delay:.12,a});
@@ -217,7 +229,7 @@ function healPlus(a,n){for(const r of sides(a)){const me=r.me&&a.alive,eye=r.eye
 /** Second Wind: a lethal hit that did not kill. A gold ring, a spray of stars and one big plus. */
 function secondWind(a){wave('ring',a.pos,3.6,{life:.5,h:1,a});healPlus(a,3);for(let i=0;i<8;i++){const t=i/8*TAU;pop('star',cos(t)*.6,a.height*.6,sin(t)*.6,{a,life:.7,size:.65,color:0xffc53a,vx:cos(t)*3,vz:sin(t)*3,vy:1.4,drag:3,spin:5})}}
 
-const steps={shield(a,f,dt){const m=f.shield,u=m.material.uniforms;if(f.sBreak>=0){f.sBreak+=dt;u.uB.value=f.sBreak;f.sOff.addScaledVector(f.sVel,dt);if(f.sBreak>.8){f.sBreak=-1;m.visible=false}}
+const steps={shield(a,f,dt){const m=f.shield,u=m.material.uniforms;if(f.sBreak>=0){f.sBreak+=dt;u.uB.value=f.sBreak;f.sOff.addScaledVector(f.sVel,dt);if(f.sBreak>(f.sIn&&G.seats.length<2?.2:.8)){f.sBreak=-1;m.visible=false}}
   if(f.sOn){f.sT+=dt;const e=mineView(a)?seatOf(a)?.camera:null;f.sIn=!!e;f.sOff.set(0,0,0);u.uB.value=-1;u.uT.value=f.sT;m.visible=true;u.uCol.value.set(a.team);
    if(e){f.pOwn.copy(e.position);f.qOwn.copy(e.quaternion)}f.pBody.set(a.pos.x,a.pos.y+a.height*.53,a.pos.z);f.qBody.setFromEuler(e1.set(clamp(a.pitch,-.5,.5)*.5,a.yaw,0));
    // last third of a second: tiles blink, so both sides can read that it is about to go
@@ -247,10 +259,16 @@ const steps={shield(a,f,dt){const m=f.shield,u=m.material.uniforms;if(f.sBreak>=
    if(f.emp>.05){if(!me){const t=now*4,z=(.55+.08*sin(now*14))*f.emp;v1.set(a.pos.x+cos(a.yaw)*.45-sin(a.yaw)*.45,a.pos.y+a.height*.62,a.pos.z-sin(a.yaw)*.45-cos(a.yaw)*.45);q1.setFromEuler(e1.set(0,t,0));put('star',v1,q1,z,0xffb52e,z,eye)}
     else{const c=seatOf(a).camera,z=(.16+.03*sin(now*14))*f.emp;v1.set(.42,-.17+.01*sin(now*6),-1).applyQuaternion(c.quaternion).add(c.position);q1.copy(c.quaternion).multiply(q2.setFromAxisAngle(UP,now*4));put('star',v1,q1,z,0xffb52e,z,eye)}}}
   if(f.fe<0)f.fe=(a.isMe?.16:.13)/max(1,n);if(f.ae<0)f.ae=.09},
+ /** Match point: a gold crown turns over that toy, through walls too, until the match is decided. You wear yours for the others. */
+ crown(a,f,dt){const on=!won&&a.alive&&G.phase==='play'&&G.match?.point&&(G.match.points?.includes(a)||G.match.point===a);f.kg=damp(f.kg||0,on?1:0,on?7:14,dt);if(!on&&f.kg<.03){f.kg=0;return}
+  const s=max(.01,easeOutBack(min(1,f.kg)))*max(1,.75+.25*a.scale),y=a.pos.y+a.height+.36*a.scale+.035*sin(now*2.4)+(1-f.kg)*.8;q1.setFromEuler(e1.set(.1*sin(now*1.7),now*1.3,.1*cos(now*1.7)));v1.set(a.pos.x,y,a.pos.z);
+  f.kt=(f.kt||0)-dt;for(const r of sides(a)){if(r.me)continue;const d=eyeNear(v1)?.position.distanceTo(v1)||0,z=s*clamp(d/16,1,2.2);v1.y=y+(z-s)*.1;put('crown',v1,q1,z,0xffffff,z,r.eye);put('crownX',v1,q1,z,0xffffff,z,r.eye);   // far away it grows a little, so you still find it
+   if(f.kt<0)burst({pos:v2.set(a.pos.x+rand(-.3,.3),y+rand(-.1,.25),a.pos.z+rand(-.3,.3)),eye:r.eye,n:1,colors:[0xffd257,0xfff1c4],kind:'spark',size:.045,size2:.01,speed:.5,dir:UP,spread:.6,life:.8,gravity:.8,drag:1,stretch:0,glow:2})}
+  if(f.kt<0)f.kt=.16},
  // growing or shrinking answers with a big visible change around you
  size(a,f){if(!a.alive)return;const d=a.scale-f.scale;if(abs(d)<.02)return;const up=d>0;f.scale=a.scale;if(f.fresh)return;wave('ring',a.pos,up?3.4:1.5,{life:.5,h:up?.8:.35,color:a.team,a});burst({pos:v1.set(a.pos.x,a.pos.y+(up?.2:a.height),a.pos.z),n:up?22:14,colors:[0xfff1d6,0xffffff,a.team],kind:'puff',size:.25,size2:up?.8:.35,speed:up?5:2.5,dir:UP,spread:up?1:.6,life:.6,drag:3});if(up)seatOf(a)?.rig?.shake?.(.4)}};
 
-export function init(scene){S=scene;beforeView(glassFor);import('../game/combat.js').then(m=>damage=m.damage).catch(()=>{});import('../game/stats.js').then(m=>CARD=m.cardById).catch(()=>{});
+export function init(scene){S=scene;beforeView(glassFor);import('../game/combat.js').then(m=>{damage=m.damage;tough=m.tough}).catch(()=>{});import('../game/stats.js').then(m=>CARD=m.cardById).catch(()=>{});
  shell=shellGeo();ballG=glassGeo(new THREE.IcosahedronGeometry(1,24));
  const dome=[];for(let i=0;i<=14;i++){const t=i/14*PI/2;dome.push([cos(t),sin(t)])}const L=(s,lip)=>glassGeo(k.lathe([...(s>0?[[1.045,lip-.01],[1.06,lip+.02],[1.05,lip+.055],[1.005,lip+.065]]:[[1.05,-.075],[1.075,-.05],[1.075,-.01],[1.03,.005]]),...dome.slice(1).map(([r,y])=>[max(r,.0001),s*(y*.98+.06)])].sort((a,b)=>a[1]-b[1]),48),y=>abs(y)<.085?1:0);capT=L(1,.005);capB=L(-1,0);
  buildToys();buildWaves();
@@ -261,10 +279,12 @@ export function init(scene){S=scene;beforeView(glassFor);import('../game/combat.
  bus.on('heal',e=>{if(!e.a)return;const f=kitOf(e.a);if(e.wind)secondWind(e.a);else f.heal+=e.amount||0});
  bus.on('card',e=>{const a=e.a;if(!a||!e.id)return;if(a.alive)cardBurst(a,e.id);else kitOf(a).pend=e.id});
  bus.on('spawn',e=>{const a=e.a;if(!a)return;const f=kitOf(a);f.scale=a.scale;f.fresh=f.arrive=true;f.healT=.5;f.heal=0;if(f.pend){f.pendT=.35}});
+ bus.on('finalko',()=>won=true);for(const n of['matchpoint','levelready','countdown','menu'])bus.on(n,()=>won=false);
  bus.on('ko',e=>{const f=kits.get(e.v);if(f){shieldDown(e.v);f.pendT=0}});
- // big toys shake the floor, small ones skitter
- bus.on('step',e=>{const a=e.a,p=a?.pos;if(!p)return;if(a.scale>1.2)burst({pos:p,n:4,colors:[0xe9dcc3,0xd3c3a4],kind:'puff',size:.16,size2:.45,speed:2.2,dir:UP,spread:.95,life:.4,drag:4});else if(a.scale<.8&&a.sprint)burst({pos:p,n:1,colors:[0xfff1d6],kind:'puff',size:.07,size2:.16,speed:1,dir:UP,spread:.6,life:.3,drag:3})});
- bus.on('land',e=>{const a=e.a;if(a?.scale>1.2&&(e.speed||0)>4){wave('ring',a.pos,1.6+min(2,e.speed*.12),{life:.38,h:.28,color:0xe6d5b3,color2:0xfff6e4})}});
+ // big toys shake the floor, small ones skitter: in the colours of the ground (trails.js); in water the rings answer
+ const under=p=>G.fx.trails?.groundAt?.(p);
+ bus.on('step',e=>{const a=e.a,p=a?.pos;if(!p||a.scale>=.8&&a.scale<=1.2||eyeDist(p)>35)return;const L=under(p);if(L?.wet)return;if(a.scale>1.2)burst({pos:p,n:4,colors:L?.puff||[0xe9dcc3,0xd3c3a4],kind:'puff',size:.16,size2:.45,speed:2.2,dir:UP,spread:.95,life:.4,drag:4});else if(a.sprint)burst({pos:p,n:1,colors:L?.puff||[0xfff1d6],kind:'puff',size:.07,size2:.16,speed:1,dir:UP,spread:.6,life:.3,drag:3})});
+ bus.on('land',e=>{const a=e.a;if(a?.scale>1.2&&(e.speed||0)>4){const L=under(a.pos);if(L?.wet)return;wave('ring',a.pos,1.6+min(2,e.speed*.12),{life:.38,h:.28,color:L?.roll.getHex()??0xe6d5b3,color2:L?.puff[1]??0xfff6e4})}});
  bus.on('levelready',e=>{const s=(e.level||G.level)?.sky?.sun;if(s){const az=(s.az??40)*PI/180,el=(s.el??40)*PI/180;SUN.set(sin(az)*cos(el),sin(el),cos(az)*cos(el))}warmUp()})}
 /** Every frame after the camera, so your own shield sits exactly on your eyes. */
 export function update(dt){if(!S)return;if(warm)warmEnd();now+=dt;for(const n in T)T[n].count=0;

@@ -262,7 +262,7 @@ export class Puppet{
   this.hurt=.16+s*.08;if(!ev.dir)return;const c=cos(this.yaw+this.off),n=sin(this.yaw+this.off),x=ev.dir.x*c-ev.dir.z*n,z=ev.dir.x*n+ev.dir.z*c;
   R.w.hit(x,z,(ev.dmg||10)*(ev.melee?1.25:1),{head:ev.head,scale:a.scale||1});this.sv[SQ]-=1.8*s;this.sv[LX]-=1.2*s;this.sv[LY]+=2.2*s;this.sv[AY]+=1.6*s;this.sv[EX]+=z*5*s;this.sv[EZ]-=x*5*s}
  shot(def){const k=min(def?.kick??.8,3);this.sv[KZ]=min(this.sv[KZ]+1.6+k*1.5,7);this.sv[KP]=min(this.sv[KP]+3+k*4.2,17);this.rig?.w.recoil(k);if(k>1.3)this.sv[SQ]-=k*.5}
- swing(def){const m=def?.melee;const M=this.a.melee;this.sw={t:0,d:max(.12,M?.dur||m?.time||.42),style:m?.style||'knife',alt:M?.side?M.side<0:!this.lastAlt};this.lastAlt=this.sw.alt}
+ swing(def){const m=def?.melee;const M=this.a.melee;this.sw={t:0,d:max(.12,M?.dur||m?.time||.42),style:m?.style||'knife',k:1,alt:M?.side?M.side<0:!this.lastAlt};if(!m&&this.a.weapon?.def?.cls==='staff'){this.sw.style=this.sw.alt?'slash':'slam';this.sw.k=1.4}this.lastAlt=this.sw.alt}      // no pocket knife for a wizard: the staff itself, over the top or across. k: faster, the blow lands at .3 like the rules say
  land(sp){const w=this.rig?.w;this.sv[SQ]-=clamp(sp*.62,1,9);this.sv[HX]-=clamp(sp*.4,0,5);if(w&&sp>9)w.stumble=max(w.stumble,min(.7,(sp-7)*.06));this.sv[LY]+=clamp(sp*.2,0,2.5);this.sv[AY]+=clamp(sp*.12,0,1.5);this.flipT=9}
  jump(n){this.sv[SQ]+=3.6;if(n>1){this.flipT=0;this.flipAx=n>2?1:0}}
 
@@ -307,7 +307,7 @@ export class Puppet{
   // --- hips and chest
   const H=HOLD[def?.cls]||HOLD.pistol,sw=this.sw,gunless=!def,low=man?(cr*.35+sl*.43+dn*.44+amp*(.045+cr*-.03)*(1-sl)+clamp(-sq,0,.32)*.6+(.006+br*.004)*idle)*man/.73:cr*.21+sl*.17+dn*.3,pitch=clamp(a.pitch,-1.35,1.35),armed=gunless||win||clap?0:1;
   let tw=H.twist*armed*(1-sl*.3),swg=0,sp=0;if(sw){const mt=a.melee?.t??-1;sw.t=mt>sw.t?mt:sw.t+dt/sw.d;if(sw.t>=1){this.sw=null}else swg=1}
-  if(swg){const u=sw.t,k=sin(min(1,u*1.15)*PI);tw+=(sw.style==='slam'?0:sw.style==='stab'?-.7:sw.style==='knife'?-1.05:1.15*(sw.alt?1:-1)*cos(smooth(u*1.4)*PI))*k;sp=sw.style==='slam'?(.42-1.05*smooth((u-.26)/.24))*smooth(u/.15)*(1-smooth((u-.65)/.35)):-.24*k;if(sw.style==='slam'&&u>.45&&!sw.hit){sw.hit=1;this.sv[SQ]-=4.5}}
+  if(swg){const u=min(1,sw.t*sw.k),k=sin(min(1,u*1.15)*PI);tw+=(sw.style==='slam'?0:sw.style==='stab'?-.7:sw.style==='knife'?-1.05:1.15*(sw.alt?1:-1)*cos(smooth(u*1.4)*PI))*k;sp=sw.style==='slam'?(.42-1.05*smooth((u-.26)/.24))*smooth(u/.15)*(1-smooth((u-.65)/.35)):-.24*k;if(sw.style==='slam'&&u>.45&&!sw.hit){sw.hit=1;this.sv[SQ]-=4.5}}
   const hp=p.hips;hp.position.y=rest.hips.y+bob-low+air*.02;hp.position.x=rest.hips.x-w.Z[1]*.16;hp.position.z=rest.hips.z+w.X[1]*.16;hp.rotation.set(0,clamp(-off,-1.4,1.4)*.92+tw+s1*.13*amp,-s1*.1*amp);const by=clamp(pitch*.24,-.3,.3)-cr*.3+(over&&!win?clap?-.06:-.2:0)+(a.shield?.on?-.12:0)-dn*(.12+.05*sin(t*1.7));p.body.rotation.set((by+sp)*.6+rx*.6+abs(c1)*.05*amp+w.rx(1),0,rz*.6+sin(t*1.1+this.seed)*.018*idle+w.rz(1));w.chest(p.chest,(by+sp)*.4+w.rx(2),w.twist,w.rz(2)+s1*.05*amp);const bs=1+br*.012*idle;const bq=1-cr*.14;p.body.scale.set(bs*(1+cr*.05),bq,bs*(1+cr*.05));{const y=1+w.crown,x=1/sqrt(y)/(1+cr*.05);p.head.scale.set(x,y/bq,x)}p.head.position.y=rest.head.y+w.neck*.6;
   // --- legs
   if(man){const u0=ph/TAU-.5+du*.5,A1=man*.5,A2=man*.5-.1,cl=cos(r.rotation.x-fx),sl_=sin(r.rotation.x-fx),hy=man+hp.position.y-rest.hips.y,far2=A1+A2-.0005;
@@ -340,7 +340,7 @@ export class Puppet{
   if(slump&&!H.up){up-=.8;gy-=.06}
   if(eq<1){up-=(1-eq)*1.3;gy-=(1-eq)*.12}
   if(a.shield?.on){gx2+=.08;gy-=.1;up+=.7*(H.up?0:1)}
-  if(swg&&sw.style!=='knife'){const u=sw.t,w=smooth(u/.22)*(1-smooth((u-.7)/.3)),f=sw.style==='slam'?smooth((u-.26)/.26):smooth((u-.12)/.36);if(sw.style==='slam'){up+=w*(1.35-f*2.75);gy+=w*(.45-f*.55);gz2-=w*f*.14}else if(sw.style==='stab'){up-=w*1.05;gz2+=w*(.2-f*.5);gx2-=w*.1}else{const s=sw.alt?1:-1;up-=w*.95;gyaw+=w*s*(1.5-f*3);roll+=w*s*1.2;gx2+=w*s*(-.12+f*.05)-(w*.12);gz2-=w*.1;gy+=w*.08}}
+  if(swg&&sw.style!=='knife'){const u=min(1,sw.t*(sw.style==='slam'?sw.k:1)),w=smooth(u/.22)*(1-smooth((u-.7)/.3)),f=sw.style==='slam'?smooth((u-.26)/.26):smooth((u-.12)/.36);if(sw.style==='slam'){up+=w*(1.35-f*2.75);gy+=w*(.45-f*.55);gz2-=w*f*.14}else if(sw.style==='stab'){up-=w*1.05;gz2+=w*(.2-f*.5);gx2-=w*.1}else{const s=sw.alt?1:-1;up-=w*.95;gyaw+=w*s*(1.5-f*3);roll+=w*s*1.2;gx2+=w*s*(-.12+f*.05)-(w*.12);gz2-=w*.1;gy+=w*.08}}
   v.set(gx2,gy,gz2).applyQuaternion(q);v.y+=.29;if(pitch<0)v.z-=min(.12,-pitch*.12);const hand=p.hand;if(win)v.set(.34+wide*.12,.56-.2*pump-wide*.12,-.12-.1*max(0,-pump));hand.position.copy(v);q.multiply(q2.setFromEuler(e.set(up,gyaw,roll,'YXZ')));hand.quaternion.copy(q);R.gun.scale.setScalar(armed||win?max(.01,smooth(eq*2.2)):.01);R.gun.visible=!gunless;
   if(R.gunT!==(def?guns.get(def.id):null)||def&&!R.gunT)R.setGun(def);
   // --- paws: on the weapon, or doing what the body does

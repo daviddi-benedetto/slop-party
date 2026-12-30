@@ -23,9 +23,10 @@ const nope=(a,why)=>{if(a.isMe&&!a.bot)bus.emit('z:nope',{a,why})};      // a bo
 
 const worth=v=>v.def?.tickets??1;
 /** What this person did to this zombie: when it last paid, how many hits it paid, damage done. */
-const debt=(v,a)=>{const m=v.paid||={};return m[a.id]||={at:-9,soft:-9,n:0,dmg:0,a}};
+const debt=(v,a)=>{const m=v.paid||={};return m[a.id]||={at:-9,soft:-9,n:0,dmg:0,bump:false,a}};
 function onHit({a,v,dmg,killed,kind,pos}){if(!Z.on||!v?.horde||a?.side!==TEAM)return;const d=debt(v,a),soft=SOFT.has(kind);d.dmg+=dmg;
- if(killed||kind==='trap'||OWN.has(kind))return;                                                       // the last hit is paid as a knockout
+ if(killed||kind==='trap'||OWN.has(kind)||kind==='bump'&&d.bump)return;if(kind==='bump')d.bump=true;          // sliding into somebody pays once per zombie, or running in circles through a crowd would be the best job in town
+                                                       // the last hit is paid as a knockout
  if(d.n>=HITS*Math.max(1,v.def?.hp||1)||G.time-d.at<HIT_GAP||soft&&G.time-d.soft<SOFT_GAP)return;d.at=G.time;if(soft)d.soft=G.time;d.n++;give(a,RULES.HIT,'hit',pos)}
 function onKo(e){const v=e.v;if(!Z.on||!v?.horde)return;let a=e.a;
  if(!a&&v.lastHitBy?.side===TEAM&&G.time-(v.lastHitT??-99)<LATE)a=v.lastHitBy;                         // you pushed it off the edge: yours
