@@ -143,7 +143,7 @@ export class Nav{
  /** Route as Vector3 points after the start. p.link says how to reach p from the point before it: 'walk' | 'jump' (p.double: needs the double jump) | 'drop' | 'pad'.
   *  p.takeoff names the leap that starts at p (a pad throws you from up to 1 m away, before you are quite there).
   *  vary 0..1: detours of your own, so bots do not queue up (same vseed = same taste, so a bot that re-plans does not dither). If the search budget runs out you get the way to the closest spot found (path.partial). */
- path(from,to,vary=0,vseed=Math.random()*1e6,budget=4000){const out=[];out.partial=false;if(!from||!to)return out;const S=this._snap(from),E=this._snap(to);if(S<0||E<0)return out;
+ path(from,to,vary=0,vseed=Math.random()*1e6,budget=12000){const out=[];out.partial=false;if(!from||!to)return out;const S=this._snap(from),E=this._snap(to);if(S<0||E<0)return out;
   const {sn,at,lt,lc,gs,fs,par,stamp,done,nX,nY,nZ}=this,a=sn[S],b=sn[E],ex=nX[b],ey=nY[b],ez=nZ[b],R=++this.run,seed=vseed|0;
   if(a===b||this._line(S,E,1)){out.push(this._point(E));return out}
   const h=n=>Math.hypot(nX[n]-ex,nY[n]-ey,nZ[n]-ez);let best=a,bh=h(a),left=budget;this.heap.length=0;gs[a]=0;fs[a]=bh;par[a]=-1;stamp[a]=R;this._push(a);
