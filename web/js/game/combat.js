@@ -97,7 +97,8 @@ export function freeze(v,slow,t){const s=v.status;if(slow>=(s.frost||0)||!(s.fro
 export function ignite(v,dps,by,t=2,def=null){const s=v.status;s.burn=Math.max(s.burn||0,t);s.burnDps=Math.max(s.burnDps||0,dps);s.burnBy=by;s.burnDef=def}
 /** Knock someone out (also for falls: match calls kill(v,{a:last attacker or null})). Emits ko exactly once. */
 export function kill(v,o={}){if(!v?.alive)return;const a=o.a&&o.a!==v?o.a:null,s=a?.stats,def=o.def||null,pos=(o.pos||mid(v,V())).clone(),d=(o.dir||V()).clone();
- v.hp=0;v.alive=false;v.lastHitBy=a||v.lastHitBy;v.shield.on=false;v.guard=false;v.melee.t=-1;v.weapon.reload=-1;v.weapon.burstLeft=0;v.ads=0;v.knocked=v.stagger=0;
+ if(v.shield.on){v.shield.on=false;bus.emit('shield',{a:v,on:false,broken:true})}
+ v.hp=0;v.alive=false;v.lastHitBy=a||v.lastHitBy;v.guard=false;v.melee.t=-1;v.weapon.reload=-1;v.weapon.burstLeft=0;v.ads=0;v.knocked=v.stagger=0;
  const force=clamp((o.throwBy||0)*1.1+(o.knock??1)*4+(def?.kick||1)*1.5+(o.head?2:0),5,22);
  bus.emit('ko',{a,v,def,pos,dir:d,head:!!o.head,melee:!!o.melee,kind:o.kind||'fall',force});
  if(a?.alive&&s){if(s.killHeal)heal(a,s.killHeal);if(s.killReload)refill(a);if(o.melee&&s.meleeHeal){heal(a,s.meleeHeal);refill(a)}}
@@ -343,7 +344,7 @@ function ring(a,s){const def=a.weapon.def;mid(a,org);const o=org.clone(),r={...s
 /** Blink Guard: jump along the way you move, never into a wall. */
 function blink(a,m){const f=Math.hypot(a.vel.x,a.vel.z),I=a.intent;t1.set(a.vel.x,0,a.vel.z);
  if(f<1){const c=Math.cos(a.yaw),n=Math.sin(a.yaw);t1.set(-n*I.z+c*I.x,0,-c*I.z-n*I.x);if(t1.lengthSq()<.01)t1.set(-n,0,-c)}t1.normalize();const d=t1.clone();let go=m;
- for(const y of[.45,.95,1.45]){org.set(a.pos.x,a.pos.y+y*a.scale,a.pos.z);const w=G.world?.ray?.(org,d,m+a.radius);if(w)go=Math.min(go,w.dist-a.radius-.12)}
+ for(const y of[.45,.95,1.45]){org.set(a.pos.x,a.pos.y+y*a.scale,a.pos.z);const w=G.world?.ray?.(org,d,m+a.radius,true);if(w)go=Math.min(go,w.dist-a.radius-.12)}
  if(go<.3)return;a.pos.addScaledVector(d,go);const g=G.world?.ground?.(a.pos.x,a.pos.y+1,a.pos.z);if(g!=null&&g>a.pos.y)a.pos.y=g+.02;bus.emit('dash',{a,blink:true,dist:go,dir:d})}
 function stepShield(a,s,dt){const h=a.shield,I=a.intent;
  if(I.shield){I.shield=false;h.buf=.2}else h.buf=Math.max(0,(h.buf||0)-dt);

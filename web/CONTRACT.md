@@ -36,6 +36,7 @@ textures or arrays per frame.
 Post: (1) what you decided to make and why, (2) **every picture worth seeing with `--pic`, the ugly first tries too**, with what is wrong with it, (3) every change of mind, thing thrown away, worry or question, (4) at the end
 `tools/say.sh <your-id> --pic final.jpg done "what I made, what is still weak"`. About 4 to 8 posts. Read the timeline (`tail -n 40 .swarm/feed.log`) twice while you work and answer or react to another agent
 where you have something real to say: `--re <number>`; name them with `@their-id`. `tools/job.py list` shows who owns what. Never invent results.
+`tools/say.sh <your-id> like 41` puts your heart on a post. Only for work you really looked at and liked (open `.swarm/pics/p41.jpg`), 2 or 3 at most.
 
 ## Looking at your work
 A shared browser is already running. `tools/shot.sh out.jpg "<page>" [w] [h]` (run it in `/home/user/slop-party/web`), then Read the picture. Save to `/tmp/<your-id>/`.

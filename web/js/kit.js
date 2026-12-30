@@ -44,7 +44,7 @@ export function star(R,r,n=5){const s=new THREE.Shape();for(let i=0;i<n*2;i++){c
 export function group(...kids){const g=new THREE.Group();for(const k of kids.flat())if(k)g.add(k);return g}
 /** Bake a static group down to one mesh per material (fewer draw calls). Children marked userData.keep stay separate. */
 export function bake(root){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),by=new Map(),out=new THREE.Group(),keep=[];
- const walk=o=>{if(o.userData.keep){keep.push(o);return}if(o.isMesh&&!o.isInstancedMesh&&!Array.isArray(o.material)){let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+ const walk=o=>{if(o.userData.keep){keep.push(o);return}if(!o.visible)return;if(o.isMesh&&!o.isInstancedMesh&&!Array.isArray(o.material)){let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
   for(const n of Object.keys(g.attributes))if(!['position','normal','uv','color'].includes(n))g.deleteAttribute(n);
   if(!g.attributes.uv)g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
   g.applyMatrix4(inv.clone().multiply(o.matrixWorld));if(o.matrixWorld.determinant()<0){for(const a of Object.values(g.attributes)){const s=a.itemSize,b=a.array;for(let i=0;i<a.count;i+=3)for(let k=0;k<s;k++){const x=(i+1)*s+k,y=(i+2)*s+k,t=b[x];b[x]=b[y];b[y]=t}}}

@@ -124,7 +124,7 @@ export class Bot{
   if(t>N.see){N.see=t+rand(.085,.115);this.senses()}
   if(t>N.pick||(this.target&&!this.foe(this.target))){N.pick=t+rand(.35,.5);this.choose()}
   this.detourT-=dt;this.dodgeT-=dt;this.crouchT-=dt;this.wallT-=dt;
-  const o=this.target,m=o?this.mem.get(o.id):null,def=a.weapon.def,p=def.proj||{},hand=def.cls==='melee'||p.kind==='melee',d=o?a.pos.distanceTo(o.pos):99,speed=Math.hypot(a.vel.x,a.vel.z);
+  let o=this.target,m=o?this.mem.get(o.id):null;const def=a.weapon.def,p=def.proj||{},hand=def.cls==='melee'||p.kind==='melee',d=o?a.pos.distanceTo(o.pos):99,speed=Math.hypot(a.vel.x,a.vel.z);
   const boom=a.stats?.explode||p.explode||0,want=Math.max(p.kind==='flame'?4.5:Math.min((RANGE[def.cls]||12)*this.reach,(def.range||60)*.7),boom>1?boom+2.5:0),low=a.hp<a.maxHp*.4,reloading=a.weapon.reload>=0;
   const errand=(low&&this.goalKind==='health')||(this.goalKind==='shrine'&&!(m&&m.vis&&d<10));
   // feet: errands and hunting follow the path, a fight circles
@@ -132,7 +132,7 @@ export class Bot{
   if(t>N.plan)this.plan();
   if(m&&m.vis&&!errand&&d<want*1.7+3&&Math.abs(o.pos.y-a.pos.y)<3.2&&!(hand&&d>5)){fight=true;this.strafe(m,(reloading&&!hand?want*1.35:want)/(hand?1:this.nerve))}
   else if(!this.follow(dt)){if(m&&m.vis)this.strafe(m,want);else this.wander(t)}
-  this.unstick(t,speed);
+  this.unstick(t,speed);if(!this.target)o=m=null;                                    // it may have given up on them just now
   if(this.detourT>0&&!fight){this.wx=this.ox;this.wz=this.oz}
   if(this.dodgeT>0){this.wx=this.dx;this.wz=this.dz;if(this.wantDash){I.dash=true;this.wantDash=false}if(this.wantJump){I.jump=true;this.wantJump=false}}
   if(this.wallT>0&&this.wallRun(I))fight=false;

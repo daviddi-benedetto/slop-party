@@ -115,7 +115,7 @@ export function stepMovement(a,dt){const W=G.world;if(!W||!(dt>0))return;
 
  // ---- Legs: ground grip and air control
  const ground=a.onGround;sp=Math.hypot(v.x,v.z);
- const low=a.slide.on||(held&&!m.spent&&ground&&!dashing&&!wait&&!m.armed)||(m.low&&(a.lowCeiling||!headroom(a)));
+ const low=a.slide.on||(held&&!m.spent&&ground&&!dashing&&!wait&&!m.armed)||(ground&&a.lowCeiling)||(m.low&&!headroom(a));
  setLow(a,low,1-Math.exp(-18*dt));a.crouch=low;
  const top=(sprint&&!low?T.sprint:low&&!a.slide.on?T.crouch:T.run)*mm*(1-.12*ads);
  if(a.wall.on||a.slide.on||dashing||m.vault>0||a.slam){}
@@ -158,7 +158,7 @@ function wallRun(a,m,dt,mm,ux,uz,il){const v=a.vel,p=a.pos,w=a.wall,sc=a.scale||
  else if(sp>3.3&&il>0&&m.wallLeft>0&&m.wallEnd>T.wallGap){                                         // look left and right of the way you FLY, not of the view
   const tx=v.x/sp,tz=v.z/sp,far=reach+T.wallLean;let best=far,nx=0,nz=0,hit=false;
   for(let s=-1;s<=1;s+=2){const h=side(p.x,y,p.z,-tz*s,tx*s,far);if(h&&h.dist<best){best=h.dist;nx=h.normal.x;nz=h.normal.z;hit=true}}
-  const c=a.hitWall;let fx=v.x,fz=v.z,fs=sp;
+  const c=a.hitWall?.ghost?null:a.hitWall;let fx=v.x,fz=v.z,fs=sp;
   if(c&&Math.abs(c.y)<.3){if(m.fastT<=T.coyote&&m.fast>sp){fx=m.fx;fz=m.fz;fs=m.fast}if(-(fx*c.x+fz*c.z)/fs<.85){best=0;nx=c.x;nz=c.z;hit=true}else hit=false}   // flew into it at a slant: that counts too, with the speed from before the touch
   if(hit){const l=Math.hypot(nx,nz);nx/=l;nz/=l;const sd=nx*rx+nz*rz<=0?1:-1;
    if(ux*nx+uz*nz<.5&&fresh(a,m,nx,nz,far)){

@@ -95,4 +95,4 @@ export default {id:'Frog',name:'Gus',build({team}){const r=buildPlush({fur:0x86c
  put(body,coat(TEAM,SHADE,TRIM),vb(SKIN,0,.02,0,.27,.17,.24));put(H,head(),hat(TEAM,SHADE,TRIM));
  for(const[g,s]of[[armL,-1],[armR,1]])put(g,sleeve(s,TEAM,SHADE,TRIM),hand(s));for(const[g,s]of[[legL,-1],[legR,1]])put(g,leg(s));
  const l=lily();l.position.set(.265,.53,.1);l.rotation.set(-.15,.4,-1.05);H.add(l);r.parts.jiggle=[l];
- H.userData={fur:PLAIN};const E=r.parts.eyes=eyes(H,{x:.203,y:.512,z:-.182,r:.08,color:0x7a4a12,white:true});E.ko.position.z-=.07;E.lids.position.z-=.024;return r}};
+ H.userData={fur:PLAIN};const E=r.parts.eyes=eyes(H,{x:.203,y:.512,z:-.182,r:.08,color:0x7a4a12,white:true});E.ko.position.z-=.07;return r}};

@@ -129,7 +129,7 @@ export class ViewModel{
  update(dt){const a=G.me,c=G.camera;this.attach();if(!a||!c)return;
   if(this.warming){this.warming=false;for(const e of this.guns.values())e.g.visible=false;if(this.gun)this.gun.g.visible=true}
   const show=a.alive&&!this.ended&&!G.rig?.third&&G.phase!=='menu'&&eyePos(a,_eye).distanceToSquared(c.position)<.8;   // not while the camera is outside your head
-  this.root.visible=show;const wp=a.weapon||{};if(!show){this.yaw=a.yaw;this.pitch=a.pitch;return}
+  const wp=a.weapon||{};this.root.visible=show&&!(a.ads>.8&&wp.def?.cls==='sniper'&&wp.def.zoom<.6);if(!show){this.yaw=a.yaw;this.pitch=a.pitch;return}
   dt=Math.min(dt,.05);this.t+=dt;const t=this.t,def=wp.def;
   // --- which toy is up: the old one drops out, the new one swings in, all in under .3 s
   if(def&&def!==this.def){const n=this.get(def);if(this.old)this.old.g.visible=false;this.old=this.gun;this.def=def;this.gun=n;this.swapT=this.old?0:.075;this.riseTime=clamp((def.equip||.25)-.06,.16,.215);

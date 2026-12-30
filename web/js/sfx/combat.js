@@ -20,9 +20,9 @@ function mix(){const c=actx();if(!c)return null;if(mx)return mx;
  const v=c.createConvolver();v.buffer=room(c);v.connect(mx.worldE);mx.rev=gain(v,.9);return mx}
 /** Pull a parameter to v at once, then let it drift back to base after hold seconds. */
 function dip(p,v,base,hold,back){const n=mx.c.currentTime;p.cancelScheduledValues(n);p.setTargetAtTime(v,n,.004);p.setTargetAtTime(base,n+hold,back)}
-const carve=(k=1)=>{dip(mx.ownE.gain,-9*k,0,.05,.05);dip(mx.worldE.gain,-13*k,0,.07,.07);dip(mx.worldD.gain,lerp(.8,.5,k),.8,.06,.08);dip(mx.ownD.gain,lerp(.8,.62,k),.8,.04,.05)};
+const carve=(k=1)=>{if(!mx)return;dip(mx.ownE.gain,-9*k,0,.05,.05);dip(mx.worldE.gain,-13*k,0,.07,.07);dip(mx.worldD.gain,lerp(.8,.5,k),.8,.06,.08);dip(mx.ownD.gain,lerp(.8,.62,k),.8,.04,.05)};
 let boomT=-9;
-const shock=(k)=>{dip(mx.ownD.gain,.8-.5*k,.8,.1+.12*k,.12);dip(mx.worldL.frequency,lerp(9000,900,k),muffled?4200:18000,.12+.35*k,.25)};   // a close blast dulls the world for a moment
+const shock=(k)=>{if(!mx)return;dip(mx.ownD.gain,.8-.5*k,.8,.1+.12*k,.12);dip(mx.worldL.frequency,lerp(9000,900,k),muffled?4200:18000,.12+.35*k,.25)};   // a close blast dulls the world for a moment
 let muffled=false;
 // Where a sound is, seen from the camera: distance, side (-1..1) and how much it is behind you.
 function ear(p){const m=G.camera?.matrixWorld?.elements;if(!m)return{d:0,side:0,back:0};const x=p.x-m[12],y=p.y-m[13],z=p.z-m[14],d=Math.hypot(x,y,z)||1e-4;return{d,side:(x*m[0]+y*m[1]+z*m[2])/d,back:clamp((x*m[8]+y*m[9]+z*m[10])/d,0,1)}}
@@ -42,7 +42,7 @@ const gaps={};
 /** Play fn on a mixer channel. o:{pos,vol,p,send,layers,life,delay,arg,gap:[key,seconds],must}. Crowded? Everything without must is dropped first. */
 function go(b,fn,o={}){if(!mix()||(!o.must&&live>46))return null;if(o.gap){const t=now();if(t-(gaps[o.gap[0]]??-9)<o.gap[1])return null;gaps[o.gap[0]]=t}
  try{const v=CVoice.make(b,o);fn(v,o.arg||{});return v}catch(e){console.warn('combat sound',e);return null}}
-const hush=v=>{if(v)v.g.gain.setTargetAtTime(0,mx.c.currentTime,.02)};
+const hush=v=>{if(v&&mx)v.g.gain.setTargetAtTime(0,mx.c.currentTime,.02)};
 // ---------------------------------------------------------------- the sounds
 const PENTA=[0,2,4,7,9,12,14,16,19,21,24],HEAVY={pistol:.45,smg:.4,rifle:.65,sniper:.9,shotgun:.95,heavy:1.15,staff:.6,melee:.6,thrown:.25};
 const S={

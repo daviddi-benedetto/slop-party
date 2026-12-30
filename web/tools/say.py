@@ -5,6 +5,9 @@ while a and a[0] in('--pic','--re','done') and len(a)>1:
   if k=='done': d=True
   elif k=='--pic': pic=a.pop(0)
   else: re=int(a.pop(0).strip('#'))
+if a and a[0]=='like' and len(a)>1:
+  with open('.swarm/likes.jsonl','a') as L: L.write(json.dumps(dict(id=i,n=int(a[1].strip('#')),t=round(time.time(),1)))+'\n')
+  print('liked #'+a[1].strip('#'));sys.exit()
 t=' '.join(a)[:600]
 with open('.swarm/lock','w') as L:
   fcntl.flock(L,fcntl.LOCK_EX);F='.swarm/feed.jsonl';n=sum(1 for _ in open(F))+1 if os.path.exists(F) else 1

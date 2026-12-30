@@ -84,7 +84,7 @@ const HIP=0,HEAD=1,SL=2,SR=3,PL=4,PR=5,FL=6,FR=7,NB=8,RB=[.29,.35,.15,.15,.1,.1,
 // [a,b,length,mode] mode 0 = stick, 1 = at least, -1 = at most
 const dist=(a,b)=>hypot(START[a][0]-START[b][0],START[a][1]-START[b][1],START[a][2]-START[b][2]),STICK=[...[[HIP,HEAD],[HIP,SL],[HIP,SR],[HEAD,SL],[HEAD,SR],[SL,SR]].map(([a,b])=>[a,b,dist(a,b),0]),[SL,PL,.31,-1],[SR,PR,.31,-1],[SL,PL,.2,1],[SR,PR,.2,1],[HIP,PL,.36,1],[HIP,PR,.36,1],[HEAD,PL,.42,1],[HEAD,PR,.42,1],[PL,PR,.3,1],[HIP,FL,.43,-1],[HIP,FR,.43,-1],[HIP,FL,.34,1],[HIP,FR,.34,1],[HEAD,FL,.86,1],[HEAD,FR,.86,1],[FL,FR,.27,1],[SL,FR,.6,1],[SR,FL,.6,1]];
 const hitN=new V3(),hitP=new V3();
-const cast=(o,d,l)=>{const h=G.world?.ray?.(o,d,l);if(!h)return false;hitN.copy(h.normal);hitP.copy(h.point);if(hitN.dot(d)>0)hitN.negate();return true};
+const cast=(o,d,l)=>{const h=G.world?.ray?.(o,d,l,true);if(!h)return false;hitN.copy(h.normal);hitP.copy(h.point);if(hitN.dot(d)>0)hitN.negate();return true};
 class Doll{
  constructor(){this.x=[];this.v=[];this.o=[];for(let i=0;i<NB;i++){this.x.push(new V3());this.v.push(new V3());this.o.push(new V3())}this.on=false;this.star=stars();this.star.visible=false;this.gp=new V3();this.gv=new V3();this.gw=new V3();this.mid=new V3();this.sq=0;this.sv=0}
  start(rig,a,push,spin,scene){this.rig=rig;this.a=a;this.on=true;this.t=0;this.s=a.scale||1;this.floor=a.pos.y;this.sq=0;this.sv=3;this.bumps=0;const r=rig.root;scene?.add(this.star);
@@ -143,7 +143,8 @@ export class Puppet{
   const def=ev?.def,k=def?.knock??.6,dir=v3.set(0,0,0);if(ev?.dir)dir.copy(ev.dir);dir.y=0;if(dir.lengthSq()<.01)dir.copy(a.vel).setY(0);if(dir.lengthSq()<.01)dir.set(sin(a.yaw),0,cos(a.yaw));dir.normalize();
   const big=ev?.kind==='explode'||def?.proj?.explode?1:0,push=v2.copy(a.vel).multiplyScalar(.55);if(push.length()>9)push.setLength(9);const F=ev?.force??7+k*2+big*5;push.addScaledVector(dir,1.8+F*.6);push.y=max(push.y,0)*.5+3.3+F*.17+big*2.2;const P=new V3().copy(push),low=(ev?.pos?.y??9)<a.pos.y+a.height*.4;
   D.start(R,a,P,(low?-7:6)+(ev?.head?5:0)*(low?0:1)+k*1.2,this.scene);this.center.copy(D.mid)}
- hit(ev){const a=this.a,s=min(1.6,.35+(ev.dmg||10)/45)*(ev.melee?1.3:1),R=this.rig;if(!R)return;if(ev.kind==='burn'||ev.kind==='poison'){R.flash.value=max(R.flash.value,.1);this.sv[HZ]+=(random()-.5)*5;return}R.flash.value=max(R.flash.value,min(.78,.35+s*.35));this.hurt=.16+s*.08;if(!ev.dir)return;const c=cos(this.yaw+this.off),n=sin(this.yaw+this.off),x=ev.dir.x*c-ev.dir.z*n,z=ev.dir.x*n+ev.dir.z*c,q=1/(a.scale||1);
+ hit(ev){const a=this.a,s=min(1.6,.35+(ev.dmg||10)/45)*(ev.melee?1.3:1),R=this.rig;if(!R)return;if(ev.kind==='burn'||ev.kind==='poison'){R.flash.value=max(R.flash.value,.1);this.sv[HZ]+=(random()-.5)*5;return}R.flash.value=max(R.flash.value,min(.6,.2+s*.22));                    // bright, but you still see who it is
+  this.hurt=.16+s*.08;if(!ev.dir)return;const c=cos(this.yaw+this.off),n=sin(this.yaw+this.off),x=ev.dir.x*c-ev.dir.z*n,z=ev.dir.x*n+ev.dir.z*c,q=1/(a.scale||1);
   this.sv[RX]+=z*6.5*s*q;this.sv[RZ]-=x*6.5*s*q;this.sv[SQ]-=2.4*s*q;const h=ev.head?1.8:.7;this.sv[HX]+=z*8*s*h;this.sv[HZ]-=x*8*s*h;this.sv[LY]+=1.5*s;this.sv[AY]+=1.5*s}
  shot(def){const k=min(def?.kick??.8,3);this.sv[KZ]=min(this.sv[KZ]+1.6+k*1.5,7);this.sv[KP]=min(this.sv[KP]+3+k*4.2,17);this.sv[RX]=min(this.sv[RX]+.5+k*.9,5);if(k>1.3)this.sv[SQ]-=k*.5}
  swing(def){const m=def?.melee;const M=this.a.melee;this.sw={t:0,d:max(.12,M?.dur||m?.time||.42),style:m?.style||'knife',alt:M?.side?M.side<0:!this.lastAlt};this.lastAlt=this.sw.alt}
