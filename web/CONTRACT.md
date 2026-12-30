@@ -168,3 +168,6 @@ Never show the player what they can already see; short words; sentence case for 
 ### Particles (`fx/particles.js`, everybody's tool)
 `burst({pos, n, colors:[hex], kind:'puff'|'spark'|'chunk'|'star'|'fluff'|'glow'|'ring'|'shard'|'drop', size, size2 (at end), speed, dir:Vector3, spread 0..1, life, gravity, drag, jitter (spawn radius), stretch (along velocity), glow (brightness), bounce (bool: hits the ground), inherit:Vector3})`.
 One pooled instanced system; free to call from any listener; never allocate per call beyond the options object.
+
+### After you changed something
+A card or a gun model: `node tools/mkcards.mjs` (its pictures in `img/cards/`; needs `node tools/shotd.mjs`). The logo, the jokes, or a new or removed module: `node tools/boot/build.mjs` (rebuilds `index.html`). `js/ui/squeaker/updates.json`: `python3 tools/mksqueaker.py`.
