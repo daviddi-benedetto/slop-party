@@ -4,10 +4,10 @@ const TEAL=0x0d9c8e,DEEP=0x0c5f5b,CREAM=0xffe8c2,BRASS=0xf2b13e,INK=0x1b222b,ACC
 const AY=.056,GAP=.166,TOE=.125,LEAN=.1;                                            // barrel line above the grip; half the distance between the pistols; how far they turn in and lean out
 let paintMat=null,brassMat=null,voice=0;                                         // two painted finishes shared by every Twins: colours live in the vertices, so a pistol is a handful of meshes
 export default {id:'Twins',name:'Twins',desc:'A pistol for each side\nquick shots, right then left',tier:1,cls:'pistol',
- auto:true,aim:'zoom',recoil:[.45,.4],rpm:560,damage:19,head:1.7,mag:28,reload:1.3,equip:.3,spread:1.7,pellets:1,knock:.28,range:130,falloff:[20,60,.55],
+ auto:false,aim:'zoom',recoil:[1,.5],rpm:380,damage:36,head:1.7,mag:24,reload:1.3,equip:.3,spread:1.7,pellets:1,knock:.28,range:130,falloff:[20,60,.55],
  proj:{kind:'bolt',color:GLOW,speed:85,radius:.055,length:.7,life:1.6,trail:{color:GLOW,width:.05,life:.12},
   build(k){const {mesh,ball,torus,glow,group}=k;return group(mesh(ball(.034,14),glow(0xd6fff4,3),0,0,-.05,0,0,0,[1,1,3.2]),mesh(torus(.046,.011,20),glow(GLOW,2.6),0,0,-.02),mesh(torus(.031,.008,16),glow(GLOW,2.4),0,0,.055))}},
- hip:[0,-.166,-.325],adsDist:.4,zoom:.8,kick:.5,
+ hip:[0,-.166,-.325],adsDist:.4,zoom:.8,kick:0.8,
  build(k){const {THREE,mesh,lathe,group,bake}=k,PI=Math.PI,V=THREE.Vector3,root=new THREE.Group();
   paintMat||=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.34,clearcoat:.7,clearcoatRoughness:.22});brassMat||=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.25,metalness:.75});
   const tint=(g,c)=>{const q=new THREE.Color(c),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([q.r,q.g,q.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(a,3));return g};

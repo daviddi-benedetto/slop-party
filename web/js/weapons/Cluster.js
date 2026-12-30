@@ -15,10 +15,10 @@ function egg(k,r,n=22){
  const p=[[0,-1.56],[.13,-1.55],[.12,-1.3],[.33,-1.29],[.4,-1.23],[.4,-1.09]],N=20;for(let i=0;i<N;i++){const t=.115+.885*i/(N-1),z=-Math.cos(Math.PI*t)*1.22;p.push([Math.max(0,Math.sin(Math.PI*t))**.88*(1-.13*z/1.22),z])}
  return k.mesh(prof(k,p.map(a=>[a[0]*r,a[1]*r]),n),eggMat)}
 export default {id:'Cluster',name:'Cluster',desc:'Lobs one big bomb\nit scatters six smaller bombs',tier:2,cls:'heavy',
- auto:false,aim:'zoom',recoil:[3.2,.6],rpm:58,damage:48,head:1,pellets:1,mag:3,reload:2.2,equip:.5,spread:.8,knock:2.6,range:90,move:.92,
+ auto:false,aim:'zoom',recoil:[3.2,.6],rpm:50,damage:66,head:1,pellets:1,mag:3,reload:2.2,equip:.5,spread:.8,knock:2.6,range:90,move:.92,
  proj:{kind:'ball',color:0xff6a1c,speed:30,gravity:7.6,radius:.15,life:4,explode:3,cluster:6,spin:7,trail:{color:0xfff1d6,width:.13,life:.4},
   build(k){const g=new k.THREE.Group(),brass=k.metal(k.C.gold);g.add(egg(k,.15,26),k.mesh(k.ball(.034,12),k.glow(0xffc04a,4),0,0,.245),k.mesh(k.torus(.151,.011,30),brass,0,0,.09));return k.bake(k.group(g))}},
- hip:[.262,-.352,-.46],hipRot:[.09,.17,0],adsDist:.6,zoom:.82,kick:2.6,
+ hip:[.262,-.352,-.46],hipRot:[.09,.17,0],adsDist:.6,zoom:.82,kick:2.7,
  build(k){const {C,THREE,mesh,cyl,cylZ,ball,torus,plastic,metal,mat,extrude,tube}=k,rbox=(w,h,d,r,q=2)=>k.rbox(w,h,d,r,q),g=new THREE.Group(),P=Math.PI,u=g.userData,
    brass=metal(C.gold),cream=plastic(0xfff0d6),coal=plastic(C.charcoal),wood=mat(0x9a5527,{rough:.5,clear:.35}),hide=mat(0x7b3f1d,{rough:.75});
   enamel||=new THREE.MeshPhysicalMaterial({roughness:.28,clearcoat:.8,clearcoatRoughness:.15,map:k.canvasTex(1024,1024,(c,w,h)=>{let s=11;const r=()=>(s=s*16807%2147483647)/2147483647;c.fillStyle='#1f5fb4';c.fillRect(0,0,w,h);

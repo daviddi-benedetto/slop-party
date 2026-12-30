@@ -1,5 +1,5 @@
 // FrostLine: a ski station at sunset. Cable-car hall (north), log chalet (east), cliff with an ice cave (west), ski run from the 7 m start deck (south).
-import {THREE,C,mesh,rbox,mat,plastic,matte,metal,glow,ball,cyl,cylZ,torus,cone,lathe,extrude,tube,group,bake,canvasTex} from '../kit.js';
+import {THREE,C,mesh,rbox,mat,plastic,matte,metal,glow,ball,cyl,cylZ,torus,cone,lathe,extrude,tube,group,bake,canvasTex} from './lean.js';
 import {surface} from '../surfaces.js';
 import {uvBox} from '../level.js';
 import rock from '../surfaces/rock.js';import {litGlass} from './extras.js';

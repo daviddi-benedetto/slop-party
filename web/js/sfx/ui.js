@@ -1,6 +1,6 @@
 // Menu, card, announcer, shrine and health sounds: marimba, wood blocks, toy glockenspiel, timpani, and a muted trumpet that "talks".
 // Everything is in C major pentatonic, so any two of these sounds agree with each other. Stingers queue up instead of piling up.
-import {defSound,play,duck,actx} from '../audio.js';import {bus,clamp,rand} from '../util.js';import {G} from '../game/state.js';import {WEAPONS} from '../weapons/index.js';
+import {defSound,play,duck,actx,hear,people} from '../audio.js';import {bus,clamp,rand} from '../util.js';import {G} from '../game/state.js';import {seats,seatOf} from '../game/seats.js';import {WEAPONS} from '../weapons/index.js';
 let cardById=null;import('../game/stats.js').then(m=>cardById=m.cardById).catch(()=>{});
 const N=m=>440*2**((m-69)/12),SCALE=[0,2,4,7,9],P=(i,root=72)=>N(root+12*Math.floor(i/5)+SCALE[(i%5+5)%5]);   // P(i): i-th pentatonic note above C5
 
@@ -57,6 +57,18 @@ defSound('ui.open',v=>{v.noise({f:500,f2:1900,q:.8,t:.1,g:.2,a:.03});wood(v,P(0,
 defSound('ui.close',v=>{v.noise({f:1700,f2:420,q:.8,t:.09,g:.2,a:.01});wood(v,P(4,60),0,.3);wood(v,P(1,60),.05,.36);v.thump(.35,130,.08,.05)},{...U,vol:.75,min:.1});
 defSound('ui.error',v=>{for(const d of[0,.095])v.tone({type:'triangle',f:155,f2:138,t:.085,g:.5,delay:d}).noise({f:420,q:1.5,t:.03,g:.55,delay:d})},{...U,vol:.8,min:.2});
 defSound('ui.notice',v=>{mar(v,P(2),0,.26);mar(v,P(4),.09,.3)},{...U,vol:.7,min:.5});
+
+// ---------- people sitting down and getting up, and the cursor ----------
+// Six people, six notes that climb: C D E G A C. Everybody already on the sofa answers softly under the new one, so a full sofa is a full chord.
+const HELLO=i=>P(clamp(i,0,5),72);
+defSound('ui.join',(v,e)=>{const i=e?.i||0,f=HELLO(i);room(v,.16);v.tone({f:260,f2:900,t:.05,g:.4}).noise({f:1700,f2:700,t:.03,g:.4}).thump(.5,150,.12);   // a cork pops: somebody is here
+ mar(v,f*.75,.05,.2);mar(v,f,.12,.42,1.2);glock(v,f*2,.12,.07);for(const k of e?.others||[])mar(v,HELLO(k)/2,.27+k*.012,.13,1.3)},{...U,vol:.85,min:.08});
+/** The same note, going down the stairs. */
+defSound('ui.leave',(v,e)=>{const f=HELLO(e?.i||0);room(v,.12);mar(v,f,0,.3);mar(v,f*.75,.09,.28);mar(v,f*.5,.19,.34,1.2);v.noise({f:900,f2:300,q:.8,t:.14,g:.16,delay:.12,a:.03}).thump(.4,120,.1,.2)},{...U,vol:.75,min:.08});
+/** The gamepad cursor's button going down: a tiny switch. The thing it presses makes its own click right after. A hair higher for each next person. */
+defSound('ui.press',(v,e)=>{const k=1+.07*(e?.seat?.i||0);v.noise({f:2900*k,q:1.8,t:.01,g:.5}).tone({type:'triangle',f:880*k,f2:620*k,t:.022,g:.24}).tone({f:210*k,f2:140*k,t:.03,g:.28})},{...U,vol:.65,min:.04});
+/** The cursor slides onto something it can press: softer than ui.hover, because it happens all the time. */
+defSound('ui.point',(v,e)=>{const f=P(2+(e?.seat?.i||0),72);v.tone({f,t:.028,g:.12}).noise({f:2400,q:1.4,t:.007,g:.12})},{...U,vol:.5,min:.05});
 
 // ---------- cards ----------
 const RAR={common:0,rare:1,epic:2};
@@ -118,25 +130,29 @@ defSound('heal.tin',v=>{room(v,.1);v.noise({f:3400,q:2.5,t:.03,g:.4}).tone({f:19
 defSound('heal.sip',v=>{v.tone({f:300,f2:560,t:.05,g:.2});mar(v,P(3),.02,.16)},{vol:.55,min:.35});
 
 // ---------- wiring ----------
-const UI={hover:'ui.hover',click:'ui.click',back:'ui.back',confirm:'ui.confirm',tick:'ui.tick',slider:'ui.tick',toggle:'ui.toggle',open:'ui.open',close:'ui.close',error:'ui.error',deal:'card.deal',flip:'card.flip',cardhover:'card.hover',pick:'card.pick'};
-let dealt=0,busy=0,timers=[];const now=()=>performance.now()/1000,mine=a=>!!a&&(a.isMe||a===G.me);
+const UI={press:'ui.press',point:'ui.point',hover:'ui.hover',click:'ui.click',back:'ui.back',confirm:'ui.confirm',tick:'ui.tick',slider:'ui.tick',toggle:'ui.toggle',open:'ui.open',close:'ui.close',error:'ui.error',deal:'card.deal',flip:'card.flip',cardhover:'card.hover',pick:'card.pick'};
+let dealt=0,busy=0,timers=[];const now=()=>performance.now()/1000,mine=a=>!!a&&(a.isMe||a===G.me),many=()=>G.seats.length>1;
 const later=(f,s)=>{const id=setTimeout(()=>{timers=timers.filter(x=>x!==id);f()},s*1000);timers.push(id)},hush=()=>{timers.forEach(clearTimeout);timers=[];busy=0};
 /** One stinger at a time: waits its turn up to 1.2 s; must = never dropped. */
-function say(name,len,{arg,delay=0,must,dk=.55}={}){const t=now(),w=Math.max(delay,busy-t);if(w>1.2&&!must)return;busy=t+w+len;const go=()=>{play(name,{arg});duck(dk,len)};w>.01?later(go,w):go()}
-bus.on('ui',e=>{if(e?.name==='deal')dealt=now();play(G.draft&&e?.name==='hover'?'card.hover':UI[e?.name]||'ui.click',{arg:e})});
+function say(name,len,{arg,delay=0,must,dk=.55,seat}={}){const t=now(),w=Math.max(delay,busy-t);if(w>1.2&&!must)return;busy=t+w+len;const go=()=>{play(name,{arg,seat});duck(dk,len)};w>.01?later(go,w):go()}
+bus.on('ui',e=>{if(e?.name==='deal')dealt=now();const s=e?.seat;play((G.draft||s?.busy)&&e?.name==='hover'?'card.hover':UI[e?.name]||'ui.click',{arg:e,seat:many()?s:null})});
+bus.on('join',e=>{const i=e?.seat?.i||0;play('ui.join',{arg:{i,others:seats.filter(s=>s!==e.seat).map(s=>s.i)}})});
+bus.on('leave',e=>play('ui.leave',{arg:{i:e?.seat?.i||0}}));
 bus.on('pause',e=>play(e?.on===false?'ui.close':'ui.open'));
-bus.on('draft',e=>{if(e?.a&&!mine(e.a))return;hush();const t=now();later(()=>play('say.oops'),.12);later(()=>{if(dealt<t)(e?.hand||[0,0,0]).forEach((_,i)=>later(()=>play('card.deal',{arg:{i}}),i*.09))},.5)});   // deals the cards itself only if the draft screen stayed silent
-bus.on('drafted',e=>{if(e?.id&&mine(e.a))play('card.pick',{arg:e})});                    // the draft screen's own 'pick' comes first; the 0.5 s gap swallows this one
-bus.on('card',e=>{if(e?.id&&mine(e.a))play('card.on',{arg:e})});
+// Cards of one person among several: on their side, no trumpet, no pause for anybody. Alone it is the little ceremony it was.
+bus.on('draft',e=>{const s=seatOf(e?.a);if(e?.a&&!mine(e.a))return;const t=now(),deal=()=>{if(dealt<t)(e?.hand||[0,0,0]).forEach((_,i)=>later(()=>play('card.deal',{arg:{i},seat:s,vol:many()?.7:1}),i*.09))};
+ if(many()){later(deal,.5);return}hush();later(()=>play('say.oops'),.12);later(deal,.5)});   // deals the cards itself only if the draft screen stayed silent
+bus.on('drafted',e=>{if(e?.id&&mine(e.a))play('card.pick',{arg:e,seat:many()?seatOf(e.a):null,vol:many()?.75:1})});                    // the draft screen's own 'pick' comes first; the 0.5 s gap swallows this one
+bus.on('card',e=>{if(e?.id&&mine(e.a))play('card.on',{arg:e,seat:many()?seatOf(e.a):null})});
 bus.on('countdown',e=>{if(e.n>0){play('say.count',{arg:e});duck(.5,.5)}else{hush();busy=now()+.7;play('say.fight');duck(.35,.8)}});
 bus.on('matchpoint',e=>say('say.point',1.1,{arg:{me:mine(e?.a)},delay:.4,must:1,dk:.4}));
 bus.on('finalko',()=>{hush();busy=now()+1.2;play('say.final');duck(.2,1.6)});
-let led=null;bus.on('lead',e=>{const was=led;led=e?.a||null;if(mine(led)){if(!mine(was))say('say.lead',.6,{delay:.35})}else if(mine(was)||(G.me?.kos>0&&G.me.kos===led?.kos-1))say('say.lost',.6,{delay:.35})});
-bus.on('streak',e=>{if(mine(e?.a)&&e.n>1)say('say.streak',.7,{arg:e,delay:.24})});
-bus.on('matchend',e=>{hush();led=null;const w=e?.winner,won=mine(w?.actor||w)||(w?.id!=null&&w.id===G.me?.id);busy=now()+3;play(won?'say.win':'say.lose');duck(.15,2.8)});
+let led=null;bus.on('lead',e=>{const was=led,solo=!many();led=e?.a||null;if(mine(led)){if(was!==led&&(!solo||!mine(was)))say('say.lead',.6,{delay:.35,seat:seatOf(led)})}else if(solo&&(mine(was)||(G.me?.kos>0&&G.me.kos===led?.kos-1)))say('say.lost',.6,{delay:.35})});   // together, one trumpet for the new leader is enough
+bus.on('streak',e=>{if(mine(e?.a)&&e.n>(people()>2?2:1))say('say.streak',.7,{arg:e,delay:.24,seat:seatOf(e.a)})});
+bus.on('matchend',e=>{hush();led=null;const w=e?.winner,won=mine(w?.actor||w)||(w?.id!=null&&seats.some(s=>s.actor?.id===w.id));busy=now()+3;play(won?'say.win':'say.lose');duck(.15,2.8)});
 bus.on('notice',()=>{if(now()>busy)play('ui.notice')});
 bus.on('menu',()=>{hush();led=null});bus.on('levelready',()=>{led=null;cool.clear()});
-bus.on('heal',e=>{const a=e?.a,n=e?.amount||0,pos=mine(a)?undefined:a?.pos;if(e?.tin||n>=25)play('heal.tin',{pos,vol:pos?.6:1});else if(n>=2&&!pos)play('heal.sip')});
+bus.on('heal',e=>{const a=e?.a,n=e?.amount||0,pos=mine(a)?undefined:a?.pos,seat=seatOf(a);if(e?.tin||n>=25)play('heal.tin',{pos,seat,vol:pos?.6:1});else if(n>=2&&!pos)play('heal.sip',{seat})});
 const cool=new Map(),key=p=>Math.round(p.x)+','+Math.round(p.z);                     // shrine position -> game time it was taken
 bus.on('shrine',e=>{if(!e?.pos)return;const k=key(e.pos);if(e.taken){if(!cool.has(k)||G.time-cool.get(k)>1)play('shrine.take',{pos:e.pos,arg:{tier:e.def?.tier}});cool.set(k,G.time)}else if(cool.has(k)){cool.delete(k);play('shrine.ready',{pos:e.pos})}else play('shrine.swap',{pos:e.pos})});
-setInterval(()=>{const L=G.level,m=G.me;if(G.phase!=='play'||G.paused||G.mode!=='rounds'||!m?.pos||!L?.shrines)return;for(const s of L.shrines){const t=cool.get(key(s));if(t!=null&&G.time-t<12.5)continue;const d=Math.hypot(s.x-m.pos.x,s.y-m.pos.y,s.z-m.pos.z);if(d<14)play('shrine.hum',{pos:s,vol:(1-d/14)**.7})}},HUM*1000);
+setInterval(()=>{const L=G.level;if(G.phase!=='play'||G.paused||G.mode!=='rounds'||!L?.shrines)return;for(const s of L.shrines){const t=cool.get(key(s));if(t!=null&&G.time-t<12.5)continue;const d=hear(s,{}).d;if(d<14)play('shrine.hum',{pos:s,vol:(1-d/14)**.7})}},HUM*1000);

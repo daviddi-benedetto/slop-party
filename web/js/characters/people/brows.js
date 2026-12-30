@@ -1,8 +1,13 @@
-// Eyebrows (look.brows). The mood of the mouth has a say in them too. hc = hair colour.
-import {THREE} from '../../kit.js';import {sin,cos,abs,min,max,sqrt,PI,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';import {band,line} from './facekit.js';
-export function buildBrows(look,S,K,F,hc){const {at,big,ex,ey}=S,M=look.face,b=big;
- // brows: the mood has a say in them too
- const B=look.brows,moody={grumpy:.03,gritted:.026,shocked:-.02,smirk:0}[M]||0,rise={shocked:.028,grin:.008,bored:-.008}[M]||0,bc=look.hair==='bald'||hc!==0xf6f0e6?tone(hc,hc<0x303030?1:.78):0xd8d2c8,by=ey+(look.eyes==='dot'?.085:.104)*b+rise;
- if(B==='mono')line(S,F,[[-ex-.05*b,by-.008],[-ex*.5,by+.012],[0,by-.006],[ex*.5,by+.012],[ex+.05*b,by-.008]],t=>.0155*b*(1-.45*pow(abs(t*2-1),3)),bc,.006,'matte',22);
- else if(B!=='none')for(const s of[-1,1]){const tl=(({angry:.034,worried:-.03}[B]||0)+moody)*b,up=B==='raised'&&s>0?.034:0,w=.056*b,r={thick:.0185,thin:.0075,angry:.0155}[B]||.0125;line(S,F,[[s*(ex-w),by-tl+up*.6],[s*(ex-w*.2),by+.012-tl*.2+up],[s*(ex+w),by-.006+tl*.55+up*.8]],t=>r*b*(s>0?1:1)*(1-.5*pow(t,3)),bc,.006,'matte',12)}
+// Eyebrows (look.brows): two short soft strokes with air between them and the eyes. The mood of the mouth moves them a little. hc = hair colour.
+import {THREE} from '../../kit.js';import {min,max,pow,sin,PI,tone,blend} from './sculpt.js';import {pen} from './facekit.js';
+const light=c=>{const k=new THREE.Color(c);return .3*k.r+.6*k.g+.1*k.b};
+/** Hair colour, but always a step darker than the skin (pale brows look like bald ones, and dark skin never gets pale features) and never as black as the eyes. */
+export function browColor(hc,skin){let c=hc<0x303030?blend(hc,0x4a2f22,.45):blend(tone(hc,.88),0x3a1d10,.1);for(let i=0;i<9&&light(c)>light(skin)*.42;i++)c=blend(tone(c,.93),0x5c2a12,.18);return c}
+// kind: [half thickness, inner end down, outer end down, arch]; mood: [inner end down, both up, only the left one up]
+const KIND={soft:[14,-3,9,9],thick:[19.5,-2,8,8],thin:[9,-3,9,12],angry:[14.5,20,-7,3],worried:[13.5,-16,18,5],raised:[14,-1,8,9],mono:[14.5,6,8,8]},
+ MOOD={grumpy:[19,-6,0],gritted:[13,2,0],shocked:[-5,17,0],smirk:[0,0,9],grin:[-2,6,0],bored:[1,-7,0],kissy:[-5,7,0],tongue:[-1,4,5],goofy:[-3,4,12]};
+export function buildBrows(look,S,K,F,hc){const T=KIND[look.brows];if(!T)return;const u=S.W/300,[r,inn,out,arch]=T,[md,mu,one]=MOOD[look.face]||[0,0,0],col=browColor(hc,K.base),
+  y=S.ey+((S.eh?S.eh/u:look.eyes==='dot'?50:75)+36+mu)*u,x=S.ex,w=48*u,taper=t=>r*u*(.62+.38*sin(PI*min(1,.18+t*.72)));
+ if(look.brows==='mono'){pen(S,F,[[-x-w,y-10*u],[-x*.75,y+7*u],[-x*.3,y],[0,y-7*u-md*u*.6],[x*.3,y],[x*.75,y+7*u],[x+w,y-10*u]],t=>r*u*(.6+.4*sin(PI*t)),col,{fin:'matte',n:30});return}
+ for(const s of[-1,1]){const up=(look.brows==='raised'&&s>0?26:0)+(s>0?one:0),i=inn+md;pen(S,F,[[s*(x-w),y+(up*.8-i)*u],[s*(x-w*.35),y+(up+arch*.8-i*.45)*u],[s*(x+w*.35),y+(up+arch*.7-out*.3)*u],[s*(x+w),y+(up*.85-out)*u]],taper,col,{fin:'matte',n:16})}
 }

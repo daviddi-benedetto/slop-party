@@ -9,10 +9,31 @@
 //   glow     0 = lit by the sun, 1 = its own full colour, 2..6 = blooms. A glowing puff cools into smoke; colors2:[hex] = colour at the end
 //   bounce   lands on the ground, hops and comes to rest     opacity 0..1     spin rad/s
 //   ring     faces the camera, or lies flat across `dir` when dir is given (dir:up = shock ring on the floor)
+//   eye      who sees it: 0 = everybody (default), k = only the person in seat k-1, -k = everybody but them. Take it from sides(actor), below
 // size, speed and life also take [min,max]. Never keep or reuse anything returned: there is nothing to clean up.
 import * as THREE from 'three';
-import {G} from '../game/state.js';import {bus,rng} from '../util.js';
-const MAX=4000,STEP=21,SOL=14;
+import {G} from '../game/state.js';import {bus,rng} from '../util.js';import {seatOf} from '../game/seats.js';
+const MAX=4000,STEP=22,SOL=15;
+
+// ---- several pairs of eyes. An effect glued to somebody's own gun or nose is for their view only; the others see the version on the toy's body.
+const EYE={value:1},BOT=[{me:false,eye:0}],ONE=[{me:true,eye:0}],TWO=Array.from({length:6},(_,i)=>[{me:true,eye:i+1},{me:false,eye:-i-1}]),hooks=[];
+/** The versions of an effect of toy a: for(const s of sides(a)) s.me = seen through their own eyes, s.eye = pass it on as `eye`. A bot has one, a person alone at the screen has one, in split screen a person has two. */
+export const sides=a=>{const s=seatOf(a);return s?G.seats.length<2?ONE:TWO[s.i]:BOT};
+/** Metres to the nearest pair of eyes at this screen (0 without a camera). */
+export function eyeDist(p){const S=G.seats;if(!S||S.length<2){const c=G.camera?.position;return c?Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z):0}let b=1e9;for(let i=0;i<S.length;i++){const c=S[i].camera.position,d=Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z);if(d<b)b=d}return b}
+/** The camera nearest to p. */
+export function eyeNear(p){const S=G.seats;let q=G.camera,b=1e9;if(S?.length>1)for(let i=0;i<S.length;i++){const d=S[i].camera.position.distanceToSquared(p);if(d<b){b=d;q=S[i].camera}}return q}
+/** f(seat) runs before every picture of every person: put things where this pair of eyes should see them. Runs a few times per frame, so keep it tiny; call updateMatrixWorld() on what you move. */
+export const beforeView=f=>{hooks.push(f)};
+/** Shader side: away(w) is true when a thing marked w is not for the eyes that are looking now. */
+export const EYE_GLSL='uniform float uEye;bool away(float w){return w>.5?abs(w-uEye)>.5:w<-.5&&abs(w+uEye)<.5;}\n';export {EYE as eyeUniform};
+/** Teach the built-in material of an instanced mesh to read the instance attribute aWho (same numbers as `eye`). */
+export function eyeMask(m){const f=m.onBeforeCompile,own=Object.hasOwn(m,'customProgramCacheKey')?m.customProgramCacheKey():f.toString();m.onBeforeCompile=function(s,r){f.call(this,s,r);s.uniforms.uEye=EYE;s.vertexShader='attribute float aWho;'+EYE_GLSL+s.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\nif(away(aWho))gl_Position=vec4(2.,2.,2.,1.);')};m.customProgramCacheKey=()=>'eye'+own;return m}
+/** How rich effects are: 2 high, 1 medium, 0 low (Settings), one step lower by itself with three or more people. */
+export const level=()=>{const e=G.settings?.effects||G.settings?.quality;return(e==='low'?0:e==='medium'?1:2)-(G.seats?.length>2?1:0)};
+const SHARE=[.35,.5,.75,1];
+/** The share of bits to make at this level, 0.35 to 1. */
+export const share=()=>SHARE[level()+1];
 const PUFF=0,FLUFF=1,SPARK=2,GLOW=3,RING=4,DROP=5,CHUNK=6,STAR=7,SHARD=8;
 const K={
  puff: {k:PUFF, n:6, size:.34,grow:2.1,speed:1.6,spread:1,life:.75,gravity:-.7,drag:3.6,stretch:0,glow:0,spin:.9,colors:[0xfff3df,0xf0e2cc]},
@@ -27,8 +48,8 @@ const K={
 const F=()=>new Float32Array(MAX);
 // the pool: one flat array per property, live ones packed at the front [0,count)
 const px=F(),py=F(),pz=F(),vx=F(),vy=F(),vz=F(),age=F(),inv=F(),s1=F(),s2=F(),grav=F(),drag=F(),rot=F(),spin=F(),r1=F(),g1=F(),b1=F(),r2=F(),g2=F(),b2=F(),
- ax=F(),ay=F(),az=F(),str=F(),v0=F(),glo=F(),opa=F(),flr=F(),shd=F(),seed=F(),kind=new Uint8Array(MAX),hop=new Uint8Array(MAX);
-const ALL=[px,py,pz,vx,vy,vz,age,inv,s1,s2,grav,drag,rot,spin,r1,g1,b1,r2,g2,b2,ax,ay,az,str,v0,glo,opa,flr,shd,seed,kind,hop];
+ ax=F(),ay=F(),az=F(),str=F(),v0=F(),glo=F(),opa=F(),flr=F(),shd=F(),seed=F(),who=F(),kind=new Uint8Array(MAX),hop=new Uint8Array(MAX);
+const ALL=[px,py,pz,vx,vy,vz,age,inv,s1,s2,grav,drag,rot,spin,r1,g1,b1,r2,g2,b2,ax,ay,az,str,v0,glo,opa,flr,shd,seed,who,kind,hop];
 let count=0,over=0,time=0,scene=null,sprites=null,solids=null,SB=null,OB=null,sun=null,hemi=null,amb=null,scan=0,asks=0;
 const LIN=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;LIN[i]=c<=.04045?c/12.92:((c+.055)/1.055)**2.4}
 const R=Math.random,NOFLOOR=-1e4;
@@ -41,7 +62,7 @@ function floorAt(x,y,z){try{return G.world?.ground?.(x,y,z)??NOFLOOR}catch{retur
 
 export function burst(o){if(!o?.pos)return;const d=K[o.kind]||K.puff,k=d.k,pos=o.pos;if(!(pos.x===pos.x&&pos.y===pos.y&&pos.z===pos.z))return;let n=o.n??d.n;
  // far away or on low quality: fewer, never none
- const c=G.camera?.position;if(n>2){let q=G.settings?.quality==='low'?.5:G.settings?.quality==='medium'?.75:1;if(c){const e=Math.hypot(c.x-pos.x,c.y-pos.y,c.z-pos.z);if(e>30)q*=Math.max(.35,30/e)}n=Math.max(2,Math.round(n*q))}
+ if(n>2){let q=share();const e=eyeDist(pos);if(e>30)q*=Math.max(.35,30/e);n=Math.max(2,Math.round(n*q))}
  n=Math.min(n,400);
  const cols=o.colors?.length?o.colors:o.color!==undefined?null:d.colors,c2=o.colors2?.length?o.colors2:null,size=o.size||d.size,life=o.life||d.life,speed=o.speed===o.speed?o.speed??d.speed:d.speed,spread=o.dir?(o.spread??Math.min(d.spread,.5)):1,jit=o.jitter||0;
  let dx=0,dy=1,dz=0;if(o.dir){const l=Math.hypot(o.dir.x,o.dir.y,o.dir.z)||1;dx=o.dir.x/l;dy=o.dir.y/l;dz=o.dir.z/l}
@@ -60,7 +81,7 @@ export function burst(o){if(!o?.pos)return;const d=K[o.kind]||K.puff,k=d.k,pos=o
   if(c2){const q=c2[R()*c2.length|0];r2[i]=LIN[q>>16&255];g2[i]=LIN[q>>8&255];b2[i]=LIN[q&255]}else if(k===PUFF&&(o.glow||0)>.4){const l=.05+.09*(r1[i]+g1[i]+b1[i]);r2[i]=l*1.12;g2[i]=l*.96;b2[i]=l*.8}   // fire turns to warm smoke
   else{r2[i]=r1[i];g2[i]=g1[i];b2[i]=b1[i]}
   if(k===RING){const on=o.dir?1:0;ax[i]=dx*on;ay[i]=dy*on;az[i]=dz*on}else{const t=R()*6.2832,q=R()*2-1,y=Math.sqrt(1-q*q);ax[i]=Math.cos(t)*y;ay[i]=q;az[i]=Math.sin(t)*y}
-  str[i]=o.stretch??d.stretch;v0[i]=Math.max(.01,sp0);glo[i]=o.glow??d.glow;opa[i]=o.opacity??1;flr[i]=fl;shd[i]=sh;seed[i]=R();kind[i]=k;hop[i]=bnc?1:0}}
+  str[i]=o.stretch??d.stretch;v0[i]=Math.max(.01,sp0);glo[i]=o.glow??d.glow;opa[i]=o.opacity??1;flr[i]=fl;shd[i]=sh;seed[i]=R();who[i]=o.eye||0;kind[i]=k;hop[i]=bnc?1:0}}
 /** Remove everything at once (new level, back to the menu). */
 export function clear(){count=over=0;cellK.fill(0);if(sprites)sprites.visible=solids.visible=false}
 export const live=()=>count;
@@ -81,20 +102,22 @@ function simulate(dt){let asked=0;
 const bucket=new Uint32Array(513),ord=new Uint16Array(MAX),dep=new Uint16Array(MAX),fwd=new THREE.Vector3();
 function pack(){const A=SB.array,B=OB.array,c=G.camera;let ns=0,no=0,cx=0,cy=0,cz=0;if(c){fwd.set(0,0,-1).applyQuaternion(c.quaternion);cx=c.position.x;cy=c.position.y;cz=c.position.z}
  // far ones first: a counting sort on depth, no allocation
- bucket.fill(0);for(let i=0;i<count;i++){let d=((px[i]-cx)*fwd.x+(py[i]-cy)*fwd.y+(pz[i]-cz)*fwd.z);d=d<0?0:d;const b=511-Math.min(511,Math.sqrt(d)*48|0);dep[i]=b;bucket[b+1]++}
+ // with several people one order must do for all views: distance to the nearest eyes, right for whoever stands close to a cloud
+ const E=G.seats,many=E?.length>1;
+ bucket.fill(0);for(let i=0;i<count;i++){let d;if(many){d=1e9;for(let e=0;e<E.length;e++){const q=E[e].camera.position,x=px[i]-q.x,y=py[i]-q.y,z=pz[i]-q.z,h=x*x+y*y+z*z;if(h<d)d=h}d=Math.sqrt(d)}else d=((px[i]-cx)*fwd.x+(py[i]-cy)*fwd.y+(pz[i]-cz)*fwd.z);d=d<0?0:d;const b=511-Math.min(511,Math.sqrt(d)*48|0);dep[i]=b;bucket[b+1]++}
  for(let b=0;b<512;b++)bucket[b+1]+=bucket[b];for(let i=0;i<count;i++)ord[bucket[dep[i]]++]=i;
  for(let j=0;j<count;j++){const i=ord[j],k=kind[i],t=age[i],u=1-t;
   const w=k===PUFF&&glo[i]>0?Math.min(1,t*2.6):t,cr=r1[i]+(r2[i]-r1[i])*w,cg=g1[i]+(g2[i]-g1[i])*w,cb=b1[i]+(b2[i]-b1[i])*w;
   if(k>=CHUNK){let s=s1[i]+(s2[i]-s1[i])*t;                      // pop in, shrink away
    if(k===STAR){const p=Math.min(1,t*7);s*=(1+2.7*(p-1)**3+1.7*(p-1)**2)}if(t>.72){const e=u/.28;s*=e*(2-e)}
-   const p=no++*SOL;B[p]=px[i];B[p+1]=py[i];B[p+2]=pz[i];B[p+3]=s;B[p+4]=ax[i];B[p+5]=ay[i];B[p+6]=az[i];B[p+7]=rot[i];B[p+8]=cr;B[p+9]=cg;B[p+10]=cb;B[p+11]=glo[i]*u;B[p+12]=k;B[p+13]=seed[i];continue}
+   const p=no++*SOL;B[p]=px[i];B[p+1]=py[i];B[p+2]=pz[i];B[p+3]=s;B[p+4]=ax[i];B[p+5]=ay[i];B[p+6]=az[i];B[p+7]=rot[i];B[p+8]=cr;B[p+9]=cg;B[p+10]=cb;B[p+11]=glo[i]*u;B[p+12]=k;B[p+13]=seed[i];B[p+14]=who[i];continue}
   const e=k===PUFF||k===RING?1-u*u*u:t;let s=s1[i]+(s2[i]-s1[i])*e,g=glo[i],o=opa[i],dx=ax[i],dy=ay[i],dz=az[i];
   if(k===PUFF){g*=u*u;s*=.55+.45*Math.min(1,t*9)}
   else if(k===GLOW){o*=u*u}
   else if(k===RING){o*=Math.min(1,u*2.2)}
   else if(k===SPARK||k===DROP){const v=Math.hypot(vx[i],vy[i],vz[i]),l=s*str[i]*Math.min(1.4,v/v0[i])/Math.max(v,.001);dx=vx[i]*l;dy=vy[i]*l;dz=vz[i]*l;if(k===SPARK)g*=.25+.75*u;else if(t>.7)s*=u/.3}
   else if(t<.08)s*=.4+t*7.5;
-  const p=ns++*STEP;A[p]=px[i];A[p+1]=py[i];A[p+2]=pz[i];A[p+3]=s;A[p+4]=dx;A[p+5]=dy;A[p+6]=dz;A[p+7]=rot[i];A[p+8]=cr;A[p+9]=cg;A[p+10]=cb;A[p+11]=o;A[p+12]=k;A[p+13]=seed[i];A[p+14]=t;A[p+15]=g;A[p+16]=shd[i];A[p+17]=flr[i];A[p+18]=r1[i];A[p+19]=g1[i];A[p+20]=b1[i]}
+  const p=ns++*STEP;A[p]=px[i];A[p+1]=py[i];A[p+2]=pz[i];A[p+3]=s;A[p+4]=dx;A[p+5]=dy;A[p+6]=dz;A[p+7]=rot[i];A[p+8]=cr;A[p+9]=cg;A[p+10]=cb;A[p+11]=o;A[p+12]=k;A[p+13]=seed[i];A[p+14]=t;A[p+15]=g;A[p+16]=shd[i];A[p+17]=flr[i];A[p+18]=who[i];A[p+19]=r1[i];A[p+20]=g1[i];A[p+21]=b1[i]}
  const up=(m,b,n,z)=>{m.visible=n>0;m.geometry.instanceCount=n;if(n){b.clearUpdateRanges();b.addUpdateRange(0,n*z);b.needsUpdate=true}};
  up(sprites,SB,ns,STEP);up(solids,OB,no,SOL)}
 
@@ -102,10 +125,12 @@ export function update(dt){if(!sprites)return;time+=dt;asks=12;if((scan-=dt)<=0)
  simulate(Math.min(dt,.05));pack();light()}
 
 // ---- light: the soft pictures copy the level's own sun and sky so they sit in the scene
-const U={uAtlas:{value:null},uSun:{value:new THREE.Vector3(.4,.8,.4)},uSunC:{value:new THREE.Color(1,.92,.8)},uSky:{value:new THREE.Color(.42,.5,.6)},uGnd:{value:new THREE.Color(.34,.3,.26)},uH:{value:600}},tmp=new THREE.Color(),q4=new THREE.Quaternion();
+const U={uAtlas:{value:null},uSun:{value:new THREE.Vector3(.4,.8,.4)},uSunC:{value:new THREE.Color(1,.92,.8)},uSky:{value:new THREE.Color(.42,.5,.6)},uGnd:{value:new THREE.Color(.34,.3,.26)},uH:{value:600},uEye:EYE},tmp=new THREE.Color(),q4=new THREE.Quaternion();
 function findLights(){sun=hemi=amb=null;const see=o=>{if(!o.visible)return;if(o.isDirectionalLight&&(!sun||o.intensity>sun.intensity))sun=o;else if(o.isHemisphereLight)hemi=o;else if(o.isAmbientLight)amb=o};for(const o of scene.children){see(o);if(o.children.length<12)for(const p of o.children)see(p)}
  if(sun){const x=sunD.x,y=sunD.y,z=sunD.z;sunD.copy(sun.position).sub(sun.target.position).normalize();if(Math.abs(x-sunD.x)+Math.abs(y-sunD.y)+Math.abs(z-sunD.z)>.05)cellK.fill(0)}}
-function light(){const c=G.camera,P=1/Math.PI;U.uH.value=G.renderer?.domElement?.height||innerHeight;U.uSun.value.copy(sunD);if(c)U.uSun.value.applyQuaternion(q4.copy(c.quaternion).invert());
+function aimSun(c){U.uSun.value.copy(sunD);if(c)U.uSun.value.applyQuaternion(q4.copy(c.quaternion).invert())}
+beforeView(s=>{if(G.seats.length>1){aimSun(s.camera);U.uH.value=(G.renderer?.domElement?.height||innerHeight)*s.view.h}});
+function light(){const c=G.camera,P=1/Math.PI;U.uH.value=G.renderer?.domElement?.height||innerHeight;aimSun(c);
  if(sun)U.uSunC.value.copy(sun.color).multiplyScalar(Math.min(sun.intensity,6)*P);
  const e=scene.environment?.42*(scene.environmentIntensity??1):.08;U.uSky.value.setRGB(.86,.95,1.08).multiplyScalar(e);U.uGnd.value.setRGB(1,.93,.84).multiplyScalar(e*.75);
  if(hemi){U.uSky.value.add(tmp.copy(hemi.color).multiplyScalar(hemi.intensity*P));U.uGnd.value.add(tmp.copy(hemi.groundColor).multiplyScalar(hemi.intensity*P))}
@@ -128,9 +153,9 @@ function atlas(){const N=128,W=N*4,D=new Uint8Array(W*W*4),H=new Float32Array(N*
  const t=new THREE.DataTexture(D,W,W,THREE.RGBAFormat);t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=2;t.needsUpdate=true;return t}
 
 const VS=`
-attribute vec4 a0,a1,a2,a3;attribute vec3 a5;attribute vec2 a4;uniform float uH;
+attribute vec4 a0,a1,a2,a3;attribute vec3 a4,a5;uniform float uH;${EYE_GLSL}
 varying vec2 vUv,vP,vRot;varying vec4 vC,vI;varying vec3 vX,vH;varying float vLen,vFog,vNear;
-void main(){vec2 c=position.xy;float k=a3.x,s=a0.w;vC=a2;vI=a3;vH=a5;vLen=1.;vP=c;vRot=vec2(1.,0.);vNear=1.;
+void main(){if(away(a4.z)){gl_Position=vec4(2.,2.,2.,1.);return;}vec2 c=position.xy;float k=a3.x,s=a0.w;vC=a2;vI=a3;vH=a5;vLen=1.;vP=c;vRot=vec2(1.,0.);vNear=1.;
  vec4 mv=viewMatrix*vec4(a0.xyz,1.);vec3 q=mv.xyz;
  float px=2.*max(.01,-mv.z)/(projectionMatrix[1][1]*uH);                                  // one pixel, in metres, at this distance
  if(k==2.||k==5.){float w=max(s,px*1.7);vC.a*=s/w;vec3 d=(viewMatrix*vec4(a1.xyz,0.)).xyz;float l=length(d);vec3 f=l>1e-4?d/l:vec3(0.,1.,0.);vec3 e=cross(f,normalize(q));float n=length(e);
@@ -142,6 +167,7 @@ void main(){vec2 c=position.xy;float k=a3.x,s=a0.w;vC=a2;vI=a3;vH=a5;vLen=1.;vP=
  float cell=floor(a3.y*7.99)+(k==1.?8.:0.);vUv=(vec2(mod(cell,4.),floor(cell*.25))+c*.5+.5)*.25;
  vec3 wp=(vec4(q-viewMatrix[3].xyz,0.)*viewMatrix).xyz;vX=vec3(a4.x,(wp.y-a4.y)/max(.05,s*.3),0.);vFog=-q.z;
  gl_Position=projectionMatrix*vec4(q,1.);
+ if(k==0.||k==3.){vec4 m=projectionMatrix*mv;vec2 e=vec2(m.x*projectionMatrix[1][1]/projectionMatrix[0][0],m.y)/max(m.w,.05);vC.a*=mix(k==0.?.42:.55,1.,smoothstep(.05,.3,length(e)));}   // the middle of the picture belongs to the target: smoke and glow thin out there, for each person
  if(k<=1.||k==3.){vec4 o=projectionMatrix*vec4(q*(1.-min(.45,s*.4/max(.3,-q.z))),1.);gl_Position.z=o.z/o.w*gl_Position.w;}}   // pulled toward the eye so walls do not slice it`;
 const FSH=`
 uniform sampler2D uAtlas;uniform vec3 uSun,uSunC,uSky,uGnd;
@@ -199,24 +225,25 @@ function toys(){const P=[],N=[],T=[],tri=(k,a,b,c,na,nb,nc)=>{const e=[b[0]-a[0]
  const f=[[-.5,-.16],[.02,-.3],[.52,.05],[-.08,.27]],a=f.map(p=>[...p,.055]),b=f.map(p=>[p[0]*.86,p[1]*.86,-.055]);quad(8,...a);quad(8,...b);for(let j=0;j<4;j++){const l=(j+1)%4;quad(8,a[j],a[l],b[l],b[j])}
  const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('aK',new THREE.Float32BufferAttribute(T,1));return g}
 
-export function init(sc){scene=sc;if(sprites)return void sc.add(sprites,solids);
+export function init(sc){scene=sc;const old=sc.onBeforeRender;sc.onBeforeRender=function(r,s,c,t){old?.call(this,r,s,c,t);const e=G.seat;if(!e)return;EYE.value=e.i+1;for(let i=0;i<hooks.length;i++)hooks[i](e)};   // three.js calls this before it sorts and lights the scene: once per view and pass
+ if(sprites)return void sc.add(sprites,solids);
  const at=(g,b,L)=>{let o=0;for(const[n,s]of L){g.setAttribute(n,new THREE.InterleavedBufferAttribute(b,s,o));o+=s}g.instanceCount=0;g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e5)};
  SB=new THREE.InstancedInterleavedBuffer(new Float32Array(MAX*STEP),STEP,1);SB.setUsage(THREE.DynamicDrawUsage);OB=new THREE.InstancedInterleavedBuffer(new Float32Array(MAX*SOL),SOL,1);OB.setUsage(THREE.DynamicDrawUsage);
- const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);at(g,SB,[['a0',4],['a1',4],['a2',4],['a3',4],['a4',2],['a5',3]]);
+ const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);at(g,SB,[['a0',4],['a1',4],['a2',4],['a3',4],['a4',3],['a5',3]]);
  U.uAtlas.value=atlas();
  const m=new THREE.ShaderMaterial({name:'particles',uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),...U},vertexShader:VS,fragmentShader:FSH,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendEquation:THREE.AddEquation});
  sprites=new THREE.Mesh(g,m);sprites.renderOrder=6;
- const h=toys();at(h,OB,[['b0',4],['b1',4],['b2',4],['b3',2]]);
- const p=new THREE.MeshStandardMaterial({roughness:.4,metalness:0});p.onBeforeCompile=s=>{
+ const h=toys();at(h,OB,[['b0',4],['b1',4],['b2',4],['b3',3]]);
+ const p=new THREE.MeshStandardMaterial({roughness:.4,metalness:0});p.onBeforeCompile=s=>{s.uniforms.uEye=EYE;
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-attribute vec4 b0,b1,b2;attribute vec2 b3;attribute float aK;varying vec4 vB;
+${EYE_GLSL}attribute vec4 b0,b1,b2;attribute vec3 b3;attribute float aK;varying vec4 vB;
 mat3 turn(vec3 a,float r){float c=cos(r),s=sin(r),t=1.-c;return mat3(t*a.x*a.x+c,t*a.x*a.y+s*a.z,t*a.x*a.z-s*a.y,t*a.x*a.y-s*a.z,t*a.y*a.y+c,t*a.y*a.z+s*a.x,t*a.x*a.z+s*a.y,t*a.y*a.z-s*a.x,t*a.z*a.z+c);}
 mat3 bM;vec3 bS;`)
   .replace('#include <beginnormal_vertex>',`vB=b2;float f1=fract(b3.y*7.3),f2=fract(b3.y*31.7);
 bS=b3.x==6.?vec3(.75+.5*f1,.6+.4*f2,.65+.45*b3.y):b3.x==8.?vec3(.8+.6*f1,.8+.7*f2,1.):vec3(1.);
 if(b3.x==7.){float w=sin(b1.w*.8+b3.y*6.28)*.75;bM=transpose(mat3(viewMatrix))*turn(vec3(0.,1.,0.),w)*turn(vec3(0.,0.,1.),b1.w);}else bM=turn(b1.xyz,b1.w);   // stars keep facing you
 vec3 objectNormal=normalize(bM*(normal/bS));`)
-  .replace('#include <begin_vertex>',`float near=smoothstep(.1,.5,distance(cameraPosition,b0.xyz));vec3 transformed=aK==b3.x?b0.xyz+bM*(position*bS)*b0.w*near:b0.xyz;`);
+  .replace('#include <begin_vertex>',`float near=smoothstep(.1,.5,distance(cameraPosition,b0.xyz));vec3 transformed=aK==b3.x&&!away(b3.z)?b0.xyz+bM*(position*bS)*b0.w*near:b0.xyz;`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vB;').replace('#include <color_fragment>','diffuseColor.rgb=vB.rgb;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vB.rgb*vB.a;')};
  solids=new THREE.Mesh(h,p);solids.receiveShadow=true;
  for(const o of[sprites,solids]){o.frustumCulled=false;o.visible=false;o.matrixAutoUpdate=false;o.raycast=()=>{};o.userData.fx=true;sc.add(o)}}

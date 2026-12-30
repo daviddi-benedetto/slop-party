@@ -1,7 +1,8 @@
 // Sound engine. Everything routes through: voice -> (panner) -> bus (sfx | ui | music) -> limiter -> out.
+// Up to six people share the loudspeakers: a sound is heard by whoever is nearest (hear), and what belongs to one person leans to their side of the screen.
 // A sound is a function that receives a Voice and layers tones, noise and samples on it: see js/sfx/*.js and weapons' fire().
 import {clamp,rand,pick,load,save} from './util.js';
-let ctx=null,out,ducker,dk={g:1,end:0},buses={},noiseBuf,samples={},listener={x:0,y:0,z:0,yaw:0};
+let ctx=null,out,ducker,dk={g:1,end:0},buses={},noiseBuf,samples={};
 export const volumes=load('vol',{master:.8,sfx:.9,music:.5,ui:.8});
 export const actx=()=>ctx;
 export const musicBus=()=>buses.music;
@@ -10,7 +11,8 @@ const SAMPLES={block:3,boom:4,bounce:2,cannon:2,card:1,crumble:4,door:2,glass:4,
 /** Call from a click. Safe to call again. */
 export function startAudio(){if(ctx){ctx.resume();return}
  const A=self.AudioContext||self.webkitAudioContext;if(!A)return;ctx=new A({latencyHint:'interactive'});
- out=ctx.createDynamicsCompressor();out.threshold.value=-10;out.knee.value=8;out.ratio.value=12;out.attack.value=.002;out.release.value=.12;out.connect(ctx.destination);
+ out=ctx.createDynamicsCompressor();out.threshold.value=-10;out.knee.value=8;out.ratio.value=12;out.attack.value=.002;out.release.value=.12;
+ const lid=ctx.createWaveShaper(),c=new Float32Array(2049);for(let i=0;i<2049;i++){const x=i/1024-1,m=Math.abs(x);c[i]=Math.sign(x)*(m<.6?m:.6+.3*Math.tanh((m-.6)/.3))}lid.curve=c;const trim=ctx.createGain();trim.gain.value=.84;out.connect(trim);trim.connect(lid);lid.connect(ctx.destination);   // the limiter lets the first 2 ms of a bang through: this rounds them off below -1 dB instead of cracking the loudspeaker
  buses.master=ctx.createGain();buses.master.connect(out);for(const b of['sfx','music','ui']){buses[b]=ctx.createGain();buses[b].connect(buses.master)}
  buses.music.disconnect();ducker=ctx.createGain();buses.music.connect(ducker);ducker.connect(buses.master);applyVolumes();   // ducking has its own knob, so it never fights the volume slider
  noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
@@ -19,13 +21,32 @@ export function applyVolumes(){if(!ctx)return;for(const b in volumes)buses[b]?.g
 export function setVolume(b,v){volumes[b]=clamp(v,0,1);save('vol',volumes);applyVolumes()}
 /** Duck the music for a moment (big booms, announcer). */
 export function duck(amount=.5,t=.4){if(!ctx)return;const g=ducker.gain,n=ctx.currentTime,on=n<dk.end;dk.g=on?Math.min(dk.g,amount):amount;dk.end=on?Math.max(dk.end,n+t):n+t;g.cancelScheduledValues(n);g.setTargetAtTime(dk.g,n,.02);g.setTargetAtTime(1,dk.end,.25)}
-export const setListener=(x,y,z,yaw)=>{listener.x=x;listener.y=y;listener.z=z;listener.yaw=yaw};
+// ---- Ears: one pair per person at this screen. x y z = where, r = to the right, b = behind.
+const ear0=()=>({seat:null,x:0,y:0,z:0,rx:1,ry:0,rz:0,bx:0,by:0,bz:1}),ears=[ear0()];let nEars=1,manyT=-1e9;
+/** One pair of ears (menus, tests). Ignored while setListeners is in use, so an old caller cannot take five people's ears away. */
+export const setListener=(x,y,z,yaw)=>{if(performance.now()-manyT<300)return;const e=ears[0],s=Math.sin(yaw),c=Math.cos(yaw);nEars=1;e.seat=null;e.x=x;e.y=y;e.z=z;e.rx=c;e.ry=0;e.rz=-s;e.bx=s;e.by=0;e.bz=c};
+/** Everybody at this screen, once per picture: setListeners(G.seats). Reads each seat's camera. sfx/move.js already calls it every frame. */
+export function setListeners(seats){let n=0;for(const s of seats){const c=s.camera,m=c?.matrixWorld?.elements;if(!m)continue;const e=ears[n]||=ear0();n++;e.seat=s;e.x=m[12];e.y=m[13];e.z=m[14];e.rx=m[0];e.ry=m[1];e.rz=m[2];e.bx=m[8];e.by=m[9];e.bz=m[10]}if(n){nEars=n;manyT=performance.now()}}
+/** How many people listen, and the i-th pair of ears {seat,x,y,z}. */
+export const people=()=>nEars,earAt=i=>ears[i];
+/** Where on the loudspeakers one person's own sounds sit: the middle when alone, else gently on their side of the screen (-.55 .. .55). */
+export const seatPan=s=>nEars<2||!s?.view?0:(s.view.x+s.view.w/2-.5)*1.6;
+/** Loudness of one person's own sounds: six guns at once must not be six times as loud. 1, .79, .7, .63, .59, .55 */
+export const share=()=>nEars**-.33;
+/** The same for the world: with six people somebody is always close to everything. 1, .87 .. .7 */
+export const worldShare=()=>nEars**-.2;
+/** A place, heard by the nearest person (or by ears number only). out: d metres, side -1..1, back 0..1 (alone only), pan ready to use, i = whose ears. */
+export function hear(p,out={},only=-1){let b=ears[0],bi=0,bd=1e18;for(let i=0;i<nEars;i++){if(only>=0&&i!==only)continue;const e=ears[i],d=(p.x-e.x)**2+(p.y-e.y)**2+(p.z-e.z)**2;if(d<bd){bd=d;b=e;bi=i}}
+ const d=Math.sqrt(bd)||1e-4,x=p.x-b.x,y=p.y-b.y,z=p.z-b.z,near=d<1.2?d/1.2:1;out.i=bi;out.d=d;out.side=(x*b.rx+y*b.ry+z*b.rz)/d;out.back=nEars>1?0:clamp((x*b.bx+y*b.by+z*b.bz)/d,0,1);
+ out.pan=clamp(nEars>1?seatPan(b.seat)+out.side*near*.25:out.side*near*.8,-.85,.85);return out}
+const heard={};
 let voices=0;
 export class Voice{
- constructor(bus,pos,vol=1){this.t=ctx.currentTime;this.g=ctx.createGain();let v=vol,node=this.g;this.far=0;
-  if(pos){const dx=pos.x-listener.x,dy=pos.y-listener.y,dz=pos.z-listener.z,d=Math.hypot(dx,dy,dz);this.far=clamp(d/50,0,1);v*=1/(1+d*.11)*(1-this.far*.6);
-   const s=Math.sin(listener.yaw),c=Math.cos(listener.yaw),p=ctx.createStereoPanner();p.pan.value=d<.5?0:clamp((dx*c-dz*s)/d*.75,-.85,.85);
-   const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000*(1-this.far)**2+700;node.connect(lp);lp.connect(p);node=p}
+ constructor(bus,pos,vol=1,seat=null){this.t=ctx.currentTime;this.g=ctx.createGain();let v=vol,node=this.g;this.far=0;
+  const pan=x=>{const p=ctx.createStereoPanner();p.pan.value=x;return p};
+  if(pos){const h=hear(pos,heard);this.far=clamp(h.d/50,0,1);v*=worldShare()/(1+h.d*.11)*(1-this.far*.6);
+   const p=pan(h.pan),lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000*(1-this.far)**2+700;node.connect(lp);lp.connect(p);node=p}
+  else if(seat&&nEars>1){const p=pan(seatPan(seat));v*=share();node.connect(p);node=p}
   this.g.gain.value=v;node.connect(buses[bus]);voices++;setTimeout(()=>{voices--},900);setTimeout(()=>{try{node.disconnect()}catch{}},5000)}
  env(n,g,t,delay,a){const e=ctx.createGain(),s=this.t+delay;e.gain.setValueAtTime(0.0001,s);e.gain.linearRampToValueAtTime(g,s+a);e.gain.exponentialRampToValueAtTime(.0001,s+Math.max(t,a+.01));n.connect(e);e.connect(this.g);return s}
  /** Oscillator sliding from f to f2 Hz over t seconds. type: sine|square|sawtooth|triangle. fm:{f,d} adds vibrato/FM. drive 0..1 distorts. */
@@ -43,9 +64,9 @@ export class Voice{
 const curves={};function curve(d){const k=d.toFixed(1);if(curves[k])return curves[k];const c=new Float32Array(512);for(let i=0;i<512;i++){const x=i/256-1;c[i]=Math.tanh(x*(1+d*12))}return curves[k]=c}
 const bank={};
 /** defSound('jump', v=>v.tone({...}).noise({...}), {vol,min}) registers a sound; min = shortest gap in seconds between two plays. */
-export function defSound(name,fn,o={}){bank[name]={fn,vol:o.vol??1,bus:o.bus||'sfx',min:o.min??.03,last:0}}
+export function defSound(name,fn,o={}){bank[name]={fn,vol:o.vol??1,bus:o.bus||'sfx',min:o.min??.03,last:[0,0,0,0,0,0,0]}}
 export const hasSound=n=>!!bank[n];
-/** play('jump',{pos:{x,y,z},vol,arg}) : no pos = in your head. Extra arg goes to the sound function as its second parameter. */
-export function play(name,{pos,vol=1,arg}={}){const s=bank[name];if(!ctx||!s||voices>120)return;const n=ctx.currentTime;if(n-s.last<s.min)return;s.last=n;try{s.fn(new Voice(s.bus,pos,vol*s.vol),arg)}catch(e){console.warn('sound '+name,e)}}
-/** One-off: playFn(v=>…,{pos,vol,bus}) */
-export function playFn(fn,{pos,vol=1,bus='sfx'}={}){if(!ctx||voices>120)return;try{fn(new Voice(bus,pos,vol))}catch(e){console.warn(e)}}
+/** play('jump',{pos:{x,y,z},vol,arg,seat}) : no pos = in your head; seat = whose head it is (leans to their side of the screen). Extra arg goes to the sound function as its second parameter. */
+export function play(name,{pos,vol=1,arg,seat}={}){const s=bank[name];if(!ctx||!s||voices>120)return;const n=ctx.currentTime,k=seat?seat.i+1:0;if(n-s.last[k]<s.min)return;s.last[k]=n;try{s.fn(new Voice(s.bus,pos,vol*s.vol,seat),arg)}catch(e){console.warn('sound '+name,e)}}
+/** One-off: playFn(v=>…,{pos,vol,bus,seat}) */
+export function playFn(fn,{pos,vol=1,bus='sfx',seat}={}){if(!ctx||voices>120)return;try{fn(new Voice(bus,pos,vol,seat))}catch(e){console.warn(e)}}

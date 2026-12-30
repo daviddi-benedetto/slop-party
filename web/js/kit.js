@@ -16,7 +16,7 @@ export function mat(color=C.white,o={}){const k=color+JSON.stringify(o);let m=mc
  m=o.clear?new THREE.MeshPhysicalMaterial({...P,clearcoat:o.clear,clearcoatRoughness:.25}):new THREE.MeshStandardMaterial(P);
  if(o.glow){m.emissive=new THREE.Color(o.emissive??color);m.emissiveIntensity=o.glow}
  if(o.opacity!==undefined){m.transparent=true;m.opacity=o.opacity;m.depthWrite=false}
- mc.set(k,m);return m}
+ m.userData.kit=1;mc.set(k,m);return m}
 export const plastic=c=>mat(c,{rough:.35,clear:.6});           // shiny toy plastic, the default for guns
 export const matte=c=>mat(c,{rough:.8});                       // clay
 export const metal=(c=C.steel)=>mat(c,{rough:.3,metal:.85});

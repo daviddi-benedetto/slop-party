@@ -3,21 +3,26 @@ import {Vector3} from 'three';
 import {G,eyePos} from './state.js';
 import {bus,clamp,rand,wrapPi,DEG} from '../util.js';
 import {WEAPONS} from '../weapons/index.js';
+import {seatOf} from './seats.js';
+import {FAIR} from './fair.js';
 
-/* react: seconds from seeing somebody to the first shot · err: hand shake (degrees) · lag: aims this far behind a moving body (s) · turn/snap: how fast the hand turns
-   burst/pause: seconds of fire and rest · lead: how well it leads slow shots · guard/dodge: chance to answer a threat · hop: jumpiness · crowd: how many may shoot the human at once
-   duel: this much sloppier and lazier against other bots, so the human has time to win · warn: the first burst at the human goes wide · dmg: damage scale, for combat.js if it wants it */
+/* react: seconds from seeing somebody to the first shot · err: hand shake (degrees) · lag: aims this far behind a moving body (s) · turn/snap: how fast the hand turns · track: how well it makes up for both bodies moving (0 to 1)
+   burst/pause: seconds of fire and rest · slow: extra rest after a shot from a big slow gun · lead: how well it leads slow shots · guard/dodge: chance to answer a threat · hop: jumpiness
+   Against people only: miss/ramp: the first shots go this far beside you (m) and close in over ramp seconds · crowd: how many may shoot one person at once, the others wait for their turn
+   duel: hand shake against other bots, times err · polite: warns before it hits from outside your view · dmg: see fair.js */
 export const TUNE={
- easy:  {react:.85,err:2.5,lag:.12,turn:5,  snap:8, burst:[.35,.75],pause:[.5,1],lead:.45,guard:.15,dodge:.2,hop:.3,crowd:2,head:.03,warn:true, duel:1.3,dmg:.75},
- normal:{react:.48,err:1.62,lag:.07,turn:7.5,snap:10,burst:[.45,.95],pause:[.24,.54],lead:.75,guard:.35,dodge:.4,hop:.55,crowd:3,head:.16,warn:true, duel:1.25,dmg:1},
- hard:  {react:.38,err:1.5,lag:.04,turn:9,  snap:14,burst:[.5,1.1],pause:[.18,.42],lead:.9,guard:.55,dodge:.6,hop:.75,crowd:3,head:.3, warn:false,duel:1.25,dmg:1.1},
- brutal:{react:.2, err:.8, lag:0,  turn:14, snap:20,burst:[.8,1.6],pause:[.12,.35],lead:1,guard:.8,dodge:.8,hop:.9, crowd:4,head:.45,warn:false,duel:1.6,dmg:1.3}};
+ easy:  {react:.7, err:2.4,lag:.05,track:.4, turn:5.5,snap:8, burst:[.4,.8], pause:[.5,.95],slow:1.1,lead:.5, guard:.2, dodge:.25,hop:.35,crowd:1,head:.03,miss:1.1,ramp:2,  polite:true, duel:.9, dmg:FAIR.easy.dmg},
+ normal:{react:.3,err:1.15,lag:0, track:.85,turn:8,  snap:10,burst:[.7,1.4], pause:[.15,.32],slow:.5, lead:.8, guard:.55,dodge:.6, hop:.6, crowd:2,head:.12,miss:.8, ramp:1,polite:true, duel:1.2,dmg:FAIR.normal.dmg},
+ hard:  {react:.26,err:.8, lag:0,  track:1,  turn:10, snap:14,burst:[.9,1.7], pause:[.1,.25], slow:.1, lead:.95,guard:.7, dodge:.75,hop:.8, crowd:3,head:.25,miss:.7, ramp:.7, polite:true, duel:1.3,dmg:FAIR.hard.dmg},
+ brutal:{react:.16,err:.6, lag:0,  track:1,  turn:15, snap:22,burst:[1.2,2.2],pause:[.06,.18],slow:0,  lead:1,  guard:.85,dodge:.85,hop:.9, crowd:3,head:.45,miss:.5, ramp:.3, polite:false,duel:1.5,dmg:FAIR.brutal.dmg}};
 const LEVELS=['easy','normal','hard','brutal'];
 const RANGE={pistol:13,smg:9,rifle:17,sniper:32,shotgun:6,heavy:15,staff:13,melee:1.4,thrown:11};   // where each kind of weapon likes to fight
 const e1=new Vector3(),e2=new Vector3(),d1=new Vector3(),aim=new Vector3();
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*2;
 const between=r=>rand(r[0],r[1]);
 const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+/** Can this person see this toy on their own part of the screen? */
+function onScreen(o,a){const c=seatOf(o)?.camera,x=a.pos.x-o.pos.x,z=a.pos.z-o.pos.z,half=c?.fov?Math.min(1.1,Math.atan(Math.tan(c.fov*DEG/2)*(c.aspect||1.7))):.8;return Math.abs(wrapPi(Math.atan2(-x,-z)-o.yaw))<half*.95}
 let pathT=-1;   // only one bot may ask for a path per frame
 
 export class Bot{
@@ -27,24 +32,25 @@ export class Bot{
  setDifficulty(d){this.level=typeof d==='number'?LEVELS[clamp(d|0,0,3)]:TUNE[String(d).toLowerCase()]?String(d).toLowerCase():'normal';this.t=TUNE[this.level]}
  /** Fresh start after every spawn. */
  reset(){const t=G.time;this.mem.clear();this.target=null;this.goalKind='';this.path=null;this.pi=0;this.segT=0;this.next={see:t+rand(.1),pick:t,plan:t+rand(.15),probe:t,strafe:t,hop:t+rand(.4,1),flair:t+rand(.8,2),stuck:t+.6,fall:t,threat:t,swap:t+rand(1,3)};
-  this.scan=0;this.nx=this.ny=0;this.side=Math.random()<.5?-1:1;this.radial=0;this.pause=rand(.2);this.burst=0;this.first=true;this.wide=0;this.high=false;this.shots0=0;this.crouchT=0;this.shieldAt=0;this.dodgeT=0;this.dx=this.dz=0;this.detourT=0;this.ox=this.oz=0;
+  this.scan=0;this.nx=this.ny=0;this.side=Math.random()<.5?-1:1;this.radial=0;this.pause=rand(.2);this.burst=0;this.first=true;this.wide=0;this.wd=1;this.turn=null;this.turnT=0;this.waitT=0;this.high=false;this.shots0=0;this.crouchT=0;this.shieldAt=0;this.dodgeT=0;this.dx=this.dz=0;this.detourT=0;this.ox=this.oz=0;
   this.stuck=0;this.wallT=0;this.wx=this.wz=0;this.mark.copy(this.a.pos);this.safe.copy(this.a.pos);this.seen=t}
  foe(o){const a=this.a;return o&&o!==a&&o.alive&&!(o.bot&&a.bot&&G.mode==='practice'&&o.team===a.team)}
- note(o){let m=this.mem.get(o.id);if(!m)this.mem.set(o.id,m={o,vis:false,since:0,last:-99,react:1,pos:new Vector3().copy(o.pos)});return m}
+ note(o){let m=this.mem.get(o.id);if(!m)this.mem.set(o.id,m={o,vis:false,since:0,last:-99,react:1,aim:0,warn:0,fired:0,pos:new Vector3().copy(o.pos)});return m}
 
  // ---- senses ----
  look(o){const a=this.a,m=this.note(o),d=flat(a.pos,o.pos);let ok=d<80;
   if(ok&&d>7&&!m.vis&&G.time-m.last>1.5){const fx=-Math.sin(a.yaw),fz=-Math.cos(a.yaw);ok=(fx*(o.pos.x-a.pos.x)+fz*(o.pos.z-a.pos.z))/d>.15}   // nobody has eyes in the back of their head
   if(ok){eyePos(a,e1);e2.set(o.pos.x,o.pos.y+o.height*(this.scan&1?.55:.88),o.pos.z);ok=G.world.los(e1,e2)}
-  if(ok){if(!m.vis){const gone=G.time-m.last;if(gone>.35){const knew=gone<2.5&&(m.knew||m.last-m.since>=m.react);m.knew=knew;m.since=G.time;m.react=this.t.react*rand(1,1.25)*(knew?.5:1)}}m.vis=true;m.last=G.time;m.pos.copy(o.pos)}
+  if(ok){if(!m.vis){const gone=G.time-m.last;if(gone>2.5){m.aim=0;m.warn=0}if(gone>.35){const knew=gone<2.5&&(m.knew||m.last-m.since>=m.react);m.knew=knew;m.since=G.time;m.react=this.t.react*rand(1,1.25)*(knew?.5:1)}}m.vis=true;m.last=G.time;m.pos.copy(o.pos)}
   else if(m.vis&&G.time-m.last>.22)m.vis=false;return ok}
  senses(){const L=G.actors,n=L.length;this.scan++;if(this.target)this.look(this.target);
   for(let i=0;i<n;i++){this.cur=((this.cur||0)+1)%n;const o=L[this.cur];if(o!==this.target&&this.foe(o)){this.look(o);break}}}
  /** Best enemy: near, visible, weak or annoying; but bots share the targets out so nobody gets mobbed, least of all the human. */
  choose(){let best=null,bs=-1e9;for(const [id,m] of this.mem){const o=m.o;if(!this.foe(o)||!G.actors.includes(o)){this.mem.delete(id);continue}const age=G.time-m.last;if(age>4.5)continue;
    let s=-flat(this.a.pos,o.pos)-Math.abs(o.pos.y-this.a.pos.y)*1.5-age*7+(m.vis?14:0)+(1-o.hp/o.maxHp)*8;if(o===this.target)s+=6;if(o===this.a.lastHitBy)s+=7;if(o.protect>0)s-=18;
-   let c=0;for(const b of G.actors)if(b!==this.a&&b.alive&&b.bot?.target===o)c++;s-=c*(o.isMe?11:7);if(s>bs){bs=s;best=o}}
-  if(best!==this.target){this.target=best;this.burst=0;this.first=true}}
+   let c=0;for(const b of G.actors)if(b!==this.a&&b.alive&&b.bot?.target===o)c++;s-=c*(o.isMe?12:7);if(o.isMe&&this.turn!==o&&this.turns(o)>=this.t.crowd)s-=14;   // all turns taken: pick on somebody else
+   if(s>bs){bs=s;best=o}}
+  if(best!==this.target){this.target=best;this.burst=0;this.first=true;this.turn=null}}
  hears(o,pos){const m=this.note(o);if(!m.vis&&G.time-m.last>1){m.pos.copy(pos);m.last=G.time-1.6}}
  /** Somebody shot at me or hit me: turn to them, maybe raise the shield, maybe jump aside. */
  threat(o,hit){if(!this.foe(o))return;const m=this.note(o),t=G.time,T=this.t;if(!m.vis){m.pos.copy(o.pos);m.last=Math.max(m.last,t-.4)}if(!this.target)this.target=o;
@@ -100,21 +106,28 @@ export class Bot{
  /** Point the gun: late, shaky, settling the longer the bot has watched. Returns how far off the hand is (radians). */
  point(dt,m){const a=this.a,T=this.t,o=this.target,W=a.weapon,p=W.def?.proj||{},S=a.stats||{};let shake=T.err;const k=Math.sqrt(dt)*2.1;this.nx+=-this.nx*2.2*dt+gauss()*k;this.ny+=-this.ny*2.2*dt+gauss()*k;
   if(m){if(m.vis){const d=Math.max(.5,a.pos.distanceTo(o.pos)),sp=S.speed||p.speed||0,ft=p.kind==='hitscan'||p.kind==='chain'||p.kind==='flame'||p.kind==='melee'||!sp?0:Math.min(d/sp,1.2),boom=(S.explode||p.explode||0)>1;
-     aim.set(o.pos.x,o.pos.y+o.height*(this.high?.86:boom&&o.onGround&&d>5?.12:.58),o.pos.z).addScaledVector(o.vel,ft*T.lead-T.lag);if(!o.onGround&&ft)aim.y-=7*ft*ft*T.lead;aim.y+=.5*(S.drop??p.gravity??0)*ft*ft;
-     const cross=Math.abs((o.vel.x-a.vel.x)*(o.pos.z-a.pos.z)-(o.vel.z-a.vel.z)*(o.pos.x-a.pos.x))/d;shake*=1+1.3*Math.exp(-(G.time-m.since)/.8)+Math.min(cross/14,1)*.45+(a.onGround?0:.25)+(a.stagger>0?1.2:0);if(!o.isMe)shake*=T.duel;else if(o.protect>0)shake*=2}
+     aim.set(o.pos.x,o.pos.y+o.height*(this.high?.86:boom&&o.onGround&&d>5?.12:.58),o.pos.z).addScaledVector(o.vel,ft*T.lead-T.lag+T.track/T.snap).addScaledVector(a.vel,-T.track/T.snap);if(!o.onGround&&ft)aim.y-=7*ft*ft*T.lead;aim.y+=.5*(S.drop??p.gravity??0)*ft*ft;
+     const cross=Math.abs((o.vel.x-a.vel.x)*(o.pos.z-a.pos.z)-(o.vel.z-a.vel.z)*(o.pos.x-a.pos.x))/d;shake*=1+1.3*Math.exp(-(G.time-m.since)/.8)+Math.min(cross/14,1)*.45+(a.onGround?0:.25)+(a.stagger>0?1.2:0);if(!o.isMe)shake*=T.duel;else{if(o.protect>0)shake*=2;this.offset(dt,m,o,d,boom?(S.explode||p.explode):0)}}
     else aim.set(m.pos.x,m.pos.y+1,m.pos.z)}
   else{const s=Math.hypot(this.wx,this.wz);if(s<.1)aim.set(a.pos.x-Math.sin(a.yaw+.4)*9,a.pos.y+1.3,a.pos.z-Math.cos(a.yaw+.4)*9);else{const w=this.path?.[this.pi];aim.set(a.pos.x+this.wx*9,(w?clamp(w.y,a.pos.y-3,a.pos.y+3):a.pos.y)+1.35,a.pos.z+this.wz*9)}shake=1.2}
-  const x=aim.x-a.pos.x,y=aim.y-a.pos.y-a.eye,z=aim.z-a.pos.z,h=Math.hypot(x,z)||.01,ey=(this.nx*shake+this.wide)*DEG,ep=this.ny*shake*.55*DEG;
+  const x=aim.x-a.pos.x,y=aim.y-a.pos.y-a.eye,z=aim.z-a.pos.z,h=Math.hypot(x,z)||.01,ey=(this.nx*shake+(o?.isMe&&m?.vis?this.wide:0))*DEG,ep=this.ny*shake*.55*DEG;
   const dy=wrapPi(Math.atan2(-x,-z)+ey-a.yaw),dp=clamp(Math.atan2(y,h)+ep,-1.45,1.45)-a.pitch,f=1-Math.exp(-T.snap*dt),mx=T.turn*dt*(m?1:.8);
   a.yaw=wrapPi(a.yaw+clamp(dy*f,-mx,mx));a.pitch=clamp(a.pitch+clamp(dp*f,-mx,mx),-1.5,1.5);return Math.hypot(dy,dp)}
- crowded(){if(!this.target.isMe)return false;let n=0;for(const b of G.actors)if(b!==this.a&&b.alive&&b.bot?.burst>0&&b.bot.target===this.target)n++;return n>=this.t.crowd}
- shoot(dt,m,off,d){const a=this.a,I=a.intent,W=a.weapon,def=W.def,T=this.t,p=def.proj||{},S=a.stats||{};this.pause-=dt;const cold=W.reload>=0||W.equip<.6||a.shield.on||(a.protect>.6&&!this.target.isMe);
+ /** Against people: the first shots go past on purpose, close enough to hear, and come nearer. From outside their view the first half second always misses. */
+ offset(dt,m,o,d,boom){const T=this.t,on=this.burst>0;m.aim=Math.min(1,m.aim+dt/T.ramp*(on?1:.3));if(!on&&G.time-m.fired>1.8&&m.fired>0){m.fired=0;m.warn=0;m.aim*=.5}if(on){m.warn+=dt;m.fired=G.time}const hidden=T.polite&&m.warn<.6&&!onScreen(o,this.a),k=hidden?1:1-m.aim;
+  this.wide=k<=0?0:this.wd*Math.atan(((hidden?Math.max(T.miss,1.3):T.miss)*k+(k>.4?.35+boom*.8:0))/d)/DEG+(k>.4?this.wd*Math.min(5,(this.a.stats?.spread||0)*.6):0)}
+ /** How many others have their turn at this person right now. */
+ turns(o){let n=0;for(const b of G.actors){const B=b.bot;if(b!==this.a&&b.alive&&B?.turn===o&&B.turnT>G.time)n++}return n}
+ crowded(){const o=this.target,t=G.time;if(!o.isMe)return false;if(this.turn===o&&this.turnT>t)return false;if(this.waitT>t)return true;
+  const n=this.turns(o);if(n>=this.t.crowd||(n&&this.t.polite&&!onScreen(o,this.a)))return true;this.turn=o;this.turnT=t+rand(1.8,2.8);this.waitT=this.turnT+(G.actors.length>2?rand(.5,1.1):0);return false}
+ shoot(dt,m,off,d){const a=this.a,I=a.intent,W=a.weapon,def=W.def,T=this.t,t=G.time,p=def.proj||{},S=a.stats||{};this.pause-=dt;const cold=W.reload>=0||W.equip<.6||a.shield.on||(a.protect>.6&&!this.target.isMe);
   const hand=def.cls==='melee',slow=!hand&&(def.rpm||300)<150,range=hand?(S.meleeReach||2)+1.5:Math.min(S.range||def.range||60,(p.kind==='flame'?.9:1)*(def.range||60)),boom=hand?0:S.explode||p.explode||0;   // blades: a swing lunges over the last metre and a half; a hammer is not a bomb
   const ok=m.vis&&!cold&&G.time-m.last<.25&&G.time-m.since>=m.react&&d<range&&(boom<1||d>boom*.9+.8);
-  if(this.burst>0){this.burst-=dt;if(!ok||(slow&&W.shots!==this.shots0&&this.burst<9)){this.burst=0;this.rest()}else{I.fireHeld=true;return}}
-  else if(ok&&this.pause<=0&&off<Math.atan(.75/d)+(2.5+(def.spread||0)*.5+T.err*.5)*DEG){if(this.crowded()){this.pause=rand(.2,.5);return}
-   this.wide=this.first&&T.warn&&this.target.isMe?(Math.random()<.5?-1:1)*rand(2.2,4):0;this.first=false;this.high=Math.random()<T.head;this.shots0=W.shots;this.burst=slow?.7+(def.spinup||0):between(T.burst)*(def.spinup?2.2:1)+(def.spinup||0);I.fire=I.fireHeld=true}}
- rest(){this.pause=between(this.t.pause)*(this.target&&!this.target.isMe?this.t.duel*.8:1);this.wide=0}
+  if(this.burst>0){this.burst-=dt;if(!ok||(this.turn===this.target&&this.turnT<t)||(slow&&W.shots!==this.shots0&&this.burst<9)){this.burst=0;this.rest()}else{I.fireHeld=true;return}}
+  else if(ok&&this.pause<=0&&off-Math.abs(this.wide)*DEG<Math.atan(.75/d)+(2.5+(def.spread||0)*.5+T.err*.5)*DEG){if(this.crowded()){this.pause=rand(.15,.4);return}this.slowGun=slow;
+   if(this.first||m.warn<=0){const o=this.target,v=(o.vel.x-a.vel.x)*Math.cos(a.yaw)-(o.vel.z-a.vel.z)*Math.sin(a.yaw);this.wd=Math.abs(v)>2?Math.sign(v):Math.random()<.5?-1:1}this.first=false;   // the early misses trail behind a runner
+   this.high=Math.random()<T.head&&!(def.cls==='sniper'&&T.polite&&this.target.isMe);this.shots0=W.shots;this.burst=slow?.7+(def.spinup||0):between(T.burst)*(def.spinup?2.2:1)+(def.spinup||0);I.fire=I.fireHeld=true}}
+ rest(){const me=this.target?.isMe;this.pause=between(this.t.pause)+(me&&this.slowGun?this.t.slow:0);if(this.turnT<=G.time)this.turn=null}
  /** Practice bots carry several guns: now and then take one that suits the distance. */
  swap(d){const a=this.a;this.next.swap=G.time+rand(3,6);if(a.slots.length<2||a.weapon.reload>=0)return;let b=-1,bs=1e9;a.slots.forEach((id,i)=>{const q=WEAPONS[id];if(!q)return;const s=Math.abs((RANGE[q.cls]||12)-d)-(q.tier||0)*2+rand(5);if(s<bs){bs=s;b=i}});if(b>=0&&a.slots[b]!==a.weapon.def.id)a.intent.slot=b}
 
@@ -139,7 +152,7 @@ export class Bot{
   this.recover(t,I);
   // hands
   const off=this.point(dt,m&&(m.vis||t-m.last<1.6)&&!(errand&&!m.vis)?m:null);
-  if(m){if(d<(a.stats?.meleeReach||1.9)+.35&&m.vis&&t-m.since>m.react*.5&&!(a.melee.cd>0)&&!hand&&off<.6)I.melee=true;
+  if(m){if(d<(a.stats?.meleeReach||1.9)+.35&&m.vis&&t-m.since>m.react*.5&&!(a.melee.cd>0)&&!hand&&off<.6&&(!o.isMe||(m.aim>.25||!T.polite)&&!this.crowded()))I.melee=true;
    this.shoot(dt,m,off,d);if(!hand&&m.vis&&this.burst>0&&(def.cls==='sniper'||d>20))I.ads=true;if(def.cls==='sniper'&&m.vis&&d>10)I.ads=true;if(t>N.swap&&this.burst<=0)this.swap(d)}
   else this.burst=0;
   if(hand&&m&&m.vis&&d>(a.stats?.meleeReach||2)+2){if(t>(N.raise||0)){N.raise=t+rand(.6,1.2);this.up=Math.random()<T.guard*1.4}I.ads=this.up}   // walking into gunfire with a blade: hold it up as a guard now and then

@@ -1,9 +1,10 @@
 // Powers you can see: toy-glass shield, bubble, capsule for fresh spawns, buddy drone, guard waves, card burst, healing plus signs, rampage flames.
+// In split screen the glass is moved before each person's picture (beforeView): round your own eyes for you, round your toy for the others.
 // Everything is pooled; one glass shader and one wave shader are shared by all actors. Drawing only, except the drone, which also shoots.
 import * as THREE from 'three';
 import * as k from '../kit.js';
 import {bus,clamp,damp,easeOutBack,rand,smooth,TAU} from '../util.js';
-import {G} from '../game/state.js';
+import {G} from '../game/state.js';import {seatOf} from '../game/seats.js';import {sides,eyeNear,beforeView,eyeMask,level} from './particles.js';
 import {playFn} from '../audio.js';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),{sin,cos,PI,min,max,abs,exp,hypot}=Math,UP=V(0,1,0);
 const v1=V(),v2=V(),v3=V(),v4=V(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),e1=new THREE.Euler(0,0,0,'YXZ'),m1=new THREE.Matrix4(),c1=new THREE.Color(),c2=new THREE.Color();
@@ -74,7 +75,7 @@ const gmesh=(g,m,ord=6)=>{const o=new THREE.Mesh(g,m);o.frustumCulled=false;o.vi
 function addHit(m,dir){const h=m.material.uniforms.uH.value;let o=h[0];for(const x of h){if(x.w<0||x.w>1){o=x;break}if(x.w>o.w)o=x}o.set(dir.x,dir.y,dir.z,0)}
 
 // ---- small solid toys (instanced): plus, bolt, flame, star, crystal, card -------------------------------------------------
-const T={},CAP=72,pops=[];
+const T={},CAP=110,pops=[];
 const gem=(c,g,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.3,emissive:c,emissiveIntensity:g,...o});
 function buildToys(){const x=.075,y=.24,plus=[[-x,-y],[x,-y],[x,-x],[y,-x],[y,x],[x,x],[x,y],[-x,y],[-x,x],[-y,x],[-y,-x],[-x,-x]];
  const bolt=[[.06,.3],[-.16,-.03],[-.02,-.03],[-.08,-.3],[.16,.06],[.02,.06],[.13,.3]];
@@ -84,21 +85,21 @@ function buildToys(){const x=.075,y=.24,plus=[[-x,-y],[x,-y],[x,-x],[y,-x],[y,x]
  const cardB=k.bake(k.group(k.mesh(k.rbox(.42,.6,.035,.05),k.matte(0)))).children[0].geometry,face=k.bake(k.group(k.mesh(k.rbox(.34,.52,.05,.035),k.matte(0)))).children[0].geometry;
  const st=k.extrude(k.star(.24,.125),.07,.035,3),cs=k.extrude(k.star(.13,.065),.07,.012,2);
  const def={plus:[k.extrude(plus,.07,.035,3),gem(0x18a848,.3)],bolt:[k.extrude(bolt,.06,.025,2),gem(0xffb300,.45)],flame:[fl,gem(0xffffff,0,{vertexColors:true})],star:[st,gem(0xffffff,0,{emissiveIntensity:0})],
-  crystal:[cr,new THREE.MeshStandardMaterial({color:0x8fd2ff,roughness:.12,metalness:0,emissive:0x2a8fe0,emissiveIntensity:.55,flatShading:true})],card:[cardB,k.plastic(k.C.cream)],face:[face,new THREE.MeshPhysicalMaterial({roughness:.35,clearcoat:.6})],cstar:[cs,gem(0xffd257,.35)]};
+  crystal:[cr,new THREE.MeshStandardMaterial({color:0x8fd2ff,roughness:.12,metalness:0,emissive:0x2a8fe0,emissiveIntensity:.55,flatShading:true})],card:[cardB,k.plastic(k.C.cream).clone()],face:[face,new THREE.MeshPhysicalMaterial({roughness:.35,clearcoat:.6})],cstar:[cs,gem(0xffd257,.35)]};
  // flames and stars take their colour per instance and glow in that same colour
  for(const n of['flame','star'])def[n][1].onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`totalEmissiveRadiance+=diffuseColor.rgb*${n==='flame'?'.9':'.25'};`)};
- for(const n in def){const m=new THREE.InstancedMesh(def[n][0],def[n][1],CAP);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.setColorAt(0,c1.set(0xffffff));m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;m.castShadow=n==='crystal';m.receiveShadow=false;S.add(m);T[n]=m}
- for(let i=0;i<96;i++)pops.push({on:false,kind:'plus',pos:V(),vel:V(),t:0,life:1,delay:0,size:1,color:0xffffff,spin:0,yaw:0,roll:0,g:0,drag:0,face:true,tilt:0,a:null})}
+ for(const n in def){const m=new THREE.InstancedMesh(def[n][0],eyeMask(def[n][1]),CAP);m.who=new THREE.InstancedBufferAttribute(new Float32Array(CAP),1).setUsage(THREE.DynamicDrawUsage);def[n][0].setAttribute('aWho',m.who);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.setColorAt(0,c1.set(0xffffff));m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;m.castShadow=n==='crystal';m.receiveShadow=false;S.add(m);T[n]=m}
+ for(let i=0;i<96;i++)pops.push({on:false,kind:'plus',pos:V(),vel:V(),t:0,life:1,delay:0,size:1,color:0xffffff,spin:0,yaw:0,roll:0,g:0,drag:0,face:true,tilt:0,a:null,eye:0})}
 /** Draw one toy this frame. */
-function put(kind,pos,q,s,color=0xffffff,sy=s){const m=T[kind];if(m.count>=CAP)return;m1.compose(pos,q,v4.set(s,sy,s));m.setMatrixAt(m.count,m1);m.setColorAt(m.count++,c1.set(color))}
+function put(kind,pos,q,s,color=0xffffff,sy=s,eye=0){const m=T[kind];if(m.count>=CAP)return;m1.compose(pos,q,v4.set(s,sy,s));m.setMatrixAt(m.count,m1);m.who.array[m.count]=eye;m.setColorAt(m.count++,c1.set(color))}
 /** A toy with a life of its own: rises, spins, squashes away. a = follow this actor. */
-function pop(kind,x,y,z,o){let p=null;for(const i of pops)if(!i.on){p=i;break}if(!p)return null;p.on=true;p.kind=kind;p.pos.set(x,y,z);p.vel.set(o.vx||0,o.vy||0,o.vz||0);p.t=0;p.life=o.life||1;p.delay=o.delay||0;p.size=o.size||1;p.color=o.color??0xffffff;p.spin=o.spin||0;p.yaw=o.yaw||0;p.roll=o.roll||0;p.g=o.g||0;p.drag=o.drag||0;p.face=o.face!==false;p.tilt=o.tilt||0;p.a=o.a||null;return p}
-function stepPops(dt){const cam=G.camera;for(const p of pops){if(!p.on)continue;if(p.delay>0){p.delay-=dt;continue}p.t+=dt;if(p.t>=p.life){p.on=false;continue}
+function pop(kind,x,y,z,o){let p=null;for(const i of pops)if(!i.on){p=i;break}if(!p)return null;p.on=true;p.kind=kind;p.pos.set(x,y,z);p.vel.set(o.vx||0,o.vy||0,o.vz||0);p.t=0;p.life=o.life||1;p.delay=o.delay||0;p.size=o.size||1;p.color=o.color??0xffffff;p.spin=o.spin||0;p.yaw=o.yaw||0;p.roll=o.roll||0;p.g=o.g||0;p.drag=o.drag||0;p.face=o.face!==false;p.tilt=o.tilt||0;p.a=o.a||null;p.eye=o.eye||0;return p}
+function stepPops(dt){for(const p of pops){if(!p.on)continue;if(p.delay>0){p.delay-=dt;continue}p.t+=dt;if(p.t>=p.life){p.on=false;continue}
   const t=p.t/p.life;p.vel.y-=p.g*dt;p.vel.multiplyScalar(exp(-p.drag*dt));p.pos.addScaledVector(p.vel,dt);v1.copy(p.pos);if(p.a)v1.add(p.a.pos);
   p.yaw+=p.spin*dt;let s=p.size*(t<.22?max(.01,easeOutBack(t/.22)):t>.7?1-smooth((t-.7)/.3):1),sy=s;
   if(p.kind==='crystal'){sy=s*(t<.22?1:1);q1.setFromEuler(e1.set(p.tilt,p.yaw,0))}
-  else q1.setFromEuler(e1.set(0,(p.face&&cam?Math.atan2(cam.position.x-v1.x,cam.position.z-v1.z):0)+p.yaw,p.roll));
-  put(p.kind,v1,q1,s,p.color,sy);if(p.kind==='card'){put('face',v1,q1,s,p.color);put('cstar',v1,q1,s)}}}
+  else{const cam=p.face?eyeNear(v1):null;q1.setFromEuler(e1.set(0,(cam?Math.atan2(cam.position.x-v1.x,cam.position.z-v1.z):0)+p.yaw,p.roll))}
+  put(p.kind,v1,q1,s,p.color,sy,p.eye);if(p.kind==='card'){put('face',v1,q1,s,p.color,s,p.eye);put('cstar',v1,q1,s,0xffffff,s,p.eye)}}}
 
 // ---- guard waves ---------------------------------------------------------------------------------------------------
 // One ring sheet per wave: a floor skirt that climbs into a curling crest. uK: 0 shock, 1 frost, 2 vacuum, 3 plain toy ring.
@@ -178,13 +179,20 @@ function droneFire(a,d,b){d.fire=1;v1.set(-sin(d.yaw)*.2,-.11,-cos(d.yaw)*.2).ad
 
 // ---- per-actor kit ----------------------------------------------------------------------------------------------------
 let shell,ballG,capT,capB,warm=false;const kits=new Map(),spare=[];
-function kitOf(a){let f=kits.get(a);if(f)return f;const o=spare.pop();f={a,team:a.team,shield:o?.shield||gmesh(shell,glassMat(0,a.team)),sOn:false,sT:0,sBreak:-1,sVel:V(),bubble:o?.bubble||gmesh(ballG,glassMat(1,a.team,1),7),bOn:false,bT:0,bBreak:-1,
+function kitOf(a){let f=kits.get(a);if(f)return f;const o=spare.pop();f={a,team:a.team,shield:o?.shield||gmesh(shell,glassMat(0,a.team)),sOn:false,sT:0,sBreak:-1,sVel:V(),sOff:V(),sIn:false,pOwn:V(),qOwn:new THREE.Quaternion(),pBody:V(),qBody:new THREE.Quaternion(),bS:1,cF:1,bubble:o?.bubble||gmesh(ballG,glassMat(1,a.team,1),7),bOn:false,bT:0,bBreak:-1,
   top:o?.top||gmesh(capT,glassMat(2,0xeaf7ff,.07),7),bot:o?.bot||gmesh(capB,glassMat(2,a.team,.62),6),cOn:false,cT:0,cOpen:-1,cPos:V(),drones:[],heal:0,healT:0,scale:a.scale,fl:0,ad:0,emp:0,flick:0,alive:false,pend:null,fresh:true,arrive:true,shots:0};f.bubble.material.uniforms.uCol.value.set(a.team);if(o)for(const m of[f.shield,f.bubble,f.top,f.bot])for(const h of m.material.uniforms.uH.value)h.w=-1;kits.set(a,f);return f}
 function drop(f){for(const m of[f.shield,f.bubble,f.top,f.bot])m.visible=false;for(const d of f.drones)S.remove(d.o);kits.delete(f.a);spare.push(f)}
 /** Draw one of everything at pin-point size behind the loading screen, so the first shield of a match does not stall on a shader. */
 function warmUp(){const a=G.me||G.actors[0];if(!a)return;const f=kitOf(a);warm=true;for(const m of[f.shield,f.bubble,f.bot,waves[0].m]){m.visible=true;m.scale.setScalar(1e-4)}for(const n in T){T[n].count=0;put(n,a.pos,q1,1e-4);T[n].visible=true;T[n].instanceMatrix.needsUpdate=true}}
 function warmEnd(){warm=false;const f=kits.get(G.me||G.actors[0]);if(f)f.shield.visible=f.bubble.visible=f.bot.visible=false;waves[0].m.visible=false;waves[0].m.scale.setScalar(1)}
-const mineView=a=>a.isMe&&a.alive;
+const mineView=a=>a.isMe&&a.alive,alone=a=>mineView(a)&&G.seats.length<2;
+/** Glass for one pair of eyes. inn = these are the eyes behind it. */
+function sitShield(f,inn){const m=f.shield,s=f.a.scale;m.position.copy(inn?f.pOwn:f.pBody).add(f.sOff);m.quaternion.copy(inn?f.qOwn:f.qBody);inn?m.scale.setScalar(1.05):m.scale.set(.96*s,1.05*s,.96*s);m.material.uniforms.uIn.value=inn?1:0}
+function sitBubble(f,inn){const m=f.bubble,a=f.a,u=m.material.uniforms,s=(inn?1:.97*a.scale)*f.bS,c=inn?seatOf(a)?.camera:null;if(c)m.position.copy(c.position);else m.position.set(a.pos.x,a.pos.y+a.height*.52+.03*sin(now*2.3+a.id),a.pos.z);m.scale.set(s,s*1.06,s);u.uIn.value=inn?1:0;u.uFade.value=inn?.6:1}
+function sitCapsule(f,inn){const T=f.top.material.uniforms;T.uIn.value=f.bot.material.uniforms.uIn.value=inn?1:0;T.uFade.value=f.cF*(inn?.9:1)}
+/** Split screen: before somebody's picture is drawn, every glass that belongs to a person here goes where that somebody should see it. */
+function glassFor(seat){if(G.seats.length<2)return;for(let i=0;i<G.seats.length;i++){const t=G.seats[i],f=t.actor&&kits.get(t.actor);if(!f)continue;const me=t===seat&&t.actor.alive;
+  if(f.shield.visible){sitShield(f,t===seat&&f.sIn);f.shield.updateMatrixWorld()}if(f.bubble.visible){sitBubble(f,me);f.bubble.updateMatrixWorld()}if(f.top.visible)sitCapsule(f,me)}}
 const has=(a,id)=>a.cards?.includes?.(id);
 function shieldUp(a){const f=kitOf(a);f.sOn=true;f.sT=0;f.sBreak=-1;const p=a.pos,s=a.stats||{},c=a.team;for(const h of f.shield.material.uniforms.uH.value)h.w=-1;
  if(!a.isMe)burst({pos:v1.set(p.x-sin(a.yaw)*.9,p.y+a.height*.6,p.z-cos(a.yaw)*.9),n:7,colors:[c,0xffffff],kind:'spark',size:.08,speed:3.5,spread:1,life:.22,glow:1.5});
@@ -192,60 +200,64 @@ function shieldUp(a){const f=kitOf(a);f.sOn=true;f.sT=0;f.sBreak=-1;const p=a.po
  if(s.blockPull||has(a,'VacuumGuard')){const r=s.blockPull||11;for(let i=0;i<3;i++)wave('vacuum',p,r*(1-i*.12),{life:.5,h:.55,delay:i*.13,a});for(let i=0;i<26;i++){const t=i/26*TAU,q=r*rand(.5,.95);burst({pos:v1.set(p.x+cos(t)*q,p.y+rand(.2,1.2),p.z+sin(t)*q),n:1,colors:[0xb9a4ff,0xffffff,0x7a5cf0],kind:'spark',size:.1,speed:q*2.4,dir:v2.set(-cos(t)*.92-sin(t)*.35,.06,-sin(t)*.92+cos(t)*.35),spread:.04,life:.4,stretch:1.4,glow:1.4})}}
  if(s.blockBurst||has(a,'RadiantGuard'))wave('ring',p,3.2,{life:.35,h:.4,a});
  if(s.blockReload||has(a,'ReloadGuard'))pop('bolt',0,a.height+.35,0,{a,life:.7,size:.8,spin:7,vy:.5})}
-function frostRing(p,r){for(let i=0;i<30;i++){const t=i/30*TAU+rand(.15),far=i%3,q=r*(far===0?.93:far===1?.66:.4)*rand(.93,1.05),x=p.x+cos(t)*q,z=p.z+sin(t)*q,y=G.world?.ground?.(x,p.y+1,z)??p.y;if(abs(y-p.y)>1.6)continue;
+function frostRing(p,r){for(let i=0,N=level()<1?20:30;i<N;i++){const t=i/N*TAU+rand(.15),far=i%3,q=r*(far===0?.93:far===1?.66:.4)*rand(.93,1.05),x=p.x+cos(t)*q,z=p.z+sin(t)*q,y=G.world?.ground?.(x,p.y+1,z)??p.y;if(abs(y-p.y)>1.6)continue;
   pop('crystal',x,y-.04,z,{life:rand(1.1,1.5),delay:q/r*.2,size:rand(.75,1.2)*(far?.72:1),yaw:-t+PI/2,tilt:.34,face:false})}
  for(let i=0;i<14;i++){const t=i/14*TAU;burst({pos:v1.set(p.x+cos(t)*r*.55,p.y+.2,p.z+sin(t)*r*.55),n:2,colors:[0xffffff,0xd9f3ff],kind:'puff',size:.3,size2:.7,speed:3,dir:v2.set(cos(t),.25,sin(t)),spread:.25,life:.6,drag:3})}}
-function shieldDown(a){const f=kits.get(a);if(!f?.sOn)return;f.sOn=false;f.sBreak=0;f.sVel.copy(a.vel).multiplyScalar(.6);const p=f.shield.position;
+function shieldDown(a){const f=kits.get(a);if(!f?.sOn)return;f.sOn=false;f.sBreak=0;f.sVel.copy(a.vel).multiplyScalar(.6);sitShield(f,f.sIn&&G.seats.length<2);const p=f.shield.position;
  for(let i=0;i<4;i++)burst({pos:v1.set(p.x-sin(a.yaw+(i-1.5)*.6)*1.05,p.y,p.z-cos(a.yaw+(i-1.5)*.6)*1.05),n:a.isMe?2:4,colors:[a.team,0xffffff],kind:'shard',size:.07,speed:3,spread:.9,life:.6,gravity:9,bounce:true,glow:.6})}
-function bubblePop(f,pos){const a=f.a;f.bOn=false;f.bBreak=0;const c=f.bubble.position,r=f.bubble.scale.x;for(let i=0;i<22;i++){const u=rand(-1,1),t=rand(TAU),h=Math.sqrt(1-u*u);v2.set(h*cos(t),u,h*sin(t));v1.copy(c).addScaledVector(v2,r);burst({pos:v1,n:1,colors:[0xd8f6ff,0xffffff,a.team,0xffc9ef],kind:'drop',size:.1,speed:3.2,dir:v2,spread:.15,life:.5,gravity:8})}
+function bubblePop(f,pos){const a=f.a;f.bOn=false;f.bBreak=0;sitBubble(f,alone(a));const c=f.bubble.position,r=f.bubble.scale.x;for(let i=0;i<22;i++){const u=rand(-1,1),t=rand(TAU),h=Math.sqrt(1-u*u);v2.set(h*cos(t),u,h*sin(t));v1.copy(c).addScaledVector(v2,r);burst({pos:v1,n:1,colors:[0xd8f6ff,0xffffff,a.team,0xffc9ef],kind:'drop',size:.1,speed:3.2,dir:v2,spread:.15,life:.5,gravity:8})}
  burst({pos:c,n:1,colors:[0xffffff],kind:'ring',size:r*1.2,size2:r*3,speed:0,life:.22,glow:1.2});playFn(v=>v.tone({f:420,f2:1700,t:.06,g:.4}).noise({type:'highpass',f:3500,t:.05,g:.25}).tone({f:900,f2:300,t:.12,g:.2,delay:.05}),{pos:a.isMe?null:a.pos,vol:.9})}
 function cardBurst(a,id){const r=CARD?.(id)?.rarity,c=RAR[r]||RAR.rare,p=a.pos;wave('ring',p,2.4,{life:.55,h:.65,color:c,a});wave('ring',p,1.7,{life:.5,h:.45,color:0xffd257,delay:.12,a});
  const n=r==='epic'?12:r==='rare'?9:7;for(let i=0;i<n;i++){const t=i/n*TAU,R=.75;pop('star',cos(t)*R,.15,sin(t)*R,{a,life:rand(.75,1.05),delay:i*.022,size:rand(.45,.8),color:i%3?c:0xffd257,vy:rand(2.2,3.4),vx:-sin(t)*1.3,vz:cos(t)*1.3,spin:rand(-7,7),drag:1.2})}
- if(!mineView(a))pop('card',0,a.height+.65,0,{a,life:1.6,size:1.4,color:c,vy:.25,spin:0,yaw:0});
+ for(const r of sides(a))if(!r.me||!a.alive)pop('card',0,a.height+.65,0,{eye:r.eye,a,life:1.6,size:1.4,color:c,vy:.25,spin:0,yaw:0});
  burst({pos:v1.set(p.x,p.y+.3,p.z),n:18,colors:[c,0xffd257,0xfff1d6],kind:'chunk',size:.07,speed:6,dir:UP,spread:.55,life:1,gravity:9,drag:1,bounce:true})}
-function healPlus(a,n){const me=mineView(a),cam=G.camera;for(let i=0;i<n;i++){const big=rand(.7,1.1);if(me&&cam){const s=i%2?-1:1,y=a.yaw,sx=s*rand(.55,.95),fw=-1.5;v1.set(sx*cos(y)+fw*sin(y),a.eye+rand(-.75,-.5),-sx*sin(y)+fw*cos(y));pop('plus',v1.x,v1.y,v1.z,{a,life:.8,delay:i*.07,size:big*.36,vy:.75,spin:rand(-1.5,1.5),roll:rand(-.2,.2)})}
-  else{const t=rand(TAU),r=a.radius+.25;pop('plus',cos(t)*r,a.height*rand(.35,.8),sin(t)*r,{a,life:rand(.8,1.05),delay:i*.08,size:big*.85,vy:1.15,spin:rand(-2,2),roll:rand(-.25,.25)})}}}
+function healPlus(a,n){for(const r of sides(a)){const me=r.me&&a.alive,eye=r.eye;for(let i=0;i<n;i++){const big=rand(.7,1.1);if(me){const s=i%2?-1:1,y=a.yaw,sx=s*rand(.55,.95),fw=-1.5;v1.set(sx*cos(y)+fw*sin(y),a.eye+rand(-.75,-.5),-sx*sin(y)+fw*cos(y));pop('plus',v1.x,v1.y,v1.z,{a,eye,life:.8,delay:i*.07,size:big*.36,vy:.75,spin:rand(-1.5,1.5),roll:rand(-.2,.2)})}
+  else{const t=rand(TAU),q=a.radius+.25;pop('plus',cos(t)*q,a.height*rand(.35,.8),sin(t)*q,{a,eye,life:rand(.8,1.05),delay:i*.08,size:big*.85,vy:1.15,spin:rand(-2,2),roll:rand(-.25,.25)})}}}}
 
 /** Second Wind: a lethal hit that did not kill. A gold ring, a spray of stars and one big plus. */
 function secondWind(a){wave('ring',a.pos,3.6,{life:.5,h:1,a});healPlus(a,3);for(let i=0;i<8;i++){const t=i/8*TAU;pop('star',cos(t)*.6,a.height*.6,sin(t)*.6,{a,life:.7,size:.65,color:0xffc53a,vx:cos(t)*3,vz:sin(t)*3,vy:1.4,drag:3,spin:5})}}
 
-const steps={shield(a,f,dt){const m=f.shield,u=m.material.uniforms;if(f.sBreak>=0){f.sBreak+=dt;u.uB.value=f.sBreak;m.position.addScaledVector(f.sVel,dt);if(f.sBreak>.8){f.sBreak=-1;m.visible=false}}
-  if(f.sOn){f.sT+=dt;const inn=mineView(a);u.uB.value=-1;u.uT.value=f.sT;u.uIn.value=inn?1:0;m.visible=true;u.uCol.value.set(a.team);
-   if(inn&&G.camera){m.position.copy(G.camera.position);m.quaternion.copy(G.camera.quaternion);m.scale.setScalar(1.05)}else{m.position.set(a.pos.x,a.pos.y+a.height*.53,a.pos.z);m.quaternion.setFromEuler(e1.set(clamp(a.pitch,-.5,.5)*.5,a.yaw,0));m.scale.set(.96*a.scale,1.05*a.scale,.96*a.scale)}
+const steps={shield(a,f,dt){const m=f.shield,u=m.material.uniforms;if(f.sBreak>=0){f.sBreak+=dt;u.uB.value=f.sBreak;f.sOff.addScaledVector(f.sVel,dt);if(f.sBreak>.8){f.sBreak=-1;m.visible=false}}
+  if(f.sOn){f.sT+=dt;const e=mineView(a)?seatOf(a)?.camera:null;f.sIn=!!e;f.sOff.set(0,0,0);u.uB.value=-1;u.uT.value=f.sT;m.visible=true;u.uCol.value.set(a.team);
+   if(e){f.pOwn.copy(e.position);f.qOwn.copy(e.quaternion)}f.pBody.set(a.pos.x,a.pos.y+a.height*.53,a.pos.z);f.qBody.setFromEuler(e1.set(clamp(a.pitch,-.5,.5)*.5,a.yaw,0));
    // last third of a second: tiles blink, so both sides can read that it is about to go
    const left=a.shield?.t;f.flick=left>0&&left<.35?.5+.5*sin(now*45):0;u.uFlash.value=f.flick*.5}else if(f.sBreak>=0)u.uFlash.value=0;
-  if(m.visible)for(const h of u.uH.value)if(h.w>=0)h.w+=dt},
+  if(m.visible){sitShield(f,f.sIn&&G.seats.length<2);for(const h of u.uH.value)if(h.w>=0)h.w+=dt}},
  bubble(a,f,dt){const r=a.status?.bubble>0&&a.alive,m=f.bubble,u=m.material.uniforms;if(r&&!f.bOn){f.bOn=true;f.bT=0;f.bBreak=-1;m.visible=true}else if(!r&&f.bOn){if(a.alive)bubblePop(f);else{f.bOn=false;m.visible=false}}
   if(f.bBreak>=0){f.bBreak+=dt;u.uB.value=f.bBreak;if(f.bBreak>.22){f.bBreak=-1;m.visible=false}return}
-  if(!f.bOn)return;f.bT+=dt;const inn=mineView(a),s=(inn?1:.97*a.scale)*(f.bT<.5?max(.01,easeOutBack(f.bT/.5)):1);u.uB.value=-1;u.uS.value=now;u.uIn.value=inn?1:0;u.uFade.value=inn?.6:1;u.uFlash.value=max(0,1-f.bT*2)*.6;
-  if(inn&&G.camera)m.position.copy(G.camera.position);else m.position.set(a.pos.x,a.pos.y+a.height*.52+.03*sin(now*2.3+a.id),a.pos.z);m.scale.set(s,s*1.06,s);for(const h of u.uH.value)if(h.w>=0)h.w+=dt},
+  if(!f.bOn)return;f.bT+=dt;f.bS=f.bT<.5?max(.01,easeOutBack(f.bT/.5)):1;u.uB.value=-1;u.uS.value=now;u.uFlash.value=max(0,1-f.bT*2)*.6;
+  sitBubble(f,alone(a));for(const h of u.uH.value)if(h.w>=0)h.w+=dt},
  // spawn protection: you arrive like a prize in a toy capsule, and it pops open the moment you can be hurt
  capsule(a,f,dt){if(a.protect>0&&a.alive&&f.arrive&&!f.cOn){f.capOk=true;f.arrive=false}const on=a.alive&&a.protect>0&&f.capOk,inn=mineView(a);if(!on)f.capOk=false;if(on&&!f.cOn){f.cOn=true;f.cT=0;f.cOpen=-1}else if(!on&&f.cOn){f.cOn=false;if(a.alive){f.cOpen=0;const p=f.bot.position;burst({pos:v1.set(p.x,p.y,p.z),n:12,colors:[a.team,0xffffff,0xffd257],kind:'star',size:.13,speed:4,spread:1,life:.55,drag:2,gravity:5});playFn(v=>v.tone({f:300,f2:900,t:.05,g:.35}).noise({f:1800,q:2,t:.05,g:.3}).thump(.25,180,.07),{pos:inn?null:a.pos,vol:.6})}else f.cOpen=9}
   if(!f.cOn&&f.cOpen<0)return;f.cT+=dt;const T=f.top,B=f.bot,s=a.scale,uT=T.material.uniforms,uB=B.material.uniforms;uB.uCol.value.set(a.team);let lift=0,fade=1,tip=0,w=1;
   if(f.cOn){const t=min(1,f.cT/.28);lift=(1-easeOutBack(t))*1.1;w=1+.035*sin(f.cT*26)*exp(-f.cT*5);f.cPos.set(a.pos.x,a.pos.y+a.height*.53,a.pos.z);uT.uFlash.value=uB.uFlash.value=.12*max(0,sin(f.cT*7-1))}
   else{f.cOpen+=dt;const t=f.cOpen;uT.uFlash.value=uB.uFlash.value=0;lift=t*3.6-t*t*3.2;tip=t*3.4;fade=1-smooth((t-.18)/.3);if(t>.5||f.cOpen>=9){f.cOpen=-1;T.visible=B.visible=false;return}}
-  T.visible=B.visible=true;uT.uIn.value=uB.uIn.value=inn?1:0;uT.uFade.value=fade*(inn?.9:1);uB.uFade.value=fade;const S0=.9*s*w;
+  T.visible=B.visible=true;f.cF=fade;sitCapsule(f,alone(a));uB.uFade.value=fade;const S0=.9*s*w;
   T.position.copy(f.cPos);T.position.y+=lift*s;B.position.copy(f.cPos);if(!f.cOn)B.position.y-=f.cOpen*1.4;q1.setFromEuler(e1.set(0,a.yaw+tip*.4,-tip*.5));T.quaternion.copy(q1);T.scale.set(S0,S0*1.12,S0);for(const h of uT.uH.value)if(h.w>=0)h.w+=dt;for(const h of uB.uH.value)if(h.w>=0)h.w+=dt;B.scale.set(S0*(1+(f.cOn?0:f.cOpen*.7)),S0*1.12,S0*(1+(f.cOn?0:f.cOpen*.7)))},
  drones(a,f,dt){const n=a.alive?min(5,a.stats?.drones|0):0;while(f.drones.length<n)f.drones.push(makeDrone(a.team));while(f.drones.length>n){const d=f.drones.pop();S.remove(d.o);burst({pos:d.pos,n:10,colors:[a.team,k.C.cream,k.C.charcoal],kind:'chunk',size:.07,speed:4,spread:1,life:.9,gravity:9,bounce:true})}for(let i=0;i<n;i++)stepDrone(a,f,f.drones[i],i,n,dt)},
  // rampage: one toy flame per knockout circles your head; adrenaline: little lightning bolts race round your feet; empower: a charged star
- orbit(a,f,dt){if(!a.alive){f.fl=f.ad=f.emp=0;return}const me=mineView(a),st=a.stats||{},cam=G.camera;
-  const n=st.rampage||has(a,'Rampage')?min(5,a.streak||0):0;f.fl=damp(f.fl,n,7,dt);if(f.fl>.05){const N=Math.ceil(f.fl-.04),ang=now*(1.5+.35*n);for(let i=0;i<N;i++){const g=min(1,f.fl-i),t=ang+i/N*TAU,b=1+.13*sin(now*17+i*2),w=1-.09*sin(now*17+i*2);
-    if(!me){v1.set(a.pos.x+cos(t)*.52*a.scale,a.pos.y+a.height+.12+.06*sin(now*5+i),a.pos.z+sin(t)*.52*a.scale);q1.setFromEuler(e1.set(0,-t-PI/2,.12));put('flame',v1,q1,.68*g*w,0xffffff,.74*g*b)}}
-   f.fe=(f.fe||0)-dt;if(f.fe<0){f.fe=(me?.16:.13)/n;const s=rand()<.5?-1:1,y=a.yaw,t=rand(TAU);me?v1.set(a.pos.x+s*rand(.7,1.1)*cos(y)-1.3*sin(y),a.pos.y+a.eye-.85,a.pos.z-s*rand(.7,1.1)*sin(y)-1.3*cos(y)):v1.set(a.pos.x+cos(t)*.4,a.pos.y+rand(.2,1),a.pos.z+sin(t)*.4);burst({pos:v1,n:1,colors:[0xff8c1a,0xffc23a,0xff5a1c],kind:'glow',size:me?.035:.09,size2:.01,speed:1.2,dir:UP,spread:.25,life:.7,gravity:-2,glow:2.2,inherit:a.vel})}}
-  const ad=(st.adrenaline>0||has(a,'Adrenaline'))&&a.hp<a.maxHp*.4;f.ad=damp(f.ad,ad?1:0,9,dt);if(f.ad>.05){if(!me)for(let i=0;i<4;i++){const t=-now*7+i*TAU/4;v1.set(a.pos.x+cos(t)*.6*a.scale,a.pos.y+.28+.1*sin(now*9+i*2),a.pos.z+sin(t)*.6*a.scale);q1.setFromEuler(e1.set(0,-t+PI/2,-.5));put('bolt',v1,q1,.62*f.ad)}
-   f.ae=(f.ae||0)-dt;if(f.ae<0){f.ae=.09;const t=rand(TAU),y=a.yaw,s=rand()<.5?-1:1;me?v1.set(a.pos.x+s*.95*cos(y)-1.3*sin(y),a.pos.y+a.eye+rand(-.6,.4),a.pos.z-s*.95*sin(y)-1.3*cos(y)):v1.set(a.pos.x+cos(t)*.5,a.pos.y+.2,a.pos.z+sin(t)*.5);burst({pos:v1,n:1,colors:[0xffe27a,0xffffff],kind:'spark',size:me?.03:.07,speed:3,dir:UP,spread:.12,life:.3,stretch:2,glow:2,inherit:a.vel})}}
-  const em=!!a.status?.empower;f.emp=damp(f.emp,em?1:0,12,dt);if(f.emp>.05&&!me){const t=now*4;v1.set(a.pos.x+cos(a.yaw)*.45-sin(a.yaw)*.45,a.pos.y+a.height*.62,a.pos.z-sin(a.yaw)*.45-cos(a.yaw)*.45);q1.setFromEuler(e1.set(0,t,0));put('star',v1,q1,(.55+.08*sin(now*14))*f.emp,0xffb52e)}else if(f.emp>.05){v1.set(.42,-.17+.01*sin(now*6),-1).applyQuaternion(cam.quaternion).add(cam.position);q1.copy(cam.quaternion).multiply(q2.setFromAxisAngle(UP,now*4));put('star',v1,q1,(.16+.03*sin(now*14))*f.emp,0xffb52e)}},
+ orbit(a,f,dt){if(!a.alive){f.fl=f.ad=f.emp=0;return}const st=a.stats||{},n=st.rampage||has(a,'Rampage')?min(5,a.streak||0):0,ad=(st.adrenaline>0||has(a,'Adrenaline'))&&a.hp<a.maxHp*.4;
+  f.fl=damp(f.fl,n,7,dt);f.ad=damp(f.ad,ad?1:0,9,dt);f.emp=damp(f.emp,a.status?.empower?1:0,12,dt);if(f.fl<=.05&&f.ad<=.05&&f.emp<=.05)return;f.fe=(f.fe||0)-dt;f.ae=(f.ae||0)-dt;
+  for(const r of sides(a)){const me=r.me,eye=r.eye;
+   if(f.fl>.05){if(!me){const N=Math.ceil(f.fl-.04),ang=now*(1.5+.35*n);for(let i=0;i<N;i++){const g=min(1,f.fl-i),t=ang+i/N*TAU,b=1+.13*sin(now*17+i*2),w=1-.09*sin(now*17+i*2);
+      v1.set(a.pos.x+cos(t)*.52*a.scale,a.pos.y+a.height+.12+.06*sin(now*5+i),a.pos.z+sin(t)*.52*a.scale);q1.setFromEuler(e1.set(0,-t-PI/2,.12));put('flame',v1,q1,.68*g*w,0xffffff,.74*g*b,eye)}}
+    if(f.fe<0){const s=rand()<.5?-1:1,y=a.yaw,t=rand(TAU);me?v1.set(a.pos.x+s*rand(.7,1.1)*cos(y)-1.3*sin(y),a.pos.y+a.eye-.85,a.pos.z-s*rand(.7,1.1)*sin(y)-1.3*cos(y)):v1.set(a.pos.x+cos(t)*.4,a.pos.y+rand(.2,1),a.pos.z+sin(t)*.4);burst({pos:v1,eye,n:1,colors:[0xff8c1a,0xffc23a,0xff5a1c],kind:'glow',size:me?.035:.09,size2:.01,speed:1.2,dir:UP,spread:.25,life:.7,gravity:-2,glow:2.2,inherit:a.vel})}}
+   if(f.ad>.05){if(!me)for(let i=0;i<4;i++){const t=-now*7+i*TAU/4;v1.set(a.pos.x+cos(t)*.6*a.scale,a.pos.y+.28+.1*sin(now*9+i*2),a.pos.z+sin(t)*.6*a.scale);q1.setFromEuler(e1.set(0,-t+PI/2,-.5));put('bolt',v1,q1,.62*f.ad,0xffffff,.62*f.ad,eye)}
+    if(f.ae<0){const t=rand(TAU),y=a.yaw,s=rand()<.5?-1:1;me?v1.set(a.pos.x+s*.95*cos(y)-1.3*sin(y),a.pos.y+a.eye+rand(-.6,.4),a.pos.z-s*.95*sin(y)-1.3*cos(y)):v1.set(a.pos.x+cos(t)*.5,a.pos.y+.2,a.pos.z+sin(t)*.5);burst({pos:v1,eye,n:1,colors:[0xffe27a,0xffffff],kind:'spark',size:me?.03:.07,speed:3,dir:UP,spread:.12,life:.3,stretch:2,glow:2,inherit:a.vel})}}
+   if(f.emp>.05){if(!me){const t=now*4,z=(.55+.08*sin(now*14))*f.emp;v1.set(a.pos.x+cos(a.yaw)*.45-sin(a.yaw)*.45,a.pos.y+a.height*.62,a.pos.z-sin(a.yaw)*.45-cos(a.yaw)*.45);q1.setFromEuler(e1.set(0,t,0));put('star',v1,q1,z,0xffb52e,z,eye)}
+    else{const c=seatOf(a).camera,z=(.16+.03*sin(now*14))*f.emp;v1.set(.42,-.17+.01*sin(now*6),-1).applyQuaternion(c.quaternion).add(c.position);q1.copy(c.quaternion).multiply(q2.setFromAxisAngle(UP,now*4));put('star',v1,q1,z,0xffb52e,z,eye)}}}
+  if(f.fe<0)f.fe=(a.isMe?.16:.13)/max(1,n);if(f.ae<0)f.ae=.09},
  // growing or shrinking answers with a big visible change around you
- size(a,f){if(!a.alive)return;const d=a.scale-f.scale;if(abs(d)<.02)return;const up=d>0;f.scale=a.scale;if(f.fresh)return;wave('ring',a.pos,up?3.4:1.5,{life:.5,h:up?.8:.35,color:a.team,a});burst({pos:v1.set(a.pos.x,a.pos.y+(up?.2:a.height),a.pos.z),n:up?22:14,colors:[0xfff1d6,0xffffff,a.team],kind:'puff',size:.25,size2:up?.8:.35,speed:up?5:2.5,dir:UP,spread:up?1:.6,life:.6,drag:3});if(up)G.rig?.shake?.(a.isMe?.4:0)}};
+ size(a,f){if(!a.alive)return;const d=a.scale-f.scale;if(abs(d)<.02)return;const up=d>0;f.scale=a.scale;if(f.fresh)return;wave('ring',a.pos,up?3.4:1.5,{life:.5,h:up?.8:.35,color:a.team,a});burst({pos:v1.set(a.pos.x,a.pos.y+(up?.2:a.height),a.pos.z),n:up?22:14,colors:[0xfff1d6,0xffffff,a.team],kind:'puff',size:.25,size2:up?.8:.35,speed:up?5:2.5,dir:UP,spread:up?1:.6,life:.6,drag:3});if(up)seatOf(a)?.rig?.shake?.(.4)}};
 
-export function init(scene){S=scene;import('../game/combat.js').then(m=>damage=m.damage).catch(()=>{});import('../game/stats.js').then(m=>CARD=m.cardById).catch(()=>{});
+export function init(scene){S=scene;beforeView(glassFor);import('../game/combat.js').then(m=>damage=m.damage).catch(()=>{});import('../game/stats.js').then(m=>CARD=m.cardById).catch(()=>{});
  shell=shellGeo();ballG=glassGeo(new THREE.IcosahedronGeometry(1,24));
  const dome=[];for(let i=0;i<=14;i++){const t=i/14*PI/2;dome.push([cos(t),sin(t)])}const L=(s,lip)=>glassGeo(k.lathe([...(s>0?[[1.045,lip-.01],[1.06,lip+.02],[1.05,lip+.055],[1.005,lip+.065]]:[[1.05,-.075],[1.075,-.05],[1.075,-.01],[1.03,.005]]),...dome.slice(1).map(([r,y])=>[max(r,.0001),s*(y*.98+.06)])].sort((a,b)=>a[1]-b[1]),48),y=>abs(y)<.085?1:0);capT=L(1,.005);capB=L(-1,0);
  buildToys();buildWaves();
  bus.on('shield',e=>{if(!e.a)return;e.on?shieldUp(e.a):shieldDown(e.a)});
- bus.on('block',e=>{const a=e.a,f=a&&kitOf(a);if(!f)return;const b=e.bubble,pr=e.protect,m=b?f.bubble:pr?f.top:f.shield,free=e.guard||e.parry;let p=e.pos;if(!p&&e.by)p=chest(e.by,v3);v1.set(0,0,-1);if(p){v1.copy(p).sub(m.position);if(v1.lengthSq()<.01)v1.set(-sin(a.yaw),0,-cos(a.yaw));v1.normalize();if(!b&&!pr&&!free)v1.applyQuaternion(q1.copy(m.quaternion).invert())}if(!free){addHit(m,v1);if(pr)addHit(f.bot,v1)}if(b)return;
+ bus.on('block',e=>{const a=e.a,f=a&&kitOf(a);if(!f)return;if(f.sOn)sitShield(f,f.sIn&&G.seats.length<2);const b=e.bubble,pr=e.protect,m=b?f.bubble:pr?f.top:f.shield,free=e.guard||e.parry;let p=e.pos;if(!p&&e.by)p=chest(e.by,v3);v1.set(0,0,-1);if(p){v1.copy(p).sub(m.position);if(v1.lengthSq()<.01)v1.set(-sin(a.yaw),0,-cos(a.yaw));v1.normalize();if(!b&&!pr&&!free)v1.applyQuaternion(q1.copy(m.quaternion).invert())}if(!free){addHit(m,v1);if(pr)addHit(f.bot,v1)}if(b)return;
   if(free||pr){v2.copy(v1);p?v3.copy(p):v3.copy(a.pos).setY(a.pos.y+1)}else{v2.copy(v1).applyQuaternion(m.quaternion);v3.copy(m.position).addScaledVector(v2,m.scale.x)}burst({pos:v3,n:mineView(a)?6:12,colors:[0xffffff,a.team,0xffe9b0],kind:'spark',size:.09,speed:7,dir:v2,spread:.6,life:.25,stretch:1.5,glow:2});
-  const s=a.stats||{};if(free||pr)return;if(s.blockWave||has(a,'ShockGuard')){wave('shock',a.pos,4.8,{life:.42,h:.95});wave('shock',a.pos,3.4,{life:.42,h:.5,delay:.07});for(let i=0;i<7;i++){const t=i/7*TAU+rand(.4);pop('bolt',a.pos.x+cos(t)*.9,a.pos.y+.6,a.pos.z+sin(t)*.9,{life:.5,size:rand(.8,1.2),vx:cos(t)*10,vz:sin(t)*10,vy:1.5,drag:2.5,spin:rand(-6,6),roll:rand(-1,1)})}G.rig?.shake?.(a.isMe?.25:0)}});
+  const s=a.stats||{};if(free||pr)return;if(s.blockWave||has(a,'ShockGuard')){wave('shock',a.pos,4.8,{life:.42,h:.95});wave('shock',a.pos,3.4,{life:.42,h:.5,delay:.07});for(let i=0;i<7;i++){const t=i/7*TAU+rand(.4);pop('bolt',a.pos.x+cos(t)*.9,a.pos.y+.6,a.pos.z+sin(t)*.9,{life:.5,size:rand(.8,1.2),vx:cos(t)*10,vz:sin(t)*10,vy:1.5,drag:2.5,spin:rand(-6,6),roll:rand(-1,1)})}seatOf(a)?.rig?.shake?.(.25)}});
  bus.on('heal',e=>{if(!e.a)return;const f=kitOf(e.a);if(e.wind)secondWind(e.a);else f.heal+=e.amount||0});
  bus.on('card',e=>{const a=e.a;if(!a||!e.id)return;if(a.alive)cardBurst(a,e.id);else kitOf(a).pend=e.id});
  bus.on('spawn',e=>{const a=e.a;if(!a)return;const f=kitOf(a);f.scale=a.scale;f.fresh=f.arrive=true;f.healT=.5;f.heal=0;if(f.pend){f.pendT=.35}});
@@ -262,4 +274,4 @@ export function update(dt){if(!S)return;if(warm)warmEnd();now+=dt;for(const n in
   for(const n in steps)steps[n](a,f,dt);if(a.alive)f.fresh=f.arrive=false;
   if(f.pendT>0&&a.alive&&(f.pendT-=dt)<=0){cardBurst(a,f.pend);f.pend=null}
   f.healT-=dt;if(a.stats?.regen>0&&a.alive&&a.hp<a.maxHp-1)f.heal+=a.stats.regen*dt;if(f.heal>=5&&f.healT<=0&&a.alive){healPlus(a,clamp(Math.round(f.heal/11),1,6));f.heal=0;f.healT=.45}}
- stepPops(dt);stepWaves(dt);for(const n in T){const m=T[n];m.visible=m.count>0;if(m.count){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}}}
+ stepPops(dt);stepWaves(dt);for(const n in T){const m=T[n];m.visible=m.count>0;if(m.count){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.who.needsUpdate=true}}}

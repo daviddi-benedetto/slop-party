@@ -1,7 +1,7 @@
 // What shots do to the world: carved decals (one draw call, lit, with parallax depth), chips and dust in the colour of the surface, and small toy fires.
 // Others may call: decal({pos,normal,kind,size,…}), fire({pos,normal,size,life}), surfaceAt(pos,normal) -> {fam,colors,…}.
 import * as THREE from 'three';import {mergeGeometries} from './../../vendor/addons/BufferGeometryUtils.js';import {MeshBVH} from 'three-mesh-bvh';
-import {bus,clamp,rand,pick,TAU,smooth} from '../util.js';import {G} from '../game/state.js';
+import {bus,clamp,rand,pick,TAU,smooth} from '../util.js';import {G} from '../game/state.js';import {eyeDist} from './particles.js';
 const MAX=250,CELL=256,FIRES=40,LIFE=16;
 const V=()=>new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 const burst=o=>G.fx?.particles?.burst?.(o);
@@ -154,12 +154,13 @@ const GUM=[0xef4b3f,0x4db8ff,0xffd84a,0x9bd63c,0xff7fb6,0xff9130];
 const wk=new Map();
 function answerOf(d){let k=wk.get(d);if(k)return k;const p=d?.proj||{};k=NAMED[d?.id]||(p.frost?'frost':p.burn||p.kind==='flame'?'burn':p.kind==='chain'||p.chain?'arc':p.sticky?'goo':p.kind==='bolt'?'melt':p.kind==='disc'?'saw':d?.melee||p.kind==='melee'?(d?.melee?.style==='slam'?'crater':'cut'):'solid');if(d)wk.set(d,k);return k}
 const I=V(),pos=V(),N=V(),AL=V();let load=0;
-function onImpact(e){if(!D||!e?.pos)return;const d=e.def||e.a?.weapon?.def,st=e.a?.stats,cam=G.camera;N.copy(e.normal||UP);if(N.lengthSq()<.01)N.copy(UP);N.normalize();pos.copy(e.pos);
- const s=surfaceAt(e.pos,N,pos,N),own=!!d&&(d.cls==='melee'||!!d.melee),knife=e.melee&&!own,kind=knife?'cut':answerOf(d),mine=e.a?.isMe,dist=cam?cam.position.distanceTo(pos):10,pel=!e.melee&&(d?.pellets||1)>2;
+function onImpact(e){if(!D||!e?.pos)return;const d=e.def||e.a?.weapon?.def,st=e.a?.stats;N.copy(e.normal||UP);if(N.lengthSq()<.01)N.copy(UP);N.normalize();pos.copy(e.pos);
+ const s=surfaceAt(e.pos,N,pos,N),own=!!d&&(d.cls==='melee'||!!d.melee),knife=e.melee&&!own,kind=knife?'cut':answerOf(d),mine=e.a?.isMe,dist=G.camera?eyeDist(pos):10,pel=!e.melee&&(d?.pellets||1)>2;
  // incoming direction, so bits spray back the right way
  if(e.dir)I.copy(e.dir);else if(e.a?.pos)I.set(pos.x-e.a.pos.x,pos.y-e.a.pos.y-(e.a.eye||1.4),pos.z-e.a.pos.z);else I.copy(N).negate();I.normalize();DIR.copy(I).addScaledVector(N,-2*I.dot(N)).multiplyScalar(.55).add(N).normalize();
  let p=knife?1:clamp(Math.sqrt((d?.damage||22)/24),.72,2)*(pel?.8:1)*(d?.rpm>700?.85:1)*Math.sqrt(st?.size||1);p=clamp(p,.5,2.6);
- load=Math.min(load+1,30);let n=(mine?1:.7)*(pel?.55:1)*(dist>40?.35:dist>22?.65:1)*(load>12?.5:1);              // fewer bits when far away or very busy
+ load=Math.min(load+1,30);dust.opacity=mine?.6:1;dust.size2=mine?.27:.34;flash.size=mine?.15:.2;   // your own dust sits right on your aim: thinner, so you still see what you shot at
+ let n=(mine?1:.7)*(pel?.55:1)*(dist>40?.35:dist>22?.65:1)*(load>12?.5:1);              // fewer bits when far away or very busy
  const c=d?.proj?.color??0xffb52e,T=tones(c),A=ANSWER[s.fam]||ANSWER.stone,big=!e.melee&&((d?.proj?.explode||0)>.9||st?.explode>.9);
  if(big&&kind!=='goo'){send(chips,pos,4*n,s.colors,p);return}                                                       // the explosion makes its own mark
  switch(kind){

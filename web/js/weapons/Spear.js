@@ -17,9 +17,9 @@ function loft(THREE,sec){const N=32,K=sec.length,P=[],U=[],I=[];
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();return g}
 
 export default {id:'Spear',name:'Spear',desc:'Long straight stabs\noutreaches every other blade',tier:2,cls:'melee',
- auto:false,aim:'zoom',recoil:[0,0],rpm:120,damage:50,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.6,range:4,move:1.05,
- proj:{kind:'melee',color:0xffe2ae},melee:{reach:4,arc:44,time:.5,style:'stab'},
- hip:[.3,-.22,-.41],hipRot:[.66,.2,-.18],adsDist:.4,zoom:.86,kick:1,
+ auto:false,aim:'zoom',recoil:[0,0],rpm:80,damage:92,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:1.6,range:5.2,move:1.05,
+ proj:{kind:'melee',color:0xffe2ae},melee:{reach:5.2,arc:44,time:0.75,style:'stab'},
+ hip:[.3,-.22,-.41],hipRot:[.66,.2,-.18],adsDist:.4,zoom:.86,kick:1.5,
  build(k){const {C,THREE,rbox,cylZ,ball,torus,extrude,lathe,tube,mesh,plastic,metal,mat,matte,bake}=k,g=new THREE.Group(),s=new THREE.Group(),H=Math.PI/2;
   // every hard part shares one bend (the further from the grip, the more it whips) and one stretch (the shaft ahead of the grip shoots out)
   const U={uFlex:{value:new THREE.Vector3()}},bend=m=>{m=m.clone();m.onBeforeCompile=S=>{S.uniforms.uFlex=U.uFlex;S.vertexShader='uniform vec3 uFlex;\n'+S.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed.xy+=uFlex.xy*position.z*position.z*(position.z<0.?1.:-.7);transformed.z-=uFlex.z*(1.-smoothstep(-.23,-.06,position.z));')};m.customProgramCacheKey=()=>'spearbend';return m};

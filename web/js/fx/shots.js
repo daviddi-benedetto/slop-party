@@ -1,6 +1,6 @@
 // Projectiles you can see: glowing dashes, toy models, ribbons, rolling clay flames, lightning, the void orb, and the look every shot card adds.
 // Everything is drawn from four pooled batches (dashes, ribbons, lobes, instanced models), so a hundred shots cost a handful of draw calls.
-import * as THREE from 'three';import * as K from '../kit.js';import {bus,clamp,lerp,TAU} from '../util.js';import {G} from '../game/state.js';import {WEAPONS} from '../weapons/index.js';
+import * as THREE from 'three';import * as K from '../kit.js';import {bus,clamp,lerp,TAU} from '../util.js';import {G} from '../game/state.js';import {WEAPONS} from '../weapons/index.js';import {sides,eyeDist,level,EYE_GLSL,eyeUniform} from './particles.js';
 const {C,mesh,group}=K,V=()=>new THREE.Vector3(),a=V(),b=V(),c=V(),dir=V(),side=V(),upv=V(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0),Z=new THREE.Vector3(0,0,1),FWD=new THREE.Vector3(0,0,-1);
 const q=new THREE.Quaternion(),q2=new THREE.Quaternion(),M=new THREE.Matrix4(),S=V(),P0=V();
 let scene=null,T=0,combat=null,vm=null,D,R,L,sunDir=new THREE.Vector3(.5,.75,.4).normalize();
@@ -34,24 +34,25 @@ function dashes(N){const g=new THREE.InstancedBufferGeometry();g.setAttribute('p
  const o=new THREE.Mesh(g,m);o.frustumCulled=false;o.renderOrder=6;let n=0;
  return{o,begin(){n=0},
   /** head, tail, head radius, tail radius, colour, halo strength, heat of the middle, body alpha */
-  add(h,t,r,r2,c,halo=.5,hot=3,body=1,seed=0){if(n>=N)return;const i=n++*4;A[0].array.set([h.x,h.y,h.z,r],i);A[1].array.set([t.x,t.y,t.z,r2],i);A[2].array.set([c.r,c.g,c.b,body],i);A[3].array.set([halo,hot,seed,0],i)},
+  add(h,t,r,r2,c,halo=.5,hot=3,body=1,seed=0){if(n>=N)return;const i=n++*4;let a=A[0].array;a[i]=h.x;a[i+1]=h.y;a[i+2]=h.z;a[i+3]=r;a=A[1].array;a[i]=t.x;a[i+1]=t.y;a[i+2]=t.z;a[i+3]=r2;a=A[2].array;a[i]=c.r;a[i+1]=c.g;a[i+2]=c.b;a[i+3]=body;a=A[3].array;a[i]=halo;a[i+1]=hot;a[i+2]=seed;a[i+3]=0},
   end(){g.instanceCount=n;o.visible=n>0;m.uniforms.t.value=T;for(const x of A){x.clearUpdateRanges();x.addUpdateRange(0,n*4);x.needsUpdate=true}}}}
 /** Ribbons: strips that turn to the camera. style 1 = energy (white middle, glowing rim), 0 = soft toy streamer. */
 function ribbons(N){const g=new THREE.BufferGeometry(),at=(k,s)=>{const x=new THREE.BufferAttribute(new Float32Array(N*s),s);x.setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,x);return x};
- const p=at('position',3),tn=at('tan',4),cl=at('color',4),st=at('st',2),ix=new THREE.BufferAttribute(new Uint16Array(N*3),1);ix.setUsage(THREE.DynamicDrawUsage);g.setIndex(ix);
- const m=new THREE.ShaderMaterial({...PREMUL,vertexColors:false,vertexShader:`attribute vec4 tan,color;attribute vec2 st;varying vec4 c;varying vec2 v;
-  void main(){vec3 w=cross(normalize(tan.xyz),normalize(cameraPosition-position));float l=length(w);w=l>1e-3?w/l:vec3(0.,1.,0.);float dz=-(viewMatrix*vec4(position,1.)).z;
-   c=color;v=st;gl_Position=projectionMatrix*viewMatrix*vec4(position+w*st.x*clamp(tan.w,dz*.0016,max(dz,.05)*.03),1.);}`,
+ const p=at('position',3),tn=at('tan',4),cl=at('color',4),st=at('st',3),ix=new THREE.BufferAttribute(new Uint16Array(N*3),1);ix.setUsage(THREE.DynamicDrawUsage);g.setIndex(ix);
+ const m=new THREE.ShaderMaterial({...PREMUL,vertexColors:false,uniforms:{uEye:eyeUniform},vertexShader:`attribute vec4 tan,color;attribute vec3 st;${EYE_GLSL}varying vec4 c;varying vec2 v;
+  void main(){if(away(st.z)){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 w=cross(normalize(tan.xyz),normalize(cameraPosition-position));float l=length(w);w=l>1e-3?w/l:vec3(0.,1.,0.);float dz=-(viewMatrix*vec4(position,1.)).z;
+   c=color;v=st.xy;gl_Position=projectionMatrix*viewMatrix*vec4(position+w*st.x*clamp(tan.w,dz*.0016,max(dz,.05)*.03),1.);}`,
   fragmentShader:`varying vec4 c;varying vec2 v;vec3 rich(vec3 a){return max(mix(vec3(dot(a,vec3(.3,.55,.15))),a,1.4),0.);}void main(){vec3 C=rich(c.rgb);float d=abs(v.x);float b=smoothstep(.6,.44,d),k=smoothstep(.26,.05,d),h=pow(1.-d,2.2);
    vec3 e=mix(C,mix(c.rgb,vec3(1.),.7)*2.6,k*smoothstep(.15,.8,c.a))*b+C*h*.6*(1.-b);float s=smoothstep(1.,.55,d);vec3 f=c.rgb*mix(.82,1.12,smoothstep(.9,.1,d))*s;
    gl_FragColor=mix(vec4(f,s),vec4(e,b),v.y)*c.a;${OUT}}`});
- const o=new THREE.Mesh(g,m);o.frustumCulled=false;o.renderOrder=5;let n=0,j=0;
- return{o,begin(){n=j=0},
+ const o=new THREE.Mesh(g,m);o.frustumCulled=false;o.renderOrder=5;let n=0,j=0;const all=[p,tn,cl,st,ix];
+ return{o,eye:0,   // eye = whose picture the next strips are for (particles.js)
+ begin(){n=j=0},
   /** Q = flat xyz points, k of them; W half widths, A alphas (arrays) ; the tangent comes from the neighbours */
   strip(Q,k,W,Al,c,style){if(k<2||n+k*2>N)return;for(let i=0;i<k;i++){const e=i*3,f=Math.max(0,i-1)*3,h=Math.min(k-1,i+1)*3;
-   for(let s=-1;s<2;s+=2){const v=n+i*2+(s>0?1:0);p.array[v*3]=Q[e];p.array[v*3+1]=Q[e+1];p.array[v*3+2]=Q[e+2];const t=v*4;tn.array[t]=Q[h]-Q[f]+1e-6;tn.array[t+1]=Q[h+1]-Q[f+1];tn.array[t+2]=Q[h+2]-Q[f+2];tn.array[t+3]=W[i];cl.array[t]=c.r;cl.array[t+1]=c.g;cl.array[t+2]=c.b;cl.array[t+3]=Al[i];st.array[v*2]=s;st.array[v*2+1]=style}
+   for(let s=-1;s<2;s+=2){const v=n+i*2+(s>0?1:0);p.array[v*3]=Q[e];p.array[v*3+1]=Q[e+1];p.array[v*3+2]=Q[e+2];const t=v*4;tn.array[t]=Q[h]-Q[f]+1e-6;tn.array[t+1]=Q[h+1]-Q[f+1];tn.array[t+2]=Q[h+2]-Q[f+2];tn.array[t+3]=W[i];cl.array[t]=c.r;cl.array[t+1]=c.g;cl.array[t+2]=c.b;cl.array[t+3]=Al[i];st.array[v*3]=s;st.array[v*3+1]=style;st.array[v*3+2]=this.eye}
    if(i<k-1){const v=n+i*2;ix.array[j++]=v;ix.array[j++]=v+1;ix.array[j++]=v+2;ix.array[j++]=v+2;ix.array[j++]=v+1;ix.array[j++]=v+3}}n+=k*2},
-  end(){g.setDrawRange(0,j);o.visible=j>0;for(const x of [p,tn,cl,st,ix]){x.clearUpdateRanges();x.addUpdateRange(0,x===ix?j:n*x.itemSize);x.needsUpdate=true}}}}
+  end(){g.setDrawRange(0,j);o.visible=j>0;for(const x of all){x.clearUpdateRanges();x.addUpdateRange(0,x===ix?j:n*x.itemSize);x.needsUpdate=true}}}}
 /** Lobes: solid rolling blobs. type 0 = clay flame (white-yellow heart, orange, dark red skin, burns away in holes), 1 = lit clay smoke, 2 = shiny goo. */
 function lobes(N){const base=new THREE.IcosahedronGeometry(1,4),g=new THREE.InstancedBufferGeometry();g.index=base.index;g.setAttribute('position',base.attributes.position);
  const A=['iA','iB','iC','iD'].map(k=>{const x=dyn(N,4);g.setAttribute(k,x);return x});
@@ -124,7 +125,7 @@ function makeLens(){lensMat=new THREE.MeshPhysicalMaterial({transmission:1,rough
 
 // ---------------------------------------------------------------- trails: every shot remembers its last moments of flight
 const TN=26,wakes=[];                                                          // wake = the path a shot flew, fading after it is gone
-const freshWake=()=>{let w=wakes.find(x=>!x.on);if(!w){if(wakes.length>=160)return null;w={P:new Float32Array(TN*3),t:new Float32Array(TN),n:0,on:false,d:0,D:new Float32Array(TN)};wakes.push(w)}w.on=true;w.n=0;w.d=0;w.live=true;w.mine=false;w.look=null;w.main=null;w.phase=R01()*TAU;return w};
+const freshWake=()=>{let w=wakes.find(x=>!x.on);if(!w){if(wakes.length>=160)return null;w={P:new Float32Array(TN*3),t:new Float32Array(TN),n:0,on:false,d:0,D:new Float32Array(TN)};wakes.push(w)}w.on=true;w.n=0;w.d=0;w.live=true;w.mine=false;w.look=null;w.main=null;w.who=null;w.phase=R01()*TAU;return w};
 function pushPoint(w,p,min){let n=w.n;if(n>1){const i=(n-2)*3,dx=w.P[i]-p.x,dy=w.P[i+1]-p.y,dz=w.P[i+2]-p.z;if(dx*dx+dy*dy+dz*dz<min*min)n--}
  if(n>=TN){w.P.copyWithin(0,3);w.t.copyWithin(0,1);w.D.copyWithin(0,1);n--}
  if(n>0){const i=(n-1)*3;w.D[n]=w.D[n-1]+Math.hypot(w.P[i]-p.x,w.P[i+1]-p.y,w.P[i+2]-p.z)}else w.D[0]=0;w.P[n*3]=p.x;w.P[n*3+1]=p.y;w.P[n*3+2]=p.z;w.t[n]=T;w.n=n+1}
@@ -140,13 +141,17 @@ function drawWake(w,life,width,c,style,rad=0,turn=0,ph=0,jag=0,al=1){let i0=0;wh
    if(jag){const j=(T/.03|0)*31+i*7+(ph*97|0),p=rn(j)*jag*near,g=rn(j+3)*jag*near;x+=side.x*p+upv.x*g;y+=side.y*p+upv.y*g;z+=side.z*p+upv.z*g}}
   Q[i*3]=x;Q[i*3+1]=y;Q[i*3+2]=z;W[i]=width*(style?.35+.65*u:Math.sqrt(u));Al[i]=al*(style?u:Math.min(1,u*1.6))}
  R.strip(Q,k,W,Al,c,style)}
-const has=(o,id)=>{let n=0;for(const x of o?.cards||[])if(x===id)n++;return n};
 /** The look the owner's cards give a shot. */
-function lookOf(p,o,d){const k={boom:has(o,'ExplosiveRounds')>0,sticky:has(o,'StickyRounds')>0,toxic:p?.poison>0||has(o,'ToxicRounds')>0,frost:p?.frost>0||has(o,'FrostRounds')>0,homing:has(o,'Homing')>0,chain:has(o,'ChainLightning')>0||d.proj?.chain>0,
-  bounce:p?.bounces>0&&has(o,'Bouncy')+has(o,'Ricochet')>0,pierce:has(o,'PiercingRounds')>0,heavy:has(o,'HeavyHitter')>0,burn:d.proj?.burn>0,n:0};
+const looks=new Map();   // every combination is made once, then shared
+function lookOf(p,o,d){const C=o?.cards,pr=d.proj||{};let b=(p?.poison>0?1:0)|(p?.frost>0?2:0)|(pr.chain>0?4:0)|(p?.bounces>0?8:0)|(pr.burn>0?16:0);if(C)for(let i=0;i<C.length;i++)b|=CARDBIT[C[i]]||0;
+ let k=looks.get(b);if(!k)looks.set(b,k=makeLook(b));return k}
+const CARDBIT={ExplosiveRounds:32,StickyRounds:64,ToxicRounds:1,FrostRounds:2,Homing:128,ChainLightning:4,Bouncy:256,Ricochet:256,PiercingRounds:512,HeavyHitter:1024};
+function makeLook(b){const k={boom:!!(b&32),sticky:!!(b&64),toxic:!!(b&1),frost:!!(b&2),homing:!!(b&128),chain:!!(b&4),bounce:(b&264)===264,pierce:!!(b&512),heavy:!!(b&1024),burn:!!(b&16)};
  k.list=['boom','homing','pierce','bounce','frost','heavy'].filter(x=>k[x]&&(x!=='pierce'||!k.boom));if(k.toxic||k.sticky)k.list.push('goo');return k}
-function wakeLook(w){const k=w.look,r=w.r;if(!k)return;const e=(w.n-1)*3,s=Math.max(r,.05)*(w.mine?.6:1),al=w.mine?.6:1;lod=1+(G.camera&&w.n?a.set(w.P[e],w.P[e+1],w.P[e+2]).distanceTo(G.camera.position):0)/12;   // your own trails stay slim: you look straight down them
- if(w.main)drawWake(w,w.main.life||.3,(w.main.width||s)*w.k,w.c,w.main.solid?0:1,0,0,0,0,.85);
+function wakeLook(w){const k=w.look,r=w.r;if(!k)return;const e=(w.n-1)*3;lod=1+(w.n?eyeDist(a.set(w.P[e],w.P[e+1],w.P[e+2])):0)/12*(level()<1?1.6:1);   // your own trails stay slim: you look straight down them
+ if(w.main)drawWake(w,w.main.life||.3,(w.main.width||Math.max(r,.05)*(w.mine?.6:1))*w.k,w.c,w.main.solid?0:1,0,0,0,0,.85);
+ if(k.toxic||k.frost||k.homing||k.chain||k.boom)for(const v of w.who||sides(null)){R.eye=v.eye;cardWake(w,k,r,v.me)}R.eye=0}
+function cardWake(w,k,r,me){const s=Math.max(r,.05)*(me?.6:1),al=me?.6:1;
  if(k.toxic){drawWake(w,.34,.035+s*.3,TOX,0,.04+s*.75,2.7,0,0,al);drawWake(w,.26,.025+s*.2,TOX,0,.05+s,-3.9,2,0,al)}
  if(k.frost)drawWake(w,.42,.05+s*.55,ICE,0,0,0,0,0,.5*al),drawWake(w,.3,.04+s*.25,ICE,1,.04+s*.95,4.2,1,0,al);
  if(k.homing)drawWake(w,.45,.045+s*.25,AMBER,1,.08+s*1.1,1.5,2,0,al);
@@ -160,8 +165,9 @@ function warm(){for(const d of Object.values(WEAPONS)){const k=d.proj?.kind;if(d
  for(const x of[D,R,L])x.o.visible=true;D.o.geometry.instanceCount=L.o.geometry.instanceCount=1;for(const m of lens){m.visible=true;m.scale.setScalar(1e-4)}}
 /** First sight of a shot: decide its look once. Shot sizes and the muzzle offset (p.off) come from combat.js. */
 function adopt(p){const d=p.def,pr=d.proj||{},o=p.owner,kind=p.kind||pr.kind||'bolt',R0=pr.radius||.07,tint=p.reflected?o?.team:undefined;   // a shot that was sent back wears the colour of whoever sent it
- const v={id:p.id,def:d,owner:o,kind,look:lookOf(p,o,d),last:p.pos.clone(),q:new THREE.Quaternion(),dist:p.dist||0,emit:0,emit2:0,tx:0,fz:0,spin:R01()*TAU,wake:null,age:0,fly:p.vel.clone().normalize(),col:col(tint??pr.color??0xffb52e),stuck:0,seed:R01()*50};
- v.k=clamp((p.radius||R0)/R0,.3,6);v.r=R0*v.k;const w=v.wake=freshWake();if(w){w.mine=!!o?.isMe;w.look=v.look;w.r=v.r;w.k=v.k;w.main=pr.trail||(kind==='bolt'?null:{width:v.r*.8/v.k,life:.22,color:pr.color});if(tint!==undefined)w.main={width:.07,life:.35};w.c=col(tint??w.main?.color??pr.color??0xffb52e)}
+ const v=p._shot||{last:V(),q:new THREE.Quaternion(),fly:V(),in:false};   // projectiles are recycled by combat.js, their notes with them
+ v.id=p.id;v.def=d;v.owner=o;v.kind=kind;v.look=lookOf(p,o,d);v.last.copy(p.pos);v.q.identity();v.dist=p.dist||0;v.emit=v.emit2=v.tx=v.fz=v.age=v.stuck=0;v.spin=R01()*TAU;v.wake=null;v.pool=null;v.gone=false;v.fly.copy(p.vel).normalize();v.col=col(tint??pr.color??0xffb52e);v.seed=R01()*50;
+ v.k=clamp((p.radius||R0)/R0,.3,6);v.r=R0*v.k;const w=v.wake=freshWake();if(w){w.mine=!!o?.isMe;w.who=sides(o);w.look=v.look;w.r=v.r;w.k=v.k;w.main=pr.trail||(kind==='bolt'?null:{width:v.r*.8/v.k,life:.22,color:pr.color});if(tint!==undefined)w.main={width:.07,life:.35};w.c=col(tint??w.main?.color??pr.color??0xffb52e)}
  if(kind!=='bolt'||pr.build&&!p.frag)v.pool=modelOf(d,kind);
  p._shot=v;return v}
 /** A blade that hit something stands in it: point first, quivers for a moment, then keeps still until it drops away. */
@@ -174,7 +180,7 @@ function drawShot(p,dt){const d=p.def,pr=d.proj||{};if(!d)return;let v=p._shot;
  if(!p.stuck&&spd>.1){dir.copy(p.vel).divideScalar(spd);v.fly.copy(dir);if(Math.abs(dir.y)>.999)q.setFromUnitVectors(FWD,dir);else{M.lookAt(b.set(0,0,0),dir,Y);q.setFromRotationMatrix(M)}
   v.spin+=(pr.spin??(v.kind==='rocket'?5:0))*dt;if(v.kind==='disc'){v.spin+=pr.spin?0:28*dt;q.multiply(q2.setFromAxisAngle(Y,v.spin))}else if(v.kind==='rocket')q.multiply(q2.setFromAxisAngle(Z,v.spin));else if(pr.spin)q.multiply(q2.setFromAxisAngle(X,-v.spin));v.q.copy(q)}
  dir.copy(FWD).applyQuaternion(v.kind==='bolt'?v.q:q.identity());if(spd>.1)dir.copy(p.vel).divideScalar(spd);
- if(v.wake)pushPoint(v.wake,pos,.12);const k=v.look,c0=v.col,o_=!!p.owner?.isMe&&!v.pool,cam=G.camera?G.camera.position.distanceTo(pos):10;
+ if(v.wake)pushPoint(v.wake,pos,.12);const k=v.look,c0=v.col,o_=!!p.owner?.isMe&&!v.pool,cam=G.camera?eyeDist(pos):10;
  // the shot itself
  if(v.kind==='bolt'){const l=Math.min((pr.length||1)*(.7+.3*v.k),v.dist+.12);a.copy(pos).addScaledVector(dir,l*.35);b.copy(pos).addScaledVector(dir,-l*.65);if(!v.pool)D.add(a,b,r,r*.35,c0,p.frag?.3:.55,3.4,1,v.seed);else D.add(a,b,r*1.5,r*.4,c0,.5,2,.0,v.seed)}
  if(v.pool){let s=r/v.r*v.k;if(p.stuck&&!hole&&p.explode>0){v.stuck+=dt;const f=clamp(p.fuse??1-v.stuck,0,2),w=Math.sin(v.stuck*(16+26*(1-Math.min(1,f)))+1);s*=1+.13*w+(f<.18?(.18-f)*3:0)+Math.max(0,.4-v.stuck*4);D.add(pos,pos,r*(1.3+.5*Math.max(0,w)),r,w>0?c0:AMBER,.35+.9*Math.max(0,w),2,0)}
@@ -184,12 +190,12 @@ function drawShot(p,dt){const d=p.def,pr=d.proj||{};if(!d)return;let v=p._shot;
  if(k.list.length&&cam<30&&!p.frag){const s=Math.max(r,v.pool?r*.95:.062)*(v.pool?1:1.12);q2.setFromUnitVectors(FWD,dir);q.setFromAxisAngle(Z,v.age*9+v.seed);q2.multiply(q);for(const n of k.list){const o=deco[n]||=new Pool(DECO[n](),72,false);b.copy(pos);if(v.kind==='bolt'&&!v.pool)b.addScaledVector(dir,Math.min((pr.length||1)*.3,v.dist));o.put(placeAt(b,n==='goo'?s*(1+.12*Math.sin(v.age*22)):s,q2))}}
  if(p.stuck&&!(p.hole>0))return;if(p.hole>0)v.q.premultiply(q2.setFromAxisAngle(Y,dt*14));
  // what it leaves behind
- if(v.kind==='rocket'){a.copy(pos).addScaledVector(dir,-r*3.4);b.copy(a).addScaledVector(dir,-(.45+.25*Math.sin(v.age*70))*Math.sqrt(v.k));D.add(a,b,r*.95,r*.2,FIRE,1.1,4);v.emit+=dt*70;for(;v.emit>1;v.emit--){c.copy(a).addScaledVector(dir,-R01()*spd*dt);b.set(rn(v.emit*99|0),R01(),rn(v.dist*50|0)).multiplyScalar(.9).addScaledVector(dir,-3);const cold=v.dist>1.6;L.add(c,b,.2,r*.8,r*1.5,0,FIRE,3,1,.5);if(cold&&R01()<.6)L.add(c,b.multiplyScalar(.5),.75+R01()*.35,r*1,r*(2.6+R01()),1,CREAM,2.5,1.2)}}
+ if(v.kind==='rocket'){a.copy(pos).addScaledVector(dir,-r*3.4);b.copy(a).addScaledVector(dir,-(.45+.25*Math.sin(v.age*70))*Math.sqrt(v.k));D.add(a,b,r*.95,r*.2,FIRE,1.1,4);v.emit+=dt*70;for(;v.emit>1;v.emit--){c.copy(a).addScaledVector(dir,-R01()*spd*dt);b.set(rn(v.emit*99|0),R01(),rn(v.dist*50|0)).multiplyScalar(.9).addScaledVector(dir,-3);const cold=v.dist>1.6,my=!!p.owner?.isMe,z=my?.62:1;L.add(c,b,.2,r*.8,r*1.5,0,FIRE,3,1,.5);if(cold&&R01()<(my?.38:.6)*(level()<1?.6:1))L.add(c,b.multiplyScalar(.5),(.75+R01()*.35)*(my?.75:1),r*z,r*z*(2.6+R01()),1,CREAM,2.5,1.2)}}
  else if(k.burn||k.boom){v.emit+=dt*(k.burn?64:0)+(k.boom?v.dist-v.emit2:0)*.8;v.emit2=v.dist;for(let i=0;v.emit>1;v.emit--)if(i++<4){b.set(rn(v.emit*77|0),.6+R01(),rn(v.dist*91|0)).multiplyScalar(.7).addScaledVector(p.vel,.12);c.copy(pos).addScaledVector(dir,-R01()*spd*dt);const z=Math.max(r,.07)*(o_?.65:1);L.add(c,b,k.burn?.42:.24,z*(k.burn?1.05:.9),z*.35,0,FIRE,3,2,.7)}}
  if(k.toxic||k.sticky){v.tx=(v.tx||0)+spd*dt;if(v.tx>1.7){v.tx=0;b.set(rn(v.dist*31|0)*.8,.4,rn(v.dist*57|0)*.8).addScaledVector(p.vel,.05);const z=Math.max(r,.07)*(o_?.6:1);L.add(pos,b,.5,z*.75,z*.4,2,TOX,1,-9)}}
- if(k.frost){v.fz=(v.fz||0)+spd*dt;if(v.fz>1.5){v.fz=0;puffs({pos:pos.clone(),n:2,colors:[0xffffff,0xaeeaff],kind:'shard',size:.07+r*.3,size2:.01,speed:1.2,life:.5,gravity:3,jitter:r+.04})}}
+ if(k.frost){v.fz=(v.fz||0)+spd*dt;if(v.fz>1.5){v.fz=0;puffs({pos,n:2,colors:[0xffffff,0xaeeaff],kind:'shard',size:.07+r*.3,size2:.01,speed:1.2,life:.5,gravity:3,jitter:r+.04})}}
  // void orb: lens, falling-in streaks
- if(pr.pull>0){const i=lens.findIndex(m=>!m.visible),z=r*3.3*(1+.04*Math.sin(v.age*9));if(i>=0&&cam<38&&cam>z*1.05&&G.settings?.quality!=='low'){lens[i].visible=true;lens[i].position.copy(pos);lens[i].scale.setScalar(z)}
+ if(pr.pull>0){const i=lens.findIndex(m=>!m.visible),z=r*3.3*(1+.04*Math.sin(v.age*9));if(i>=0&&cam<38&&cam>z*1.05&&level()>0&&G.seats.length<3){lens[i].visible=true;lens[i].position.copy(pos);lens[i].scale.setScalar(z)}
   for(let s=0;s<7;s++){const u=(v.age*1.5+s/7)%1,n=12,o=s*2.4+v.seed+(v.age*1.5+s/7|0)*1.7;q.setFromEuler(eu.set(o*1.3,o*.7,o));for(let j=0;j<n;j++){const f=clamp(u*1.35-j*.035,0,1),R0=r*lerp(5.2,1.05,f*f),t=f*f*7.5;c.set(Math.cos(t)*R0,0,Math.sin(t)*R0).applyQuaternion(q).add(pos);Q[j*3]=c.x;Q[j*3+1]=c.y;Q[j*3+2]=c.z;W[j]=r*.13*(j?1-j/n:.12);Al[j]=Math.min(1,u*4)*(1-u*u)*(1-j/n)}R.strip(Q,n,W,Al,s%3?VOID:AMBER,1)}
   D.add(pos,pos,r*1.2,r,DARK,0,0,1);D.add(pos,pos,r*1.5,r,VOID,.3,2,0)}}
 const eu=new THREE.Euler();
@@ -209,16 +215,16 @@ const fork=[];
 
 // ---------------------------------------------------------------- flame jets and shots without a body
 const jets=new Map();
-function jet(j,dt){const o=j.a;if((j.t-=dt)<=0||!o?.alive)return;const pitch=o.pitch,yaw=o.yaw;eu.set(pitch,yaw,0,'YXZ');q.setFromEuler(eu);b.copy(j.off).applyQuaternion(q).add(a.set(o.pos.x,o.pos.y+(o.eye||1.42),o.pos.z));dir.copy(j.dir).applyQuaternion(q);if(o.isMe&&G.vm)vm?.muzzleWorld?.(b);
+function jet(j,dt){const o=j.a;if((j.t-=dt)<=0||!o?.alive)return;const pitch=o.pitch,yaw=o.yaw;eu.set(pitch,yaw,0,'YXZ');q.setFromEuler(eu);b.copy(j.off).applyQuaternion(q).add(a.set(o.pos.x,o.pos.y+(o.eye||1.42),o.pos.z));dir.copy(j.dir).applyQuaternion(q);if(o.isMe)vm?.muzzleWorld?.(b,false,o);
  const v0=j.range/.24;c.copy(b).addScaledVector(dir,.42+.12*Math.sin(T*61));D.add(c,b,.05,.028,j.c,.3,3.2);
  for(j.n+=dt*105;j.n>1;j.n--){const f=R01(),i=j.i++;side.set(rn(i*3),rn(i*3+1),rn(i*3+2)).multiplyScalar(j.spread);a.copy(dir).add(side).normalize().multiplyScalar(v0*(.72+.28*f)).addScaledVector(o.vel,.6);c.copy(b).addScaledVector(dir,R01()*v0*dt*.8);
-  L.add(c,a,.36+.2*f,.05+.03*f*j.k,(.2+.22*f)*j.k,0,j.tint&&i%2?j.tint:j.c,3.2,1.6,.75,j.stop);if(i%9===0)puffs({pos:c.clone().addScaledVector(dir,2.5),n:1,colors:[0xffd070,0xff8a2b],kind:'spark',size:.045,size2:.01,speed:3,dir:dir.clone(),spread:.5,life:.6,gravity:-2,glow:3})}}
+  L.add(c,a,.36+.2*f,.05+.03*f*j.k,(.2+.22*f)*j.k,0,j.tint&&i%2?j.tint:j.c,3.2,1.6,.75,j.stop);if(i%9===0)puffs({pos:c.addScaledVector(dir,2.5),n:1,colors:[0xffd070,0xff8a2b],kind:'spark',size:.045,size2:.01,speed:3,dir,spread:.5,life:.6,gravity:-2,glow:3})}}
 function onShot(e){const o=e.a,d=e.def,pr=d?.proj;if(!o||!pr||!e.pos)return;if(pr.kind!=='flame')return;let j=jets.get(o);if(!j)jets.set(o,j={a:o,off:V(),dir:V(),t:0,n:0,i:0});eu.set(o.pitch,o.yaw,0,'YXZ');q.setFromEuler(eu).invert();j.off.copy(e.muzzle||e.pos).sub(a.set(o.pos.x,o.pos.y+(o.eye||1.42),o.pos.z)).applyQuaternion(q);
  const range=o.stats?.range||d.range||8;a.copy(e.pos).addScaledVector(e.dir||FWD,range);b.copy(e.muzzle||e.pos);j.dir.copy(a).sub(b).normalize().applyQuaternion(q);if(!j.t||j.t<=0)j.n=2;j.t=Math.max(.09,60/(d.rpm||600)*1.25);j.range=range;j.k=Math.sqrt(o.stats?.size||1);j.c=pr.color!==undefined?col(pr.color):FIRE;const k=lookOf(null,o,d);j.tint=k.toxic?TOX:k.frost?ICE:null;j.spread=.085;
  const h=G.world?.ray?.(e.pos,e.dir||FWD,range+1);j.stop=h?Math.max(.2,h.dist-.25):1e9}
 /** Lightning links, and for instant guns a short-lived wake wearing the cards' colours. */
-function onTracer(e){if(!e.from||!e.to)return;const d=e.def,pr=d?.proj||{};if(e.chain||pr.kind==='chain'){arc(e.from,e.to,pr.kind==='chain'||pr.chain?col(pr.color??0x8fd0ff):SPARK,e.chain&&pr.kind!=='chain'?.7:1);puffs({pos:e.to.clone(),n:5,colors:[0xffffff,pr.color??0x8fd0ff],kind:'spark',size:.06,size2:.01,speed:4,life:.25,gravity:6,glow:3});return}
- if(pr.kind!=='hitscan'||!e.a)return;const k=lookOf(null,e.a,d);if(!(k.toxic||k.frost||k.homing||k.chain||k.boom))return;const w=freshWake();if(!w)return;w.look=k;w.mine=!!e.a.isMe;w.r=.06;w.k=1;w.live=false;w.c=col(pr.color??0xffd890);
+function onTracer(e){if(!e.from||!e.to)return;const d=e.def,pr=d?.proj||{};if(e.chain||pr.kind==='chain'){arc(e.from,e.to,pr.kind==='chain'||pr.chain?col(pr.color??0x8fd0ff):SPARK,e.chain&&pr.kind!=='chain'?.7:1);puffs({pos:e.to,n:5,colors:[0xffffff,pr.color??0x8fd0ff],kind:'spark',size:.06,size2:.01,speed:4,life:.25,gravity:6,glow:3});return}
+ if(pr.kind!=='hitscan'||!e.a)return;const k=lookOf(null,e.a,d);if(!(k.toxic||k.frost||k.homing||k.chain||k.boom))return;const w=freshWake();if(!w)return;w.look=k;w.mine=!!e.a.isMe;w.who=sides(e.a);w.r=.06;w.k=1;w.live=false;w.c=col(pr.color??0xffd890);
  const len=e.from.distanceTo(e.to),n=8;for(let i=0;i<n;i++){a.copy(e.from).lerp(e.to,i/(n-1)*Math.min(1,40/len));if(i===0)a.lerp(e.to,Math.min(.5,1.2/len));pushPoint(w,a,0);w.t[i]=T-.12*(1-i/(n-1))}}
 
 export function init(s){scene=s;D=dashes(512);R=ribbons(12000);L=lobes(360);for(const x of[D,R,L]){x.o.name='shots';x.o.visible=false;scene.add(x.o)}makeLens();for(const n in DECO)deco[n]=new Pool(DECO[n](),72,false);
@@ -227,7 +233,7 @@ export function init(s){scene=s;D=dashes(512);R=ribbons(12000);L=lobes(360);for(
 /** Draw everything for this frame. `list` lets a test page bring its own projectiles. */
 export function update(dt,list=combat?.projectiles){T+=dt;D.begin();R.begin();for(const m of lens)m.visible=false;seen.clear();
  if(list)for(const p of list)if(p&&p.alive!==false&&p.pos&&p.def)try{drawShot(p,dt)}catch(e){if(!update.err){update.err=1;console.error('shots',e.stack||e)}}
- for(let i=shown.length-1;i>=0;i--)if(!seen.has(shown[i])){release(shown[i]);shown[i]=shown[shown.length-1];shown.pop()}for(const v of seen)if(!v.in){v.in=true;shown.push(v)}
+ for(let i=shown.length-1;i>=0;i--)if(!seen.has(shown[i])){release(shown[i]);shown[i].in=false;shown[i]=shown[shown.length-1];shown.pop()}for(const v of seen)if(!v.in){v.in=true;shown.push(v)}
  for(const w of wakes)if(w.on){if(!w.live&&(w.n<1||T-w.t[w.n-1]>.6)){w.on=false;continue}wakeLook(w)}
  for(const e of arcs)if(e.t>0){drawArc(e);e.t-=dt}for(const j of jets.values())jet(j,dt);
  L.update(dt);D.end();R.end();for(const p of pools)p.end()}

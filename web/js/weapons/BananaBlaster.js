@@ -43,9 +43,9 @@ export function miniBanana(k){const {mesh,plastic,C,group,cylZ}=k,q=.135,a=.8;
  return k.bake(group(mesh(body,k.mat(0xffc91c,{rough:.35,clear:.6,emissive:0xff9a00,glow:.18})),tip(-a-.03,.016,.009,.011),tip(a+.22,.012,.0105,.0095),mesh(cylZ(.0125,.0085,.034,10),plastic(0xb5b02e),0,-q*.88+q*cos(a+.08),q*sin(a+.08),a+.08)))}
 
 export default {id:'BananaBlaster',name:'Banana Blaster',desc:'Lobs bouncy bananas\nharder hits after each bounce',tier:0,cls:'pistol',
- auto:false,aim:'zoom',recoil:[1.4,.4],rpm:300,damage:34,head:1.6,mag:8,reload:1.3,equip:.3,spread:.5,pellets:1,knock:1.2,range:90,
+ auto:false,aim:'zoom',recoil:[2,.5],rpm:170,damage:52,head:1.6,mag:8,reload:1.3,equip:.3,spread:.5,pellets:1,knock:1.2,range:90,
  proj:{kind:'ball',color:0xffb80a,speed:42,gravity:9,radius:.11,bounces:2,bounceDmg:.35,life:3,spin:15,trail:{color:0xffd84a,width:.07,life:.16},build:miniBanana},
- hip:[.185,-.125,-.385],hipRot:[.035,.13,-.05],adsDist:.5,zoom:.82,kick:1.1,
+ hip:[.185,-.125,-.385],hipRot:[.035,.13,-.05],adsDist:.5,zoom:.82,kick:1.4,
  build(k){const {C,rbox,cylZ,cyl,torus,mesh,plastic,metal,matte,ball,lathe,extrude,tube,group,bake}=k,g=new THREE.Group(),S=new THREE.Group();
   const brass=metal(0xd99a3c),dark=metal(0x8a5a24),choc=plastic(0x4b2a1a),skin=peel(k),hole=matte(C.black),side=(p,d,b)=>extrude(p,d,b,2).rotateY(-PI/2);   // side(): outline in [z,y]
   // the closed front of the banana, and the lower shell the fruit lies in

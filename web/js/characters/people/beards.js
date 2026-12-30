@@ -1,18 +1,22 @@
-// Facial hair (look.beard), fitted to the skull S. hc = hair colour. parts.jiggle gets whatever should swing.
-import {THREE,ball,bake,mesh,mat,extrude,glass,star as starShape} from '../../kit.js';
-import {sin,cos,abs,min,max,sqrt,PI,hypot,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';
-export function beard(look,S,K,F,hc,parts){const k=look.beard;if(k==='none')return;const{at,P,E,W,T,D,cy,my,ny,big:b}=S,c=tone(hc,.93),shade=(x,y,z)=>blend(c,tone(hc,.68),.5+.5*sin(x*210+3*sin(y*50)))
- ,shell=(a0,a1,top,bot,th,drop,n=26)=>put(F,sheet(n,10,(u,v)=>{const a=mix(a0,a1,u),e=mix(E(top(a)),bot,v),q=sqrt(max(0,sin(PI*min(1,v*.5+.02)))*min(1,min(u,1-u)*9))*min(1,v*6),p=P(a,e,-.008+(th(a)+.008)*q*(1+.1*sin(a*30)));p[1]-=drop*pow(v,2)*bell(a,.85);p[2]-=drop*.35*pow(v,1.5)*bell(a,.8);return p},{wrap:false}),'matte',shade);
- const st=(pts,r)=>{for(const s of[-1,1])put(F,rope(pts.map(([x,y,o=.014])=>{const p=at(s*x*b,ny+y*b,o);return p}),r,14,9),'matte',shade)};
- const mt=ny-.062*b;
- if(k==='stache')st([[.004,-.05,.016],[.04,-.052,.02],[.078,-.068,.014],[.1,-.085,.006]],t=>.0215*b*(1-.75*t*t));
- if(k==='handlebar')st([[.004,-.052,.018],[.05,-.06,.022],[.1,-.07,.02],[.142,-.052,.024],[.15,-.016,.034],[.13,-.002,.036]],t=>.0225*b*(1-.72*t));
- if(k==='walrus'||k==='wizard'||k==='full')st([[.002,-.054,.024],[.045,-.058,.032],[.085,-.088,.028],[.105,-.14,.018]],t=>(k==='walrus'?.038:.03)*b*(1-.6*t*t));
- if(k==='goatee'){st([[.012,-.056],[.06,-.062],[.09,-.1],[.088,-.15]],t=>.013*b);shell(-.42,.42,()=>my-.055*b,-1.25,()=>.045,.05,14)}
- if(k==='soul')put(F,rope([at(0,my-.045*b,.004),at(0,my-.075*b,.02),at(.004,my-.115*b,.03)],t=>.022*b*(1-.6*t),10,9),'matte',shade);
- const side=(lo,hi)=>a=>mix(lo,hi,step(.42,1.25,abs(a)));
- if(k==='short')shell(-1.5,1.5,side(my-.045*b,cy+.04),-1.3,()=>.018,0);
- if(k==='full')shell(-1.52,1.52,side(my-.042*b,cy+.05),-1.35,a=>.05+.02*bell(a,.7),.09);
- if(k==='wizard'){shell(-1.45,1.45,side(my-.042*b,cy+.04),-1.3,a=>.045,.05);const J=new THREE.Group(),p=at(0,my-.1*b,-.01);J.name='beard';J.position.set(0,p[1],p[2]);put(J,sheet(18,14,(u,v)=>{const a=u*TAU,r=.125*pow(1-v,.75)*(1+.1*sin(a*7+v*5))*min(1,v*9+.55)+.004;return[sin(a)*r+.02*sin(v*5),-.4*v+.03,-.045-.075*sin(v*2)+-cos(a)*r*.62]}),'matte',(x,y,z)=>shade(x*.6,y*.4,z));parts.head.add(...[J]);parts.jiggle.push(J)}
- if(k==='chops')for(const s of[-1,1])put(F,sheet(12,12,(u,v)=>{const y=mix(cy+.06,my-.05*b,v),w=mix(.35,.8,step(.2,.9,v)),a=s*(1.5-w*u-.1*v),q=sqrt(max(0,sin(PI*u)*sin(PI*min(.98,v*.93+.05))));return P(a,E(y),-.006+.05*q*(1+.1*sin(v*30)))},{wrap:false}),'matte',shade)}
-
+// Facial hair (look.beard) in hat units (see fit in hats.js), hung on the mouth and the ears of the skull. hc = hair colour. The small mouth always stays free. parts.jiggle gets whatever should swing.
+import {THREE,bake} from '../../kit.js';
+import {sin,cos,abs,min,max,sqrt,PI,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope} from './sculpt.js';import {fit} from './hats.js';
+export function beard(look,S0,K0,F0,hc,parts){const k=look.beard;if(k==='none')return;const S=fit(S0),F=new THREE.Group(),{at,K,W,my,ear,b}=S,ink=hc<0x303030,dark=tone(hc,ink?.75:.64),light=tone(hc,ink?1.7:1.08),
+ // broad soft clumps that follow the jaw, same recipe as the hair
+ G=a=>1-.34*pow(abs(cos(a*4.5)),5),shade=(x,y,z)=>blend(dark,light,.12+.62*G(Math.atan2(x,-z))+.25*step(my-.2,my+.08,y)),plain=(x,y)=>blend(dark,light,.35+.5*step(my-.05,my+.07,y)),
+ skinAt=(a,y,o)=>at(W*K(y)*sin(a),y,o),
+ /** A pad of beard between two lines round the jaw. th = thickness, grow = how much fuller toward the bottom. */
+ pad=(a0,a1,top,bot,th,grow=0,n=30)=>put(F,sheet(n,0,(u,v)=>{const a=mix(a0,a1,u),B=bot(a)+.03*(1-G(a)),y=mix(top(a),B,v),e=sqrt(min(1,min(v*5,(1-v)*3.2,min(u,1-u)*9)));return skinAt(a,y,-.008+(th*G(a)*(1+grow*v*bell(a,.8))+.008)*e)},{wrap:false,vs:[0,.05,.13,.27,.45,.63,.78,.89,.96,1]}),'matte',shade),
+ // one rope on each side; heights from the mouth, middle of the lip outward
+ st=(pts,r,flat=.8)=>{for(const s of[-1,1])put(F,rope(pts.map(([x,y,o=.012])=>at(s*x,my+y,o)),r,11,8,flat),'matte',plain)},side=(front,back,a0=.45,a1=1.3)=>a=>mix(front,back,step(a0,a1,abs(a)));
+ if(k==='stache')st([[.003,.052],[.036,.053,.014],[.07,.038],[.096,.014,.006]],t=>.022*(1-.7*t*t));
+ if(k==='handlebar')st([[.003,.05],[.045,.046,.016],[.092,.032,.016],[.13,.045,.02],[.138,.078,.028],[.118,.092,.03]],t=>.021*(1-.66*t));
+ if(k==='walrus')st([[.002,.054,.016],[.045,.054,.024],[.088,.026,.022],[.112,-.03,.012]],t=>.036*(1-.5*t*t));
+ if(k==='full'||k==='wizard')st([[.002,.052,.014],[.045,.05,.02],[.088,.022,.018],[.108,-.03,.012]],t=>.027*(1-.35*t));
+ if(k==='goatee')pad(-.46,.46,a=>my-.05+.05*step(.2,.46,abs(a)),a=>my-.16+.115*pow(abs(a)/.46,2.4),.036,.25,20);
+ if(k==='soul')put(F,rope([at(0,my-.052,.002),at(0,my-.082,.014),at(.003,my-.125,.016)],t=>.026*(1-.5*t),8,8),'matte',plain);
+ if(k==='short')pad(-1.47,1.47,side(my-.058,ear[1]+.02),side(my-.16,ear[1]-.1,.7,1.45),.024);
+ if(k==='full')pad(-1.47,1.47,side(my-.055,ear[1]+.02),side(my-.235,ear[1]-.13,.7,1.45),.05,.55);
+ if(k==='chops')for(const s of[-1,1])pad(s*1.47,s*.62,a=>mix(my+.02,ear[1]+.03,step(.7,1.25,abs(a))),a=>mix(my-.075,ear[1]-.17,step(.8,1.45,abs(a))),.05,0,16);
+ if(k==='wizard'){pad(-1.47,1.47,side(my-.055,ear[1]+.02),side(my-.2,ear[1]-.11,.7,1.45),.045,.4);const J=new THREE.Group(),p=at(0,my-.1,.012),H=new THREE.Group();J.name='beard';J.position.set(0,p[1]*b,p[2]*b);H.scale.setScalar(b);put(H,sheet(20,12,(u,v)=>{const a=u*TAU,r=.15*pow(1-v,.7)*(1-.13*pow(abs(cos(a*2.5+v*2)),5))*min(1,v*7+.6)+.004;return[sin(a)*r+.024*sin(v*5),-.42*v+.03,-.03-.1*sin(v*2)-cos(a)*r*.55]}),'matte',(x,y,z)=>blend(dark,light,.2+.35*(1+y*2)+.3*(1-pow(abs(cos(Math.atan2(x,-z)*2.5-y*5)),5))));J.add(H);const c=bake(J).children;J.clear();J.add(...c);parts.head.add(J);parts.jiggle.push(J)}
+ F.scale.setScalar(b);F0.add(F)}

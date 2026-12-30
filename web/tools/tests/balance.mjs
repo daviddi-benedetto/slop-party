@@ -1,6 +1,7 @@
 // Weapon balance bench, no browser: the game's own physics, maps, bots, cards and combat code in plain Node.
 //   node tools/tests/balance.mjs ttk [trials]            seconds and shots to knock out a dodging 100 health toy at 5/15/30/60 m, for a person's hand
 //   node tools/tests/balance.mjs duel [rounds] [maps] [part/parts]   every gun against every gun, win rates per distance
+//   node tools/tests/balance.mjs hold                     one pull, one shot: holds, taps and mashes every weapon with and without rate cards; fails loudly
 //   node tools/tests/balance.mjs ffa [matches] [maps]    6 equal toys, random guns: knockouts per minute held (like Tools/balance/balance_report.py)
 //   node tools/tests/balance.mjs human [matches] [diffs] Rounds to 10: how often a person-like player wins against 5 rivals, catch-up and cards
 //   node tools/tests/balance.mjs cards [rounds]          one card against no card, same gun: which cards decide a fight
@@ -55,8 +56,8 @@ function ttk(gun,D,n){const [a,b]=pair(),T=[],N=[];let hits=0,shots=0;const off=
 
 // ---------------------------------------------------------------- fights on real maps
 /** Equal fighters: a decent player, not a bot that goes easy on others. */
-export const EVEN={react:.3,err:1.9,lag:.06,turn:9,snap:12,burst:[.5,1.1],pause:[.12,.3],lead:.85,guard:.35,dodge:.45,hop:.6,crowd:9,head:.2,warn:false,duel:1,dmg:1};
-const BANDS=[[3,8],[10,18],[24,36]],BN=['close','mid','far'];
+export const EVEN={...B.TUNE.hard,track:.6,slow:.1,miss:0,ramp:.01,polite:false,react:.3,err:1.9,lag:.06,turn:9,snap:12,burst:[.5,1.1],pause:[.12,.3],lead:.85,guard:.35,dodge:.45,hop:.6,crowd:9,head:.2,warn:false,duel:1,dmg:1};
+const BANDS=[[3.5,6.5],[10,14],[22,28]],BN=['5 m','12 m','25 m'];
 function spots(w,n){const out=BANDS.map(()=>[]),p=new Vector3(),q=new Vector3();for(let i=0;i<60000&&out.some(o=>o.length<n);i++){const a=G.nav.random(),b=G.nav.random();if(!a||!b||Math.abs(a.y-b.y)>3)continue;const d=Math.hypot(a.x-b.x,a.z-b.z),k=BANDS.findIndex(r=>d>=r[0]&&d<=r[1]);if(k<0||out[k].length>=n)continue;if(!w.los(p.set(a.x,a.y+1.3,a.z),q.set(b.x,b.y+1.3,b.z)))continue;out[k].push([{x:a.x,y:a.y,z:a.z},{x:b.x,y:b.y,z:b.z}])}return out}
 /** One fight to the first knockout (30 s at most: then the healthier one has it). */
 function fight(a,b,ga,gb,sp,ca,cb){C.clearProjectiles();for(const h of G.level.healths)h.left=0;arm(a,ga,ca);arm(b,gb,cb);const [p,q]=Math.random()<.5?sp:[sp[1],sp[0]];a.pos.set(p.x,p.y+.02,p.z);b.pos.set(q.x,q.y+.02,q.z);a.yaw=Math.atan2(p.x-q.x,p.z-q.z)+rand(-.5,.5);b.yaw=Math.atan2(q.x-p.x,q.z-p.z)+rand(-.5,.5);
@@ -69,6 +70,13 @@ const ONLY=process.env.ONLY?.split(',');
 if(cmd==='ttk'){flatRoom();const n=+(arg[0]||24);say(pad('gun',16)+'tier press  5 m         15 m        30 m        60 m        hits(5/15/30/60)       mag   burst  sustained');
  for(const id of ONLY||WEAPON_IDS){const d=WEAPONS[id],r=[5,15,30,60].map(D=>(d.cls==='melee'?D>15:d.range<D*.9)?{t:NaN,shots:NaN,hit:0}:ttk(id,D,n)),q=numbers(d);out[id]={ttk:r.map(x=>x.t),shots:r.map(x=>x.shots),hit:r.map(x=>x.hit),...q};
   say(pad(id,16)+' '+d.tier+'   '+(d.auto?'hold':'tap ')+r.map(x=>num(x.t>90?NaN:x.t,6,2)+'s '+pad(Number.isFinite(x.shots)?x.shots:'-',4)).join('')+'  '+r.map(x=>pc(x.hit)).join('')+num(q.mag,7,0)+num(q.burst,7,0)+num(q.sus,7,0))}}
+
+if(cmd==='hold'){flatRoom();const [a,b]=pair();let n=0,bad=0;bus.on('shot',e=>{if(e.a===a)n++});bus.on('swing',e=>{if(e.a===a)n++});say(pad('weapon',16)+'auto   held 4 s    with Overdrive    fastest finger, a minute    with every rate card    rate allowed');
+ const AUTO=['AssaultRifle','PopcornSMG','Zapper','PlasmaRifle','Minigun','Flamethrower'],ready=(id,c)=>{arm(b,'PewPistol');b.pos.set(40,0,40);arm(a,id,c);a.pos.set(0,0,0);a.stats.mag=a.weapon.ammo=999;n=0};
+ const held=(id,c,t=4)=>{ready(id,c);a.intent.fire=a.intent.fireHeld=true;for(let i=0;i<t/DT;i++)step();a.intent.fireHeld=false;for(let i=0;i<30;i++)step();return n},mash=(id,c,t=12)=>{ready(id,c);for(let i=0;i<t/DT;i++){a.hp=c.includes('Adrenaline')?30:100;a.intent.fire=i%4===0;a.intent.fireHeld=i%4<2;step()}return n*60/t};
+ for(const id of WEAPON_IDS){const d=WEAPONS[id],k=d.burst||1,cyc=k>1?1+.6*(k-1):1,top=(d.rpm||120)/cyc*(k>1?k/(1+.35*(k-1)/cyc)*0+k:1),h=held(id,[]),o=held(id,['Overdrive','HotBarrel']),m=mash(id,[]),x=mash(id,['Overdrive','Overdrive','HotBarrel','HotBarrel','QuickJab','Adrenaline']),isAuto=AUTO.includes(id),ok=(isAuto?h>9&&!!d.auto:h===k&&o===k&&!d.auto)&&m<=top*1.12&&x<=top*1.35*1.12;if(!ok)bad++;
+  say(pad(id,16)+pad(d.auto?'yes':'-',5)+num(h,9,0)+num(o,16,0)+num(m,24,0)+num(x,26,0)+num(top,18,0)+(ok?'':'   << WRONG'))}
+ say(bad?bad+' WRONG':'all 28 right');process.exitCode=bad?1:0}
 
 if(cmd==='duel'){const n=+(arg[0]||2),ms=(arg[1]||'Castle,Stadium').split(','),[part,parts]=(arg[2]||'0/1').split('/').map(Number),ids=WEAPON_IDS,[a,b]=pair(),R={};for(const id of ids)R[id]={w:[0,0,0],n:[0,0,0],vs:{}};let time=0,cnt=0;const t0=performance.now();
  for(const m of ms){const {w}=await useMap(m),sp=spots(w,24);let k=0;for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){if(k++%parts!==part)continue;if(ONLY&&!ONLY.includes(ids[i])&&!ONLY.includes(ids[j]))continue;for(let r=0;r<n;r++)for(let q=0;q<3;q++){if(!sp[q].length)continue;const f=fight(a,b,ids[i],ids[j],pick(sp[q]));time+=f.t;cnt++;const A=R[ids[i]],Z=R[ids[j]];A.w[q]+=f.s;A.n[q]++;Z.w[q]+=1-f.s;Z.n[q]++;(A.vs[ids[j]]||=[0,0])[0]+=f.s;A.vs[ids[j]][1]++;(Z.vs[ids[i]]||=[0,0])[0]+=1-f.s;Z.vs[ids[i]][1]++}}}
@@ -92,7 +100,7 @@ if(cmd==='ffa'){const n=+(arg[0]||6),ms=(arg[1]||'Castle,Stadium').split(','),H=
  const k=Object.entries(H).map(([id,v])=>({id,m:v[0]/60,ko:v[1],d:v[2],kpm:v[1]/(v[0]/60)})),avg=k.reduce((p,q)=>p+q.kpm,0)/k.length;out.H=H;say(`${n} matches, average ${avg.toFixed(2)} KOs per minute held`);for(const r of k.sort((p,q)=>WEAPONS[p.id].tier-WEAPONS[q.id].tier||q.kpm-p.kpm))say(pad(r.id,16)+' '+WEAPONS[r.id].tier+num(r.m,6)+' min '+num(r.ko,5,0)+' KO '+num(r.d,5,0)+' down '+num(r.kpm,6,2)+' /min '+num(r.ko/Math.max(1,r.d),6,2)+' K/D '+((r.kpm/avg-1)*100).toFixed(0).padStart(5)+'%')}
 
 /** The stand-in for a person in whole matches: walks and shoots like a decent player, warm trigger finger, but no perfect knowledge. */
-export const PERSON={react:.42,err:2.3,lag:.09,turn:7.5,snap:9,burst:[.5,1.1],pause:[.15,.4],lead:.75,guard:.3,dodge:.3,hop:.5,crowd:9,head:.16,warn:false,duel:1,dmg:1};
+export const PERSON={...B.TUNE.normal,miss:0,ramp:.01,polite:false,react:.42,err:2.3,lag:.09,turn:7.5,snap:9,burst:[.5,1.1],pause:[.15,.4],lead:.75,guard:.3,dodge:.3,hop:.5,crowd:9,head:.16,warn:false,duel:1,dmg:1};
 if(cmd==='human'){const n=+(arg[0]||10),ds=(arg[1]||'normal').split(','),ms=(arg[2]||'Castle,Stadium,Suburb').split(',');const card={};
  if(process.env.BOT)for(const d of ds)Object.assign(B.TUNE[d],JSON.parse(process.env.BOT));
  for(const d of ds){let win=0,place=0,sh=0,hi=0,bs=0,bh=0,ko=0,de=0,len=0,back=0,backN=0,gap=0,wire=0;for(let i=0;i<n;i++){await match('rounds',ms[i%ms.length],{difficulty:d});let last5=null;

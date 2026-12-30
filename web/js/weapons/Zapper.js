@@ -16,7 +16,7 @@ function spark(P,s,ax,bx,ay,by,az,bz,amp,r,seed){let o=s*N*12;const side=STR[s]=
   for(let k=0;k<4;k++){const c=k===0?w:k===2?-w:0,d=k===1?w:k===3?-w:0;P[o++]=x+(side?0:c);P[o++]=y+(side?c:d);P[o++]=z+(side?d:0)}}}
 let turn=0;
 export default {id:'Zapper',name:'Zapper',desc:'Rapid electric bolts\nhits arc to a nearby enemy',tier:0,cls:'smg',
- auto:true,aim:'sight',recoil:[.4,.35],rpm:820,damage:12,head:1.6,mag:40,reload:1.5,equip:.26,spread:1.7,pellets:1,knock:.25,range:55,falloff:[16,55,.5],
+ auto:true,aim:'sight',recoil:[.4,.35],rpm:820,damage:13.5,head:1.6,mag:40,reload:1.5,equip:.26,spread:1.7,pellets:1,knock:.25,range:55,falloff:[16,55,.5],
  proj:{kind:'bolt',color:CY,speed:140,radius:.055,length:1.1,chain:1,trail:{color:CY,width:.04,life:.09},
   // a fat toy lightning bolt, two crossed so it reads from every side
   build(k){const s=k.extrude([[-.3,.0],[-.06,.062],[-.075,.012],[.12,.05],[.1,.008],[.34,-.012],[.05,-.06],[.066,-.016],[-.13,-.05],[-.11,-.01]],.016,.01,2).rotateY(H),m=k.glow(0xb6f8ff,2.8);return k.bake(k.group(k.mesh(s,m),k.mesh(s,m,0,0,0,0,0,H)))}},
