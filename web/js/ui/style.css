@@ -8,6 +8,8 @@
  --ink:#2e333d;--ink-soft:#6a6152;--ink-deep:#1d2129;--ink-hi:#4a515f;
  --amber:#ffb52e;--amber-hi:#ffd272;--amber-side:#c27a0e;
  --red:#ef5b4c;--red-hi:#ff8d7c;--red-side:#a5301f;--green:#6cc04a;--green-hi:#9be07a;--green-side:#3c7f24;--blue:#3b85de;
+ /* Sizes of text (since 1.4; at 1080p: 20, 24, 29, 38, 54, 80 px). Nothing is smaller than --t1. --text = the player's own choice in Settings. */
+ --text:1;--t1:calc(1.12rem*var(--text));--t2:calc(1.34rem*var(--text));--t3:calc(1.6rem*var(--text));--t4:calc(2.1rem*var(--text));--t5:calc(3rem*var(--text));--t6:calc(4.4rem*var(--text));
  --r-s:.7rem;--r-m:1.05rem;--r-l:1.4rem;
  --shadow:0 .9rem 1.8rem rgba(22,48,84,.28),0 .2rem .4rem rgba(22,48,84,.2);
  --pop:cubic-bezier(.3,1.7,.5,1);--out:cubic-bezier(.2,.8,.2,1);
