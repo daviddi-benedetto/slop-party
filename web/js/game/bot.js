@@ -11,17 +11,20 @@ import {FAIR} from './fair.js';
    Against people only: miss/ramp: the first shots go this far beside you (m) and close in over ramp seconds · crowd: how many may shoot one person at once, the others wait for their turn
    duel: hand shake against other bots, times err · polite: warns before it hits from outside your view · dmg: see fair.js
    Like people: wake: seconds of fright before they turn to somebody who shot them in the back · wrong: chance to look the wrong way first · wait: chance to hold fire at a raised shield and walk round it
-   fist: how eagerly they punch at arm's length (chance per second) · nerve: chance to run for it when nearly out */
+   fist: how eagerly they punch at arm's length (chance per second) · nerve: chance to run for it when nearly out
+   mercy: how much they ease off somebody who goes down again and again without getting anyone (see woe) */
 export const TUNE={
- easy:  {react:.7, err:2.4,lag:.05,track:.4, turn:5.5,snap:8, burst:[.4,.8], pause:[.5,.95],slow:1.1,lead:.5, guard:.2, dodge:.25,hop:.35,crowd:1,head:.03,miss:1.2,ramp:2.3,polite:true, duel:.9, wake:[.35,1.1],wrong:.25,wait:.32,fist:1.2,nerve:.4, dmg:FAIR.easy.dmg},
- normal:{react:.3,err:1.15,lag:0, track:.85,turn:8,  snap:10,burst:[.7,1.4], pause:[.15,.32],slow:.5, lead:.8, guard:.55,dodge:.6, hop:.6, crowd:2,head:.12,miss:.9, ramp:1.25,polite:true, duel:1.2,wake:[.2,.7],  wrong:.25,wait:.7, fist:3,  nerve:.34,dmg:FAIR.normal.dmg},
- hard:  {react:.26,err:.8, lag:0,  track:1,  turn:10, snap:14,burst:[.9,1.7], pause:[.1,.25], slow:.1, lead:.95,guard:.7, dodge:.75,hop:.8, crowd:3,head:.25,miss:.7, ramp:.7, polite:true, duel:1.3,wake:[.05,.3], wrong:.08,wait:.86,fist:6,  nerve:.22,dmg:FAIR.hard.dmg},
- brutal:{react:.16,err:.6, lag:0,  track:1,  turn:15, snap:22,burst:[1.2,2.2],pause:[.06,.18],slow:0,  lead:1,  guard:.85,dodge:.85,hop:.9, crowd:3,head:.45,miss:.5, ramp:.3, polite:false,duel:1.5,wake:[0,.12],  wrong:0,  wait:.95,fist:12, nerve:.1, dmg:FAIR.brutal.dmg}};
+ easy:  {react:.7, err:2.4,lag:.05,track:.4, turn:5.5,snap:8, burst:[.4,.8], pause:[.5,.95],slow:1.1,lead:.5, guard:.2, dodge:.25,hop:.35,crowd:1,head:.03,miss:1.2,ramp:2.3,polite:true, duel:.9, wake:[.35,1.1],wrong:.25,wait:.32,fist:1.2,nerve:.4, mercy:1, dmg:FAIR.easy.dmg},
+ normal:{react:.3,err:1.15,lag:0, track:.85,turn:8,  snap:10,burst:[.7,1.4], pause:[.15,.32],slow:.5, lead:.8, guard:.55,dodge:.6, hop:.6, crowd:2,head:.12,miss:.9, ramp:1.25,polite:true, duel:1.2,wake:[.2,.7],  wrong:.25,wait:.7, fist:3,  nerve:.34,mercy:.8,dmg:FAIR.normal.dmg},
+ hard:  {react:.26,err:.8, lag:0,  track:1,  turn:10, snap:14,burst:[.9,1.7], pause:[.1,.25], slow:.1, lead:.95,guard:.7, dodge:.75,hop:.8, crowd:3,head:.25,miss:.7, ramp:.7, polite:true, duel:1.3,wake:[.05,.3], wrong:.08,wait:.86,fist:6,  nerve:.22,mercy:.3,dmg:FAIR.hard.dmg},
+ brutal:{react:.16,err:.6, lag:0,  track:1,  turn:15, snap:22,burst:[1.2,2.2],pause:[.06,.18],slow:0,  lead:1,  guard:.85,dodge:.85,hop:.9, crowd:3,head:.45,miss:.5, ramp:.3, polite:false,duel:1.5,wake:[0,.12],  wrong:0,  wait:.95,fist:12, nerve:.1, mercy:0, dmg:FAIR.brutal.dmg}};
 const LEVELS=['easy','normal','hard','brutal'];
 const RANGE={pistol:13,smg:9,rifle:17,sniper:32,shotgun:6,heavy:15,staff:13,melee:1.4,thrown:11};   // where each kind of weapon likes to fight
 const e1=new Vector3(),e2=new Vector3(),d1=new Vector3(),aim=new Vector3();
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*2;
-const QUIET=1.2;   // seconds without a hit until somebody comes looking for a person
+const NERVES=24;   // seconds until somebody at match point is calm again
+const QUIET=1.2;   // seconds without a hit until somebody comes looking for a person; on Hard and Brutal twice as long, they need no help to find you
+const HARSH=new Set(['hard','brutal']);
 const between=r=>rand(r[0],r[1]);
 export const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 /** Can this person see this toy on their own part of the screen? */
@@ -31,10 +34,17 @@ export const loud=o=>o.horde?7:o.slide?.on||Math.hypot(o.vel.x,o.vel.z)>8?6:o.cr
 /** Does this toy's raised shield stand between the two? */
 const covered=(o,a)=>{if(!o.shield?.on)return false;const x=a.pos.x-o.pos.x,z=a.pos.z-o.pos.z;return Math.abs(wrapPi(Math.atan2(-x,-z)-o.yaw))<1.31};
 /** A person nobody has met for a while: the nearest rival with nothing to do comes looking, one at a time. This keeps big maps and small parties alive without more rivals. */
-const met=new WeakMap(),born=new WeakMap();let callT=-9,called=null,caller=null;
+const met=new WeakMap(),born=new WeakMap(),falls=new WeakMap();
+/** 0 to 1: how badly it goes for this person. Every time down counts one, every knockout of theirs takes two back. Rivals then shoot later, wider and one at a time (a little on Hard, never on Brutal); a person who gets somebody now and then never notices. */
+const woe=(o,T)=>o.isMe?Math.min(1,Math.max(0,(falls.get(o)||0)-1)/3)*(T.mercy||0):0;
+/** One knockout short of the win. */
+const last1=a=>G.mode==='rounds'&&G.phase==='play'&&!!G.match?.points?.includes?.(a);
+/** Too far from where they were going, stairs count double. */
+const moved=(p,q,r)=>flat(p,q)+Math.abs(p.y-q.y)*2>r;
+let callT=-9,called=null,caller=null;
 function call(){const t=G.time;if(t-callT<.4&&t>=callT)return;callT=t;called=caller=null;if(G.mode!=='rounds'||G.phase!=='play')return;let worst=0;
- for(const o of G.actors){if(!o.isMe||!o.alive||o.side)continue;const calm=t-(met.get(o)??t);if(!met.has(o)||calm<0)met.set(o,t);if(calm<QUIET||calm<worst||G.actors.some(b=>b.bot&&b.alive&&b.bot.target===o&&b.bot.mem.get(o.id)?.vis))continue;
-  let b=null,bd=1e9;for(const q of G.actors){const B=q.bot;if(!B||!q.alive||q.isMe||q.hp<q.maxHp*.4||(B.target&&B.mem.get(B.target.id)?.vis))continue;const d=flat(q.pos,o.pos)-(B.prey===o?8:0)-(q._m?.nemesis===o?10:0);if(d<bd){bd=d;b=q}}
+ for(const o of G.actors){if(!o.isMe||!o.alive||o.side)continue;const calm=t-(met.get(o)??t);if(!met.has(o)||calm<0)met.set(o,t);if(calm<QUIET*(HARSH.has(String(G.match?.difficulty).toLowerCase())?2.2:1)+(G.actors.length>4?Math.min(3,falls.get(o)||0)*1.2:0)||calm<worst||G.actors.some(b=>b.bot&&b.alive&&b.bot.target===o&&b.bot.mem.get(o.id)?.vis))continue;
+  let b=null,bd=1e9;for(const q of G.actors){const B=q.bot;if(!B||!q.alive||q.isMe||q.hp<q.maxHp*.4||(B.target&&B.mem.get(B.target.id)?.vis))continue;const d=flat(q.pos,o.pos)+Math.abs(q.pos.y-o.pos.y)*2-(B.prey===o?8:0)-(q._m?.nemesis===o?10:0);if(d<bd){bd=d;b=q}}
   if(b){worst=calm;called=o;caller=b}}}
 let pathT=-1;   // only one bot may ask for a path per frame
 /** Where somebody was hurt in the last s seconds, nearest to p (match.js keeps the list), or null: "the action". */
@@ -44,7 +54,7 @@ export class Bot{
  constructor(actor,difficulty='normal'){this.a=actor;this.setDifficulty(difficulty);
   this.nerve=rand(.75,1.25);this.bouncy=rand(.6,1.4);this.reach=rand(.8,1.25);   // personality: boldness, jumpiness, favourite distance
   this.habit=['bow','jump','spin'][Math.random()*3|0];                                                      // how this one celebrates
-  this.mem=new Map();this.goal=new Vector3();this.safe=new Vector3();this.mark=new Vector3();this.reset()}
+  this.edgy=this.edgeT=0;this.mem=new Map();this.goal=new Vector3();this.safe=new Vector3();this.mark=new Vector3();this.reset()}
  setDifficulty(d){this.level=typeof d==='number'?LEVELS[clamp(d|0,0,3)]:TUNE[String(d).toLowerCase()]?String(d).toLowerCase():'normal';this.t=TUNE[this.level]}
  /** Fresh start after every spawn. */
  reset(){const t=G.time;this.mem.clear();this.target=null;this.goalKind='';this.path=null;this.pi=0;this.segT=0;this.next={see:t+rand(.1),pick:t,plan:t+rand(.15),probe:t,strafe:t,hop:t+rand(.4,1),flair:t+rand(.8,2),stuck:t+.6,fall:t,threat:t,swap:t+rand(1,3)};
@@ -64,7 +74,7 @@ export class Bot{
   for(let i=0;i<n;i++){this.cur=((this.cur||0)+1)%n;const o=L[this.cur];if(o!==this.target&&this.foe(o)){this.look(o);break}}}
  /** Best enemy: near, visible, weak or annoying; but bots share the targets out so nobody gets mobbed, least of all the human. */
  choose(){let best=null,bs=-1e9;for(const [id,m] of this.mem){const o=m.o;if(!this.foe(o)||!G.actors.includes(o)){this.mem.delete(id);continue}const age=G.time-m.last;if(age>4.5)continue;
-   let s=-flat(this.a.pos,o.pos)-Math.abs(o.pos.y-this.a.pos.y)*1.5-age*7+(m.vis?14:0)+(1-o.hp/o.maxHp)*8;if(o===this.target)s+=6;if(o===this.a.lastHitBy)s+=7;if(o.protect>0)s-=18;if(o===this.a._m?.nemesis)s+=o.isMe?4:6;const last=!o.isMe&&(o===G.match?.point||!!G.match?.points?.includes?.(o));if(last)s+=16;else if(o===G.match?.leader)s+=4;   // the one who got me, the one with the crown, the one who is about to win
+   let s=-flat(this.a.pos,o.pos)-Math.abs(o.pos.y-this.a.pos.y)*1.5-age*7+(m.vis?14:0)+(1-o.hp/o.maxHp)*8;if(o===this.target)s+=6;if(o===this.a.lastHitBy)s+=7;if(o.protect>0)s-=18;if(o===this.a._m?.nemesis)s+=o.isMe?4:6;const last=!o.isMe&&last1(o);if(last)s+=16;else if(o===G.match?.leader)s+=4;   // the one who got me, the one with the crown, the one who is about to win
   
    let c=0;for(const b of G.actors)if(b!==this.a&&b.alive&&b.bot?.target===o)c++;s-=c*(o.isMe?12:last?2:7);if(o.isMe&&this.turn!==o&&this.turns(o)>=this.many(o))s-=14;   // all turns taken: pick on somebody else
    if(s>bs){bs=s;best=o}}
@@ -95,16 +105,24 @@ export class Bot{
  /** Ask the navigation for a way there. False: try again next frame. */
  route(to,kind){if(pathT===G.time)return false;pathT=G.time;let p=null;try{p=G.nav?.path?.(this.a.pos,to,.5,this.a.id*97)}catch{}this.goalKind=kind;this.goal.copy(to);this.pi=0;this.segT=0;this.path=p&&p.length?p:null;
   if(!this.path)this.goalKind=kind==='direct'?kind:'';if(this.path&&this.path.length>1&&flat(this.path[0],this.a.pos)<1)this.pi=1;return true}
+ /** The place out of six that is farthest from everybody: where you go when one knockout is all you need and they are all after you. */
+ quiet(){let b=null,bs=-1;for(let i=0;i<6;i++){const r=G.nav?.random?.(this.a.pos,8,30);if(!r)return null;let d=1e9;for(const q of G.actors)if(this.foe(q))d=Math.min(d,flat(q.pos,r)+Math.abs(q.pos.y-r.y)*2);if(d>bs){bs=d;b=r}}return b}
+ /** One knockout from the win a rival gets careful: aims with a nervous hand, and slips away when two are after it or it is hurt. The nerves wear off in 24 seconds, so every match ends. */
+ nerves(t,o,m){const a=this.a;if(!last1(a)){this.edgeT=0;this.edgy=0;return}if(!this.edgeT)this.edgeT=t;this.edgy=clamp(1.25-(t-this.edgeT)/NERVES,0,1);
+  if(!m?.vis||t<(this.next.flee||0)||t<this.runT||!this.edgy)return;let n=0;for(const b of G.actors)if(b!==a&&b.alive&&(b.bot?b.bot.target===a&&b.bot.mem.get(a.id)?.vis:b.isMe&&onScreen(b,a)))n++;
+  this.next.flee=t+rand(.5,.9);if((n>1||a.hp<a.maxHp*.65)&&Math.random()<this.edgy*.8){this.next.flee=t+rand(2.8,4.2);this.run(o,t)}}
  nearest(list){let b=null,bd=1e9;for(const h of list||[]){if(h.ready===false||(h===this.empty&&G.time<this.emptyT))continue;const d=Math.hypot(h.x-this.a.pos.x,h.z-this.a.pos.z)+Math.abs(h.y-this.a.pos.y)*2;if(d<bd){bd=d;b=h}}return b&&{h:b,d:bd}}
  /** Where to go when no fight decides it. */
  plan(){const a=this.a,t=G.time;this.next.plan=t+rand(.7,1.3);const L=G.level,m=this.target&&this.mem.get(this.target.id);
   if(t<this.runT&&!this.runTin){if(this.goalKind==='away'&&this.path)return;return this.route(this.away,'away')}
   if(a.hp<a.maxHp*.4){const n=this.nearest(L?.healths);if(n&&n.d<45){if(this.goalKind==='health'&&this.path)return;this.tin=n.h;return this.route(e2.set(n.h.x,n.h.y,n.h.z),'health')}}
-  call();const P=G.match?.point,seen=m&&m.vis,last=P&&P!==a&&P.alive&&!P.isMe&&a.hp>a.maxHp*.4&&!seen,come=last?P:caller===a&&!seen?called:null;   // somebody has to stop the one at match point; somebody has to visit a lonely person
-  if(come&&this.foe(come)){if(this.prey===come&&this.goalKind==='hunt'&&this.path&&t-this.goalT<4&&flat(come.pos,this.goal)<8)return;this.prey=come;this.goalT=t;if(!this.route(G.nav?.near?.(come.pos)||come.pos,'hunt'))this.next.plan=t+.02;return}
+  call();const seen=m&&m.vis;let P=null;if(!seen&&a.hp>a.maxHp*.4&&G.match?.point){let bd=1e9;for(const q of G.match.points)if(q!==a&&q.alive&&!q.isMe){const e=flat(q.pos,a.pos)+(q===this.prey?0:6);if(e<bd){bd=e;P=q}}}
+  if(this.edgy>.15&&!seen){if(this.goalKind==='away'&&this.path)return;const r=this.quiet();if(r)return this.route(r,'away')||(this.next.plan=t+.02)}
+  const come=P?P:caller===a&&!seen?called:null;   // somebody has to stop the one at match point; somebody has to visit a lonely person
+  if(come&&this.foe(come)){if(this.prey===come&&this.goalKind==='hunt'&&this.path&&t-this.goalT<4&&!moved(come.pos,this.goal,8))return;this.prey=come;this.goalT=t;if(!this.route(G.nav?.near?.(come.pos)||come.pos,'hunt'))this.next.plan=t+.02;return}
   if(G.mode==='rounds'&&(a.weapon.def?.tier||0)<2&&!(m&&m.vis&&flat(m.pos,a.pos)<12)){const n=this.nearest(L?.shrines);if(n&&n.d<38*this.nerve){this.box=n.h;if(this.goalKind==='shrine'&&this.path)return;return this.route(e2.set(n.h.x,n.h.y,n.h.z),'shrine')}}
   if(m&&t-m.last<4.5){const g=m.vis?this.target.pos:m.pos;if(this.goalKind==='chase'&&this.path&&g.distanceToSquared(this.goal)<9)return;return this.route(g,'chase')}
-  if(this.path&&(this.goalKind==='hunt'||this.goalKind==='roam')){const age=t-this.goalT,q=this.prey;if(age<(this.goalKind==='roam'?5:9)&&!(this.goalKind==='hunt'&&age>2&&q&&(!this.foe(q)||flat(q.pos,this.goal)>11)))return}      // they have moved on: do not walk to where they were
+  if(this.path&&(this.goalKind==='hunt'||this.goalKind==='roam')){const age=t-this.goalT,q=this.prey;if(age<(this.goalKind==='roam'?5:9)&&!(this.goalKind==='hunt'&&age>2&&q&&(!this.foe(q)||moved(q.pos,this.goal,11))))return}      // they have moved on: do not walk to where they were
   // hunt: drift toward the noise, then toward whoever the fewest bots are after; the far end of a big map is no place to be alone
   const near=noise(a.pos,6);let o=null,bs=1e9;for(const q of G.actors)if(this.foe(q)){let c=0;for(const b of G.actors)if(b.bot&&b!==a&&b.bot.prey===q)c++;const d=flat(q.pos,a.pos),s=c*17+d*.5+Math.max(0,d-24)*.8+rand(18)-(near&&flat(q.pos,near)<9?12:0)-(q===a._m?.nemesis?14:0)-(q===G.match?.leader?q.isMe?8:15:0);if(s<bs){bs=s;o=q}}this.prey=o;this.goalT=t;
   if(o&&(Math.random()<.85||flat(o.pos,a.pos)>30)){const p=G.nav?.near?.(o.pos)||o.pos;if(this.route(p,'hunt'))return;this.next.plan=t+.02;return}
@@ -138,7 +156,7 @@ export class Bot{
  point(dt,m){const a=this.a,T=this.t,o=this.target,W=a.weapon,p=W.def?.proj||{},S=a.stats||{};let shake=T.err;const k=Math.sqrt(dt)*2.1;this.nx+=-this.nx*2.2*dt+gauss()*k;this.ny+=-this.ny*2.2*dt+gauss()*k;
   if(m){if(m.vis){const d=Math.max(.5,a.pos.distanceTo(o.pos)),sp=S.speed||p.speed||0,ft=p.kind==='hitscan'||p.kind==='chain'||p.kind==='flame'||p.kind==='melee'||!sp?0:Math.min(d/sp,1.2),boom=(S.explode||p.explode||0)>1;
      aim.set(o.pos.x,o.pos.y+o.height*(this.high?.86:boom&&o.onGround&&d>5?.12:.58),o.pos.z).addScaledVector(o.vel,ft*T.lead-T.lag+T.track/T.snap).addScaledVector(a.vel,-T.track/T.snap);if(!o.onGround&&ft)aim.y-=7*ft*ft*T.lead;aim.y+=.5*(S.drop??p.gravity??0)*ft*ft;
-     const cross=Math.abs((o.vel.x-a.vel.x)*(o.pos.z-a.pos.z)-(o.vel.z-a.vel.z)*(o.pos.x-a.pos.x))/d;shake*=1+1.3*Math.exp(-(G.time-m.since)/.8)+Math.min(cross/14,1)*.45+(a.onGround?0:.25)+(a.stagger>0?1.2:0);if(!o.isMe)shake*=T.duel;else{if(o.protect>0)shake*=2;this.offset(dt,m,o,d,boom?(S.explode||p.explode):0)}}
+     const cross=Math.abs((o.vel.x-a.vel.x)*(o.pos.z-a.pos.z)-(o.vel.z-a.vel.z)*(o.pos.x-a.pos.x))/d;shake*=1+1.3*Math.exp(-(G.time-m.since)/.8)+Math.min(cross/14,1)*.45+(a.onGround?0:.25)+(a.stagger>0?1.2:0);if(this.edgy)shake*=1+.8*this.edgy;if(!o.isMe)shake*=T.duel;else{if(o.protect>0)shake*=2;shake*=1+.9*woe(o,T);this.offset(dt,m,o,d,boom?(S.explode||p.explode):0)}}
     else aim.set(m.pos.x,m.pos.y+1,m.pos.z)}
   else if(this.wrongT>G.time)aim.set(a.pos.x-Math.sin(this.wrongYaw)*9,a.pos.y+1.3,a.pos.z-Math.cos(this.wrongYaw)*9);
   else{const s=Math.hypot(this.wx,this.wz);if(s<.1)aim.set(a.pos.x-Math.sin(a.yaw+.4)*9,a.pos.y+1.3,a.pos.z-Math.cos(a.yaw+.4)*9);else{const w=this.path?.[this.pi];aim.set(a.pos.x+this.wx*9,(w?clamp(w.y,a.pos.y-3,a.pos.y+3):a.pos.y)+1.35,a.pos.z+this.wz*9)}shake=1.2}
@@ -146,23 +164,23 @@ export class Bot{
   const dy=wrapPi(Math.atan2(-x,-z)+ey-a.yaw),dp=clamp(Math.atan2(y,h)+ep,-1.45,1.45)-a.pitch,f=1-Math.exp(-T.snap*dt),mx=T.turn*dt*(m?1:.8);
   a.yaw=wrapPi(a.yaw+clamp(dy*f,-mx,mx));a.pitch=clamp(a.pitch+clamp(dp*f,-mx,mx),-1.5,1.5);return Math.hypot(dy,dp)}
  /** Against people: the first shots go past on purpose, close enough to hear, and come nearer. From outside their view the first half second always misses. */
- offset(dt,m,o,d,boom){const T=this.t,on=this.burst>0;m.aim=Math.min(1,m.aim+dt/T.ramp*(on?1:.3));if(!on&&G.time-m.fired>1.8&&m.fired>0){m.fired=0;m.warn=0;m.aim*=.5}if(on){m.warn+=dt;m.fired=G.time}const hidden=T.polite&&m.warn<.6&&!onScreen(o,this.a),k=hidden?1:1-m.aim;
+ offset(dt,m,o,d,boom){const T=this.t,on=this.burst>0;m.aim=Math.min(1,m.aim+dt/(T.ramp*(1+1.6*woe(o,T)))*(on?1:.3));if(!on&&G.time-m.fired>1.8&&m.fired>0){m.fired=0;m.warn=0;m.aim*=.5}if(on){m.warn+=dt;m.fired=G.time}const hidden=T.polite&&m.warn<.6&&!onScreen(o,this.a),k=hidden?1:1-m.aim;
   this.wide=k<=0?0:this.wd*Math.atan(((hidden?Math.max(T.miss,1.3):T.miss)*k+(k>.4?.35+boom*.8:0))/d)/DEG+(k>.4?this.wd*Math.min(5,(this.a.stats?.spread||0)*.6):0)}
  /** How many others have their turn at this person right now. */
  turns(o){let n=0;for(const b of G.actors){const B=b.bot;if(b!==this.a&&b.alive&&B?.turn===o&&B.turnT>G.time)n++}return n}
  /** How many may shoot at this person at once: a fresh start is one against one, except on Brutal. */
- many(o){return this.t.polite&&G.time-(born.get(o)??-99)<9?1:this.t.crowd}
+ many(o){return this.t.polite&&(G.time-(born.get(o)??-99)<9||woe(o,this.t)>.3)?1:this.t.crowd}
  crowded(){const o=this.target,t=G.time;if(!o.isMe)return false;if(this.turn===o&&this.turnT>t)return false;if(this.waitT>t)return true;
   const n=this.turns(o);if(n>=this.many(o)||(n&&this.t.polite&&!onScreen(o,this.a)))return true;this.turn=o;this.turnT=t+rand(1.8,2.8);this.waitT=this.turnT+(G.actors.length>2?rand(.5,1.1):0);return false}
  shoot(dt,m,off,d){const a=this.a,I=a.intent,W=a.weapon,def=W.def,T=this.t,t=G.time,p=def.proj||{},S=a.stats||{};this.pause-=dt;if(this.holds){this.burst=0;this.pause=Math.max(this.pause,.12);return}
   const cold=W.reload>=0||W.equip<.6||a.shield.on||(a.protect>.6&&!this.target.isMe);
   const hand=def.cls==='melee',slow=!hand&&(def.rpm||300)<150,range=hand?(S.meleeReach||2)+1.5:Math.min(S.range||def.range||60,(p.kind==='flame'?.9:1)*(def.range||60)),boom=hand?0:S.explode||p.explode||0;   // blades: a swing lunges over the last metre and a half; a hammer is not a bomb
-  const ok=m.vis&&!cold&&G.time-m.last<.25&&G.time-m.since>=m.react&&d<range&&(boom<1||d>boom*.9+.8);
+  const ok=m.vis&&!cold&&G.time-m.last<.25&&G.time-m.since>=m.react*(1+this.edgy)&&d<range&&(boom<1||d>boom*.9+.8);
   if(this.burst>0){this.burst-=dt;if(!ok||(this.turn===this.target&&this.turnT<t)||(slow&&W.shots!==this.shots0&&this.burst<9)){this.burst=0;this.rest()}else{I.fireHeld=true;return}}
   else if(ok&&this.pause<=0&&off-Math.abs(this.wide)*DEG<Math.atan(.75/d)+(2.5+(def.spread||0)*.5+T.err*.5)*DEG){if(this.crowded()){this.pause=rand(.15,.4);return}this.slowGun=slow;
    if(this.first||m.warn<=0){const o=this.target,v=(o.vel.x-a.vel.x)*Math.cos(a.yaw)-(o.vel.z-a.vel.z)*Math.sin(a.yaw);this.wd=Math.abs(v)>2?Math.sign(v):Math.random()<.5?-1:1}this.first=false;   // the early misses trail behind a runner
    this.high=Math.random()<T.head&&!(def.cls==='sniper'&&T.polite&&this.target.isMe);this.shots0=W.shots;this.burst=slow?.7+(def.spinup||0):between(T.burst)*(def.spinup?2.2:1)+(def.spinup||0);I.fire=I.fireHeld=true}}
- rest(){const me=this.target?.isMe;this.pause=between(this.t.pause)+(me&&this.slowGun?this.t.slow:0);if(this.turnT<=G.time)this.turn=null}
+ rest(){const me=this.target?.isMe;this.pause=(between(this.t.pause)+(me&&this.slowGun?this.t.slow:0))*(1+1.5*this.edgy+(me?1.2*woe(this.target,this.t):0));if(this.turnT<=G.time)this.turn=null}
  /** Practice bots carry several guns: now and then take one that suits the distance. */
  swap(d){const a=this.a;this.next.swap=G.time+rand(3,6);if(a.slots.length<2||a.weapon.reload>=0)return;let b=-1,bs=1e9;a.slots.forEach((id,i)=>{const q=WEAPONS[id];if(!q)return;const s=Math.abs((RANGE[q.cls]||12)-d)-(q.tier||0)*2+rand(5);if(s<bs){bs=s;b=i}});if(b>=0&&a.slots[b]!==a.weapon.def.id)a.intent.slot=b}
 
@@ -176,6 +194,7 @@ export class Bot{
   const boom=hand?0:a.stats?.explode||p.explode||0,want=Math.max(p.kind==='flame'?4.5:Math.min((RANGE[def.cls]||12)*this.reach,(def.range||60)*.7),boom>1?boom+2.5:0),low=a.hp<a.maxHp*.4,reloading=a.weapon.reload>=0;
   // a raised shield: see it, think, and mostly wait and walk round to the open side; when it falls, go
   const up=!!(m&&m.vis&&covered(o,a));if(up){if(!m.wall){m.wall=t+T.react*rand(.4,.8);m.waits=Math.random()<T.wait}}else if(m?.wall){if(this.holds)this.pause=T.react*rand(.2,.5);m.wall=0}this.holds=up&&m.waits&&t>m.wall&&!hand;
+  this.nerves(t,o,m);
   const scared=t<this.runT,blind=scared||t<this.lookT;
   const errand=scared||(low&&this.goalKind==='health')||(this.goalKind==='shrine'&&!(m&&m.vis&&d<10));
   // feet: errands and hunting follow the path, a fight circles
@@ -232,6 +251,7 @@ export class Bot{
 // ---- what bots hear and feel (one listener for all of them) ----
 bus.on('spawn',e=>{e.a?.bot?.reset?.();if(e.a?.isMe){met.set(e.a,G.time);born.set(e.a,G.time)}for(const b of G.actors)if(b.bot?.mem)b.bot.mem.delete(e.a?.id)});
 bus.on('hit',e=>{if(e.a&&e.a!==e.v){if(e.v?.isMe)met.set(e.v,G.time);if(e.a.isMe)met.set(e.a,G.time)}if(e.a&&e.v?.alive)e.v.bot?.threat?.(e.a,true)});
+bus.on('ko',e=>{if(e.v?.isMe&&e.a&&e.a!==e.v)falls.set(e.v,(falls.get(e.v)||0)+1);if(e.a?.isMe&&e.a!==e.v)falls.set(e.a,Math.max(0,(falls.get(e.a)||0)-2))});
 bus.on('ko',e=>{const B=e.a?.bot,v=e.v;if(!B?.rejoice||!v||e.a===v||v.horde||G.phase!=='play'||!(Math.random()<(v.isMe?.7:.16)))return;B.joy={t:G.time+rand(.15,.4),x:v.pos.x,z:v.pos.z,long:rand(.75,1.05),on:false}});
 bus.on('stuck',e=>{const B=e.v?.bot;if(B?.dodge&&e.a&&e.a!==e.v&&B.foe(e.a)){B.dodge(e.a);B.wantJump=true}});   // a goo bomb on the back: panic
 bus.on('shot',e=>{if(!e.a||!e.pos||!e.dir)return;for(const b of G.actors){const B=b.bot;if(!B?.threat||b===e.a||!b.alive)continue;const x=b.pos.x-e.pos.x,y=b.pos.y+.9-e.pos.y,z=b.pos.z-e.pos.z,along=x*e.dir.x+y*e.dir.y+z*e.dir.z,q=x*x+y*y+z*z;

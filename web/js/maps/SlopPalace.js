@@ -79,7 +79,7 @@ const MAP={id:'SlopPalace',name:'Slop Palace',blurb:'The birthday party that nev
   // moon shafts: dusty light from every hole to the floor
   {const p=[],c=[],I=[],D=new THREE.Color(0x9fc0ff);for(const h of[...HOLES,['lobby',-1.9,1.9,18.1,21.9]]){const y=R[h[0]].h,[x0,x1,z0,z1]=h.slice(1,5),sheet=(a,b)=>{const n=p.length/3;for(let i=0;i<=4;i++)for(const t of[0,1]){const u=i/4;p.push(a[0]+(b[0]-a[0])*u+MOVE[0]*y*t,y*(1-t)+.03,a[1]+(b[1]-a[1])*u+MOVE[1]*y*t);const f=Math.sin(u*PI)*(1-t*.85);c.push(D.r*f,D.g*f,D.b*f)}for(let i=0;i<4;i++){const k=n+i*2;I.push(k,k+1,k+3,k,k+3,k+2)}};
     for(const k of[.15,.38,.62,.85]){sheet([x0+(x1-x0)*k,z0],[x0+(x1-x0)*k,z1]);sheet([x0,z0+(z1-z0)*k],[x1,z0+(z1-z0)*k])}}
-   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(I);const e=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));e.renderOrder=5;e.name='moonshafts';L.live(e)}
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(I);const e=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));e.renderOrder=5;e.name='moonshafts';L.live(e,()=>{e.material.opacity=.11*(1-.55*(G.Z?.gloom||0))})}
 
   /* ---- lamps: enamel domes on cables; night.js puts the light in, power:true ones wait for the big switch ---- */
   L.lamps=[];const bulbs=[[],[]],lamp=(room,x,z,y,power=false,color=0xffc67a)=>{const top=R[room].h||y+.6;put('dome',x,y,z);if(R[room].h)deco(x,y+.3,z,.05,top-y-.3,.05,iron,{r:0});const s={x,y:y-.25,z,color,power,room};bulbs[+power].push([x,y-.06,z,1,s]);L.lamps.push(s)};
@@ -185,5 +185,7 @@ const MAP={id:'SlopPalace',name:'Slop Palace',blurb:'The birthday party that nev
   for(const p of PLAN.start)L.spawn(p.x,p.y+.05,p.z,p.yaw)}};
 // The furniture, by two other hands. A broken or missing file leaves an empty room, not a broken map.
 const more=await Promise.all(['rooms','yard'].map(f=>import(`./palace/${f}.js`).catch(e=>{console.warn('palace/'+f,e.message);return null}))),bare=MAP.bare=MAP.build;
-MAP.build=L=>{bare(L);for(const m of more)try{m?.build(L)}catch(e){console.error('palace',e.stack||e)}};
+MAP.build=L=>{bare(L);for(const m of more)try{m?.build(L)}catch(e){console.error('palace',e.stack||e)}
+ // the painted lines and puddles of the car park lie on asphalt: without the name, steps there sound like carpet and bullets like glass
+ L.group.traverse(o=>{const m=o.material;if(o.isMesh&&m?.polygonOffset&&m.map&&!m.name&&(m.transparent||m.roughness<.1))m.name='surf_asphalt'})};
 export default MAP;

@@ -16,7 +16,7 @@ function mats(k){const {THREE}=k;if(voidMat)return;
   c.lineCap='round';for(let a=0;a<5;a++)for(let i=0;i<150;i++){const t=i/150,r=m*(.24+.7*t),q=a*1.2566+t*3.6,y=Math.sin(Math.PI*Math.min(1,t*1.15));c.strokeStyle=t<.3?`rgba(255,247,220,${y})`:t<.62?`rgba(255,190,84,${y*.9})`:`rgba(186,140,255,${y*.7})`;c.lineWidth=2+20*y*(a%2?.55:1);c.beginPath();c.arc(m,m,r,q,q+.07);c.stroke()}
   c.fillStyle='#000';c.beginPath();c.arc(m,m,m*.25,0,7);c.fill()});
  swirlMat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:THREE.DoubleSide,color:new THREE.Color(1.5,1.45,1.5)})}
-export default {id:'Vortex',name:'Vortex',desc:'Orb turns into a black hole\ndrags rivals in, then blows',tier:4,cls:'heavy',
+export default {id:'Vortex',name:'Vortex',desc:'Orb turns into a black hole\ndrags enemies in, then blows',tier:4,cls:'heavy',
  auto:false,aim:'zoom',recoil:[3.2,.4],rpm:55,damage:102,head:1,pellets:1,mag:4,reload:2,equip:.5,spread:.6,knock:1,range:60,move:1,
  proj:{kind:'ball',color:0xa77bff,speed:28,gravity:0,radius:.2,life:2.6,pull:7,explode:4,spin:7,trail:{color:0x8d62f0,width:.2,life:.4},
   // the same black ball the gun was holding, now bigger, with its burning disc and two crossed gold hoops

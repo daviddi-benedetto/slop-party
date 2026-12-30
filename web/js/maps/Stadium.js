@@ -172,7 +172,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   both(s=>{const k=s>0?0:2,j=s>0?1:3;
    kiosk(k,-14.6,Z,1,4,shade(k,0),C.amber,'popcorn');kiosk(k,14.2,Z,1,4,shade(k,2),C.amber,'soda');kiosk(k,4.2,OZ,-1,3.6,shade(k,0),C.cream,'dog');kiosk(j,0,OX,-1,4.8,shade(j,2),C.amber,'cone');
    stack(k,-5,OZ-.95,C.violet,C.amber,C.teal,.3);big(k,9.6,OZ-1,'popcorn',1.5,.62);big(j,-4.8,X+1.1,'soda',1.6,.58);stack(j,8.6,OX-1.3,C.sky,C.coral,C.amber,.2);big(j,14.4,X+1.6,'popcorn',1.5,.62);
-   big(k,-18.2,OZ-.95,'soda',1.6,.58);stack(k,.4,Z+1.2,C.red,C.sky,C.amber,.35);D(j,snack.dog(),4.7,0,X+1,0,1.7);K(j,4.7,0,X+1,2.6,1,.95);{const[x,z]=at(j,4.7,X+1);treats.push({x,y:1,z,r:1.4,kind:'dog'})}
+   big(k,-18.2,OZ-.95,'soda',1.6,.58);stack(k,.4,Z+.95,C.red,C.sky,C.amber,.35);D(j,snack.dog(),4.7,0,X+1,0,1.7);K(j,4.7,0,X+1,2.6,1,.95);{const[x,z]=at(j,4.7,X+1);treats.push({x,y:1,z,r:1.4,kind:'dog'})}
    const barrel=(k,u,v,c)=>{const[x,z]=at(k,u,v);L.cyl(x,0,z,.55,1.15,plastic(c),{n:20});for(const y of[.12,.58,1.04])deco(mesh(torus(.55,.06,22).rotateX(PI/2),plastic(C.gold)),x,y,z)};barrel(k,18.8,Z+1,C.teal);barrel(k,17.7,Z+.8,C.amber);barrel(k,-19.4,Z+1.1,C.coral);barrel(j,-18.6,OX-.9,C.red);barrel(j,18.4,OX-.9,C.teal);barrel(j,19.6,OX-1.2,C.amber);
    B(k,-10,0,OZ-1,3,.5,.7,wood,{r:.08});B(j,-14.2,0,OX-1,3,1.15,.9,plastic(C.amber),{r:.2});B(j,-14.2,.42,OX-1,3.04,.3,.94,plastic(0xfff1d6),{r:.1,collide:false});
    // yard with the stair to the ring; the other yard has a pad and a fountain-sized football cup
@@ -246,7 +246,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   // ---- gameplay spots
   both(s=>{const k=s>0?0:2,j=s>0?1:3,sp=(k,u,y,v,tu,tv)=>{const[x,z]=at(k,u,v),[a,b]=at(k,tu,tv);spawn(x,y,z,a,b)};
    L.pad(s*4.5,0,s*-8.3,8.6,[s*-3.1,0]);L.pad(s*-16.4,0,s*-13.2,5.6,[s*-1.6,s*-3.6]);L.pad(s*(IX+2.6),0,s*(Z+3.4),5.8,[0,s*-4.2]);
-   spawn(s*-14.6,0,s*13.9,s*-2,s*13.6);spawn(s*9.6,0,s*-13.4,s*-4,s*-10);spawn(s*13.8,0,s*-8,0,0);
+   spawn(s*-17.2,0,s*13.8,s*-2,s*11.4);spawn(s*9.6,0,s*-13.4,s*-4,s*-10);spawn(s*13.8,0,s*-8,0,0);
    spawn(s*-(IX+1.8),R,s*-10.5,s*-(IX+1.8),s*4);spawn(s*-(IX+1.8),R,s*(IZ+1.5),s*-8,s*18);spawn(s*13,R,s*-(IZ+3.3),0,s*-(IZ+2));spawn(s*-11,R,s*-4,s*-4,0);spawn(0,T,s*-12,0,0);
    sp(k,-12.2,0,Z+3.4,0,Z+3);sp(k,17.6,0,Z+3.4,0,Z+3);sp(j,12.6,0,X+3,0,X+2);sp(j,-11,0,X+3,0,X+2);for(const q of[-1,1])spawn(s*(IX+2.6),0,q*6,s*(IX+2.6),q*-8);   // two hidden starts in each players' tunnel
    sp(k,-1.6,T,OZ+1.4,0,0);

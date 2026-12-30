@@ -83,7 +83,7 @@ export const JOKES=[
  'Frost Line: nipples are a legal weapon here.',
  'Suburb: mow the lawn, wave at the neighbour, put a rocket through his kitchen.',
  'Neon Yard: if the floor is sticky, keep your shoes on and ask nothing.',
- 'Stadium: the crowd is on your side. The crowd is stuffed.',
+ 'Toybox Stadium: the crowd is on your side. The crowd is stuffed.',
  'Playground: no score, no death, no excuses. You will still find one.',
  'Rounds: lose, take a card, lose with style.',
  'Zombies only want you for your brain. Enjoy it. Nobody else has offered.',

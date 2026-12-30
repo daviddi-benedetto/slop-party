@@ -85,9 +85,9 @@ const CSS=`
 .rs-go{display:grid;justify-items:center;gap:.15rem;min-width:3.4rem;text-align:center;font:600 var(--t1)/1.05 var(--font);color:#5d5344}.rs-go .sp-key{font-size:var(--t3)}.rs-go>.sp-ico{font-size:var(--t4)}
 .rs-p.in{translate:0 -.5rem;background:linear-gradient(var(--tl),var(--t) 45%,var(--tm))}.rs-p.in b,.rs-p.in .rs-go,.rs-p.in .rs-mini{color:#fffaf0;text-shadow:0 .08em .06em rgba(0,0,0,.45)}.rs-p.in .rs-tag{background:var(--td)}.rs-p.ask .rs-go{color:#c03a2b}
 @keyframes rs-up{from{transform:translateY(8rem);opacity:0}}
-@media(max-width:1000px),(max-aspect-ratio:3/2){.rs-ps.n5,.rs-ps.n6{flex-wrap:wrap}}.rs-ps.n5,.rs-ps.n6{gap:.7rem}.rs-ps.n5 .rs-p,.rs-ps.n6 .rs-p{gap:.45rem;padding-inline:.5rem .6rem}.rs-ps.n5 .rs-face,.rs-ps.n6 .rs-face{font-size:3rem}.rs-ps.n5 b,.rs-ps.n6 b{font-size:var(--t2)}.rs-ps.n5 .rs-mini i,.rs-ps.n6 .rs-mini i{margin-left:0}.rs-ps.n5 .rs-tag,.rs-ps.n6 .rs-tag{position:absolute;left:.4rem;bottom:.65rem;margin:0;z-index:1}.rs-ps.n5 .rs-go .sp-key,.rs-ps.n6 .rs-go .sp-key{font-size:var(--t2)}.rs-ps.n5 canvas~i,.rs-ps.n6 canvas~i,.rs-ps.n5 img~i,.rs-ps.n6 img~i{display:none}
+@media(max-width:1000px),(max-aspect-ratio:3/2){.rs-ps.n5 .rs-go>span:last-child,.rs-ps.n6 .rs-go>span:last-child{display:none}.rs-ps.n5 .rs-go,.rs-ps.n6 .rs-go{min-width:0}}.rs-ps.n5,.rs-ps.n6{gap:.7rem}.rs-ps.n5 .rs-p,.rs-ps.n6 .rs-p{gap:.45rem;padding-inline:.5rem .6rem}.rs-ps.n5 .rs-face,.rs-ps.n6 .rs-face{font-size:3rem}.rs-ps.n5 b,.rs-ps.n6 b{font-size:var(--t2)}.rs-ps.n5 .rs-mini i,.rs-ps.n6 .rs-mini i{margin-left:0}.rs-ps.n5 .rs-tag,.rs-ps.n6 .rs-tag{position:absolute;left:.4rem;bottom:.65rem;margin:0;z-index:1}.rs-ps.n5 .rs-go .sp-key,.rs-ps.n6 .rs-go .sp-key{font-size:var(--t2)}.rs-ps.n5 canvas~i,.rs-ps.n6 canvas~i,.rs-ps.n5 img~i,.rs-ps.n6 img~i{display:none}
 /* 'Text size' in Settings goes to 130%: with the plates below there is only room for a little of that in the table */
-.rs.many .rs-tr,.rs.many .rs-hd{font-size:min(var(--t3),1.6rem,calc(var(--cw)/18))}.rs-ps.n5 .rs-p b,.rs-ps.n6 .rs-p b{font-size:min(var(--t2),1.4rem)}
+.rs.many .rs-tr:not(.z),.rs.many .rs-hd:not(.z){font-size:min(var(--t3),1.6rem,calc(var(--cw)/18))}.rs-ps.n5 .rs-p b,.rs-ps.n6 .rs-p b{font-size:min(var(--t2),1.4rem)}
 /* the empty quarter: standings among the clouds */
 .spare{position:absolute;overflow:hidden;pointer-events:none;background:radial-gradient(38% 20% at 12% 106%,#fff 58%,#fff0),radial-gradient(30% 14% at 36% 106%,#fff 55%,#fff0),radial-gradient(42% 15% at 64% 107%,#f3f9fe 55%,#fff0),radial-gradient(34% 24% at 94% 106%,#fff 58%,#fff0),radial-gradient(26% 9% at 84% 13%,#ffffffb8,#fff0),radial-gradient(20% 7% at 96% 18%,#ffffff90,#fff0),radial-gradient(22% 7% at 9% 25%,#ffffff80,#fff0),linear-gradient(#4f9fe0,#86c1f0 55%,#c9e7fb)}
 .spr{position:absolute;left:50%;top:50%;width:25em;translate:-50% -50%}.spr-h{display:flex;justify-content:space-between;padding:0 .9em .5em .7em;font:600 1.05em/1.2 var(--font);color:#fff;text-shadow:0 .08em .2em #1c4a7c99}.spr-l{position:relative}
@@ -108,6 +108,7 @@ const CSS=`
 .rs-sub{display:block}.rs-sub b{font:400 1.08em/1 var(--num);color:var(--amber);margin-right:.5em}
 .rs.night .rs-l,.rs.night .rs-r{top:calc(var(--my,5vh) + 6.6rem)}.rs.night .rs-l .sp-panel{padding-top:calc(var(--t4)*.62 + 1.7rem)}
 .rs-tr.z,.rs-hd.z{--cols:1.95em minmax(0,1fr) 3.5em 2.3em 2.5em 2.8em;font-size:max(var(--t1),min(var(--t3),calc(var(--cw)/21)))}
+.rs-tr.z .rs-tag{display:none}.rs-tr.z .rs-name{font-size:.94em}
 .rs-r.tight{gap:.9rem}.rs-r.tight .sp-panel-body{gap:.3rem}.rs-r.tight .rs-aw{grid-template-columns:3.3rem 1fr;min-height:3.5rem;padding-block:.1rem .2rem}.rs-r.tight .rs-ros{width:3.3rem;height:3.3rem}.rs-r.tight .rs-ros .rs-face{font-size:1.95rem}.rs-r.tight .rs-aw b{font-size:var(--t2)}.rs-r.tight .rs-aw p{font-size:var(--t1);line-height:1.1}
 .rs-hand .sp-card{rotate:var(--a);translate:0 var(--y)}
 @keyframes rs-inl{from{transform:translateX(-120%)}}@keyframes rs-inr{from{transform:translateX(120%)}}
@@ -175,7 +176,7 @@ function tables({e,tab,wr,me,team,go,top,rec}){
  later(CLICK,()=>{btns.classList.remove('lock');if(!team)scope?.focus(re)})}
 /** Four numbers that stay, and the one line about today. */
 function bookPlate({book:b,news,fresh}){const f=favourite(b),cell=(k,v,w)=>h('div.rs-bk'+(fresh.has(k)?'.new':''),h('b',v),h('span',w)),pic=f&&WEAPONS[f.id]&&pics.weaponImage?.(f.id,128);
- return h('div.rs-book',h('div.rs-bh',icon(news?'star':'trophy'),news||'Your record book'),h('div.rs-bs',cell('run',String(b.run),'Best run'),cell('shot',b.shot+' m','Longest'),cell('gun',pic||(f?String(f.n):'0'),'Top gun'),cell('days',String(b.days),b.days===1?'Day':'Day streak')))}
+ return h('div.rs-book',h('div.rs-bh',icon(news?'star':'trophy'),news||'Your record book'),h('div.rs-bs',cell('run',String(b.run),'Best run'),cell('shot',b.shot+' m','Best shot'),cell('gun',pic||(f?String(f.n):'0'),'Best gun'),cell('days',String(b.days),b.days===1?'Day':'Day streak')))}
 /** Goals on the ice (FrostLine: goal{a}) are worth a rosette too. */
 const goals=new Map();
 function scorers(aw,tab){let r=null,n=0;for(const x of tab){const g=goals.get(x.a.id)||0;if(g>n){n=g;r=x}}if(!r)return aw;aw=[{title:n>2?'Hat trick':'Top scorer',blurb:n===1?'Put the puck in the goal':`Scored ${n} goals between knockouts`,a:r.a,name:r.name,char:r.char,look:r.look,team:r.team,isMe:r.isMe},...aw];return aw.slice(0,4)}
@@ -278,7 +279,7 @@ function paper(dt){const g=conf.g;if(!g)return;if(rain&&rain.t>0){rain.t-=dt;rai
  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;dirty=any}
 /** The 3D picture: close while the podium has the screen alone, then under the panels a little wider and lower for head room, and it tilts up after the winner's jumps so the face never hides behind the ribbon. */
 let air=0,hero=null;
-function lens(on,dt=0){const c=G.engine?.camera||G.camera;if(!c?.setViewOffset)return;if(on){zoom+=((next?0:1)-zoom)*(1-Math.exp(-5*dt));const k=.97+.19*zoom,w=innerWidth,h=innerHeight,up=hero?.pos?clamp(hero.pos.y-(G.match?.podium?.pos?.y??hero.pos.y),0,4):0;air+=(up-air)*(1-Math.exp(-14*dt));c.setViewOffset(w,h,-w*(k-1)/2,-h*((k-1)/2+.105+.215*air),w*k,h*k)}else{air=0;if(c.view?.enabled)c.clearViewOffset()}}
+function lens(on,dt=0){const c=G.engine?.camera||G.camera;if(!c?.setViewOffset)return;if(on){zoom+=((next?0:1)-zoom)*(1-Math.exp(-5*dt));const k=1+.16*zoom,near=1-zoom,w=innerWidth,h=innerHeight,up=hero?.pos?clamp(hero.pos.y-(G.match?.podium?.pos?.y??hero.pos.y),0,4):0;air+=(up-air)*(1-Math.exp(-14*dt));c.setViewOffset(w,h,-w*(k-1)/2,-h*((k-1)/2+.105+.07*near+(.215+.025*near)*air),w*k,h*k)}else{air=0;if(c.view?.enabled)c.clearViewOffset()}}
 export function update(dt){if(!open){if(riding)ride();standings(dt);return}if(votes){poll(dt);if(!open)return}age+=dt;if(next&&age>=next.at)reveal();paper(dt);lens(true,dt);
  for(const c of counts){const v=Math.min(c.to,Math.floor(clamp((age-c.at)/.55,0,1)*(c.to-(c.from||0))+(c.from||0)+.001));if(v!==c.shown){c.shown=v;c.e.textContent=c.f?c.f(v):v;if(c.tick)ui('tick');if(v===c.to)replay(c.e,'rs-pop')}}}
 // The night is lost: five seconds over the map (zombies/downs.js, Z.lost.t). A fresh press ends that ride.

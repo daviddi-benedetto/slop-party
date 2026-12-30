@@ -22,7 +22,7 @@ export const TIPS=[
  {id:'drink',when:a=>standing(a)&&any(Z.plan?.drinks,a,3.6,d=>Z.power||d.id==='buddy'),say:()=>'Drinks make you stronger until you go down'},
  {id:'slop',when:a=>standing(a)&&Z.power&&near(a,Z.plan?.slop,4),say:()=>'Throw your gun in. It comes back stronger'},
  {id:'box',when:a=>standing(a)&&any(Z.plan?.boxes,a,3.6),say:()=>'A surprise gun. Only one box is lit at a time'},
- {id:'gun',when:a=>standing(a)&&any(Z.plan?.guns,a,3),say:()=>'Come back here for more bullets'},
+ {id:'gun',when:a=>standing(a)&&any(Z.plan?.guns,a,3),say:()=>'Buy it once, come back for bullets'},
  {id:'door',when:a=>standing(a)&&any(Z.plan?.doors,a,4,shut),say:()=>'Open doors for more room to run'},
  {id:'board',when:a=>standing(a)&&any(Z.plan?.windows,a,3.2,w=>(w.n??6)<6),say:()=>'Hold {use} to put boards back'},
  {id:'knife',when:a=>standing(a)&&Z.round<4&&a.weapon?.def?.cls!=='melee'&&crowd(a,2.7)===1,say:()=>'Up close, {melee} pays the most'},

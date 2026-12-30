@@ -41,7 +41,7 @@ const VERT='varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);
 const COC=`uniform highp sampler2D tD;uniform sampler2D tM;uniform vec4 uRect;uniform vec3 uCam,uF,uR,uU;uniform vec2 uNF;uniform vec4 uW;uniform vec3 uFocus;uniform vec4 uStand;uniform vec3 uLens;
  float viewZ(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
  float coc(vec2 p,float d){float z=viewZ(d),k=uW.y;vec3 ray=uF+(p.x*2.-1.)*uR+(p.y*2.-1.)*uU,w=uCam+ray*z;
-  if(uW.x>0.){float o=d>=.999999?.72-.47*smoothstep(.08,.5,ray.y/length(ray)):smoothstep(.0,1.,(texture2D(tM,(w.xz-uRect.xy)*uRect.zw).r*${SPAN}.-${IN}.8)/11.);k=max(k,uW.x*${(EDGE/MAX).toFixed(3)}*o);}      // sharp up to 1 m outside, full 12 m out. The sky behind the trees melts with them (or they would keep a hard edge); high up the clouds keep their shape
+  if(uW.x>0.){float o=d>=.999999?.42-.19*smoothstep(.08,.5,ray.y/length(ray)):smoothstep(.0,1.,(texture2D(tM,(w.xz-uRect.xy)*uRect.zw).r*${SPAN}.-${IN}.8)/11.)*(1.-.58*smoothstep(50.,130.,z));k=max(k,uW.x*${(EDGE/MAX).toFixed(3)}*o);}      // sharp up to 1 m outside, full 12 m out, then hills and mountains (70 m and more) get more than half of it back and keep their outline. The sky behind them melts just as much (more, and it would eat them); high up the clouds keep their shape
   if(uW.z>0.){float o=max((z-uFocus.x)*uFocus.y,uStand.w*(length(w.xz-uStand.xy)-uStand.z));k=max(k,uW.z*uFocus.z*smoothstep(0.,1.,o));}
   if(uW.w>0.){vec2 q=(p-.5)*vec2(uLens.x,1.);k=max(k,uW.w*uLens.z*smoothstep(uLens.y,uLens.y+.12,length(q)));}
   return z<.42&&uW.y<=0.?0.:k;}
@@ -65,7 +65,7 @@ const COIN_F=`varying vec2 q;varying vec4 c;varying float e;void main(){float r=
 export class Blur{
  constructor(){const v=(x)=>({value:x}),V3=()=>v(new THREE.Vector3()),V4=()=>v(new THREE.Vector4());
   this.w={edge:0,all:0,focus:0,lens:0,gun:0};this.scene=new THREE.Scene();this.cam=new THREE.Camera();this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));this.quad.frustumCulled=false;this.scene.add(this.quad);
-  const U=this.u={tD:v(null),tM:v(null),uRect:V4(),uCam:V3(),uF:V3(),uR:V3(),uU:V3(),uNF:v(new THREE.Vector2(.03,900)),uW:V4(),uFocus:V3(),uStand:V4(),uLens:V3(),tC:v(null),tH:v(null),tN:v(null),uPx:v(new THREE.Vector2()),uR0:v(10),uGun:V4(),tG:v(null),uCell:V4(),uVP:v(new THREE.Matrix4()),uTime:v(0),uCoin:v(1)};
+  const U=this.u={tD:v(null),tM:v(null),uRect:V4(),uCam:V3(),uF:V3(),uR:V3(),uU:V3(),uNF:v(new THREE.Vector2(.03,900)),uW:V4(),uFocus:V3(),uStand:V4(),uLens:V3(),tC:v(null),tH:v(null),tN:v(null),uPx:v(new THREE.Vector2()),uR0:v(10),uGun:V4(),tG:v(null),uCell:V4(),uVP:v(new THREE.Matrix4()),uTime:v(0),uCoin:v(1),uBare:v(1)};
   // 1. half size: colour times blur in rgb, blur in a. Averaging that (mip levels too) gives the right colour of the blurred things alone. Lamps (brighter than any sunlit wall) get their real strength back, the more the wider they open.
   this.down=pass(COC+`varying vec2 u;uniform sampler2D tC;uniform vec2 uPx;void main(){vec4 s=vec4(0.);for(int i=0;i<4;i++){vec2 p=u+(vec2(i&1,i>>1)-.5)*uPx;float k=coc(p,texture2D(tD,p).r);vec3 c=min(texture2D(tC,p).rgb,vec3(24.));if(!(c.r+c.g+c.b<1e5))c=vec3(0.);
     c*=1.+3.*k*smoothstep(1.5,4.,max(c.r,max(c.g,c.b)));s+=vec4(c*k,k);}gl_FragColor=s*.25;}`,U);
@@ -79,19 +79,19 @@ export class Blur{
   // 3. the small ring that fills the gaps between the samples of the big one
   this.fills={};for(const n of[2,3,4])this.fills[n]=pass(kernel('K',spiral(8,.4))+`uniform sampler2D tH;uniform vec2 uPx;uniform float uR0;varying vec2 u;void main(){vec4 c=texture2D(tH,u);if(c.a<.004){gl_FragColor=vec4(0.);return;}
     float r=max(.8,c.a*uR0*${(.78/(n+.5)).toFixed(4)});vec4 s=c;for(int i=0;i<8;i++)s+=texture2D(tH,u+K[i].xy*r*uPx);gl_FragColor=vec4(s.rgb/max(s.a,.0001)*c.a,c.a);}`,U);
-  // 3b. bright spots of the picture: per cell where they are (middle of weight, from the cell's own middle) and how much light they hold (dots times strength)
-  this.find=pass(`uniform sampler2D tH;uniform vec2 uPx;uniform vec4 uCell;varying vec2 u;void main(){vec3 s=vec3(0.);vec2 t=1./uCell.xy;for(int i=0;i<256;i++){vec2 o=(vec2(i&15,i>>4)+.5)/8.-1.,p=u+o*t;vec4 h=textureLod(tH,p,uCell.z);if(h.a<.06)continue;
-    vec4 m=textureLod(tH,p,uCell.z+3.6);float l=max(h.r,max(h.g,h.b))/h.a,n=max(m.r,max(m.g,m.b))/max(m.a,.02),x=max(0.,l-max(1.25,1.45*n));s+=vec3(o,1.)*min(x,30.)*(1.-abs(o.x))*(1.-abs(o.y))*smoothstep(.06,.25,h.a);}
+  // 3b. bright spots of the picture: per cell where they are (middle of weight, from the cell's own middle) and how much light they hold (dots times strength). By day snow and white walls in the sun are no lamps, and neither are the bright rims of the clouds: up there only the sun counts
+  this.find=pass(`uniform sampler2D tH;uniform highp sampler2D tD;uniform float uBare;uniform vec2 uPx;uniform vec4 uCell;varying vec2 u;void main(){vec3 s=vec3(0.);vec2 t=1./uCell.xy;for(int i=0;i<256;i++){vec2 o=(vec2(i&15,i>>4)+.5)/8.-1.,p=u+o*t;vec4 h=textureLod(tH,p,uCell.z);if(h.a<.06)continue;
+    vec4 m=textureLod(tH,p,uCell.z+3.6);float l=max(h.r,max(h.g,h.b))/h.a,n=max(m.r,max(m.g,m.b))/max(m.a,.02),x=max(0.,l-max(mix(3.4,1.25,uBare),1.45*n));if(uBare<1.&&x>0.&&textureLod(tD,p,0.).r>=.999999)x=mix(max(0.,l-6.),x,uBare);s+=vec3(o,1.)*min(x,30.)*(1.-abs(o.x))*(1.-abs(o.y))*smoothstep(.06,.25,h.a);}
     gl_FragColor=vec4(s*uCell.w,1.);}`,U);
   this.spot=new THREE.Mesh(new THREE.InstancedBufferGeometry(),coin(`uniform sampler2D tG,tH;uniform vec4 uCell;uniform float uCoin;${PUT}
    void main(){ivec2 n=ivec2(uCell.xy),i=ivec2(gl_InstanceID%n.x,gl_InstanceID/n.x);vec3 g=texelFetch(tG,i,0).rgb;if(g.z<.02){none();return;}vec2 at=(vec2(i)+.5+g.xy/g.z)/uCell.xy;vec4 h=textureLod(tH,at,uCell.z);float R=min(h.a*uR0,uCoin);if(R<3.){none();return;}
     float x=g.z*26./(R*R),b=x*x/(.02+x)/(1.+.62*x);if(b<.015){none();return;}vec3 k=h.rgb/max(max(h.r,max(h.g,h.b)),.0001);put(at,R,vec4(k*k*b,min(.45,b*.4)));}`,U));this.spot.frustumCulled=false;{const g=this.spot.geometry;g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3])}
-  // 3c. the lights far away. Hidden by blurred things in front of them (looked up at eight places inside the coin); sharp things cut them off dot by dot
-  this.lampM=coin(COC+`attribute vec4 aP,aC;uniform mat4 uVP;uniform float uTime,uCoin;${PUT}
+  // 3c. the lights far away. Hidden by blurred things in front of them (looked up at eight places inside the coin); sharp things cut them off dot by dot. By day a light also needs a hill, a tree or a house behind it: before open sky it fades away. Far lamps open as wide as near ones, although the hills behind them stay clearer
+  this.lampM=coin(COC+`attribute vec4 aP,aC;uniform mat4 uVP;uniform float uTime,uCoin,uBare;${PUT}
    void main(){bool air=aP.w>1.5;float tw=air?aP.w-2.:aP.w,ph=fract(aP.x*7.31+aP.z*3.17+aP.y*1.7)*6.283,on=1.;vec3 w=air?uCam+aP.xyz*20.:aP.xyz;vec4 s=uVP*vec4(w,1.);float z=s.w;vec2 at=s.xy/max(z,.001)*.5+.5;if(z<1.||abs(at.x-.5)>.6||abs(at.y-.5)>.65){none();return;}
-    float k;if(air){k=max(uW.y,uW.z*uFocus.z);on=smoothstep(.12,.4,k);}else{float d=uNF.y*(z-uNF.x)/(z*(uNF.y-uNF.x));k=coc(at,min(d,.99999));}
+    float k;if(air){k=max(uW.y,uW.z*uFocus.z);on=smoothstep(.12,.4,k);}else{float d=uNF.y*(z-uNF.x)/(z*(uNF.y-uNF.x));k=coc(at,min(d,.99999))/(1.-.58*smoothstep(50.,130.,z));}
     float R=min(k*uR0,uCoin);if(R<2.5||on<=0.){none();return;}
-    if(!air){float a=0.,n=0.;for(int i=0;i<8;i++){float t=float(i)*2.4,g=sqrt((float(i)+.5)/8.)*.75;vec2 p=clamp(at+vec2(cos(t),sin(t))*g*R*uPx,.001,.999);float d=texture2D(tD,p).r;if(coc(p,d)<.12)continue;n+=1.;a+=d>=.999999||viewZ(d)>z*.9?1.:0.;}if(n>0.)on*=a/n;}
+    if(!air){float a=0.,n=0.,sky=0.;for(int i=0;i<8;i++){float t=float(i)*2.4,g=sqrt((float(i)+.5)/8.)*.75;vec2 p=clamp(at+vec2(cos(t),sin(t))*g*R*uPx,.001,.999);float d=texture2D(tD,p).r;if(coc(p,d)<.12)continue;n+=1.;if(d>=.999999)sky+=1.;else a+=viewZ(d)>z*.9?1.:0.;}if(n>0.)on*=(a+sky*uBare)/n;}
     float b=aC.a*on*mix(1.,tw>.8?pow(.5+.5*sin(uTime*(.5+ph*.13)+ph*9.),5.)*1.5:.8+.2*sin(uTime*(.7+ph*.2)+ph*5.),tw>0.?1.:0.);if(b<.01){none();return;}put(at,R,vec4(aC.rgb*b,min(.5,b*.4)));}`,U);
   // 4. a quarter-size map of the gun: how far its blur reaches here (dots of the full picture), also a little outside its outline
   this.near=pass(kernel('K',[...rings(1).map((_,i)=>{const a=i*Math.PI/4;return`vec3(${(Math.cos(a)*.95).toFixed(4)},${(Math.sin(a)*.95).toFixed(4)},0.)`}),...[0,1,2,3].map(i=>{const a=i*Math.PI/2+.39;return`vec3(${(Math.cos(a)*.5).toFixed(4)},${(Math.sin(a)*.5).toFixed(4)},0.)`})])+COC+`varying vec2 u;uniform vec2 uPx;uniform vec4 uGun;
@@ -114,7 +114,7 @@ export class Blur{
   this.h0=new THREE.WebGLRenderTarget(4,4,{...o,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});this.h1=new THREE.WebGLRenderTarget(4,4,o);this.h2=new THREE.WebGLRenderTarget(4,4,o);this.n0=new THREE.WebGLRenderTarget(4,4,{...o,format:THREE.RedFormat});this.g0=new THREE.WebGLRenderTarget(4,4,{...o,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});this.coins=new THREE.Scene()}
  /** A new map: draw its outline once. */
  setLevel(L,nav,area){this.map?.tex.dispose();this.map=null;try{this.map=bakeOutline(nav,L,area);this.u.tM.value=this.map.tex;this.u.uRect.value.copy(this.map.rect);
-   const S=1/this.map.rect.z;this._lamps('far',distantLights(L.map?.id,L.night||!!L.sky?.night,this.map.rect.x+S/2,this.map.rect.y+S/2,S/2-PAD))}catch(e){console.error('blur outline',e)}}
+   const S=1/this.map.rect.z,far=distantLights(L.map?.id,L.night||!!L.sky?.night,this.map.rect.x+S/2,this.map.rect.y+S/2,S/2-PAD);this.bare=far.bare??1;this._lamps('far',far)}catch(e){console.error('blur outline',e)}}
  _lamps(k,L){this[k]?.geometry.dispose();this[k]=L?.length?lampMesh(L,this.lampM):null}
  /** Decide what is out of focus for this person now and ease toward it (each seat keeps its own focus). tier: '' = off, 'medium', 'high' or 'ultra'. Returns false when the whole pass can be skipped. */
  aim(cam,dt,tier,H,W,seat=G.seat){const w=this.w=seat.focus||={edge:0,all:0,focus:0,lens:0,gun:0},U=this.u,on=!!RINGS[tier],me=G.me,ph=G.phase,over=ph==='over'&&!!G.match?.podium,ads=clamp(me?.ads||0,0,1);
@@ -123,7 +123,7 @@ export class Blur{
   const pg=!!document.querySelector?.('.pg-open'),go=(k,t,q=EASE)=>w[k]=w[k]<t?Math.min(t,w[k]+dt/q):Math.max(t,w[k]-dt/q),d=me?.weapon?.def;
   go('edge',this.map?1:0);go('all',G.draft||seat.draft||(seat.busy&&G.seats.length>1)||pg?1:0);go('focus',over?1:0,.5);go('lens',me?.alive&&d?.cls==='sniper'&&d.zoom<.6?clamp((ads-.55)/.35,0,1):0,.12);w.gun=me?.alive&&!over?(1-smooth(ads)):0;
   if(over){const p=G.match.podium.pos,e=cam.matrixWorld.elements,z=-((p.x-e[12])*e[8]+(p.y+.8-e[13])*e[9]+(p.z-e[14])*e[10]);U.uFocus.value.set(z+1.6,1/11,PODIUM/MAX);U.uStand.value.set(p.x,p.z,3,0)}
-  this._eye(cam);U.uW.value.set(smooth(w.edge),smooth(w.all)*CARDS/MAX,smooth(w.focus),w.lens);U.uLens.value.set(W/H,.345,SCOPE/MAX);
+  this._eye(cam);U.uBare.value=this.bare??1;U.uW.value.set(smooth(w.edge),smooth(w.all)*CARDS/MAX,smooth(w.focus),w.lens);U.uLens.value.set(W/H,.345,SCOPE/MAX);
   const sk=G.vm?.shrink??1;U.uGun.value.set(w.gun*(1-smooth(Math.min(1,w.all*3)))*GUN*H/1080,.14*sk,.55*sk,.42);return w.edge+w.all+w.focus+w.lens+w.gun>0}
  _eye(cam){const U=this.u,e=cam.matrixWorld.elements,p=cam.projectionMatrix.elements;U.uVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);U.uTime.value=performance.now()/1000%3600;U.uNF.value.set(cam.near,cam.far);U.uCam.value.setFromMatrixPosition(cam.matrixWorld);
   const R=U.uR.value.set(e[0],e[1],e[2]).multiplyScalar(1/p[0]),Y=U.uU.value.set(e[4],e[5],e[6]).multiplyScalar(1/p[5]);U.uF.value.set(-e[8],-e[9],-e[10]).addScaledVector(R,p[8]).addScaledVector(Y,p[9])}
@@ -143,7 +143,7 @@ export class Blur{
  stage(r,rt,cam,tier){if(!RINGS[tier])return;const U=this.u,W=rt.width,H=rt.height;this._eye(cam);
   const e=cam.matrixWorld.elements,p=cam.userData.sharp||{x:0,z:0,r:1.3},z=(e[12]-p.x)*e[8]+(e[13]-.6)*e[9]+(e[14]-p.z)*e[10];U.uW.value.set(0,0,1,0);U.uFocus.value.set(z+p.r,1/8,MENU/MAX);U.uStand.value.set(p.x,p.z,p.r,1/3);U.uGun.value.set(0,0,0,0);
   if(!this.st||this.st.width!==W||this.st.height!==H){this.st?.dispose();this.st=new THREE.WebGLRenderTarget(W,H,{type:THREE.HalfFloatType,depthBuffer:false})}
-  const L=cam.userData.lights;if(L!==this._own){this._own=L;this._lamps('own',L)}this.render(r,rt,rt.depthTexture,this.st,tier,this.own||null);this.over(r,this.st,rt)}
+  U.uBare.value=1;const L=cam.userData.lights;if(L!==this._own){this._own=L;this._lamps('own',L)}this.render(r,rt,rt.depthTexture,this.st,tier,this.own||null);this.over(r,this.st,rt)}
  /** Copy a picture onto another target, leaving its depth alone. */
  over(r,from,to){this.u.tC.value=from.texture;const ac=r.autoClear;r.autoClear=false;this._draw(r,this.copy,to);r.autoClear=ac}
 }
