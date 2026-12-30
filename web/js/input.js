@@ -106,7 +106,7 @@ export class Hands{
  /** Finds the enemy nearest the crosshair; returns the look speed scale (1 = free, about .5 = on a body). */
  assist(me,dt){const A=this.aim,s=opt('aimAssist',this.seat);A.w=0;A.dyaw=0;if(!s||me.weapon?.def?.cls==='melee'){A.v=null;return 1}
   const e=this.a.set(me.pos.x,me.pos.y+me.eye,me.pos.z),mates=G.mode==='zombies';let best=null,bn=3,by=0,bp=0,bt=0;
-  for(const v of G.actors){if(v===me||!v.alive||v.protect>0||mates&&v.team===me.team||mates&&v.isMe)continue;const dx=v.pos.x-e.x,dy=v.pos.y+v.height*.62-e.y,dz=v.pos.z-e.z,d=Math.hypot(dx,dz);if(d>70||d<.6)continue;
+  for(const v of G.actors){if(v===me||!v.alive||v.protect>0||me.side&&me.side===v.side||mates&&v.team===me.team||mates&&v.isMe)continue;const dx=v.pos.x-e.x,dy=v.pos.y+v.height*.62-e.y,dz=v.pos.z-e.z,d=Math.hypot(dx,dz);if(d>70||d<.6)continue;
    const ty=Math.atan2(-dx,-dz),ey=wrapPi(ty-me.yaw),ep=Math.atan2(dy,d)-me.pitch,n=Math.hypot(ey/Math.atan((v.radius+.25)/d+.012),ep/Math.atan(v.height*.55/d+.012));if(n<bn){bn=n;best=v;by=ey;bp=ep;bt=ty}}
   if(!best){A.v=null;return 1}
   if(A.v!==best||G.time-A.at>.1||G.time<A.at){A.at=G.time;const same=A.v===best;A.sees=!G.world?.los||G.world.los(e,this.b.set(best.pos.x,best.pos.y+best.height*.62,best.pos.z));if(!same)A.yaw=bt;A.v=best}

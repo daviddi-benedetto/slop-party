@@ -76,7 +76,8 @@ export class Nav{
   const J=CELL*nx,at=(i,j,y)=>{for(let b=0;b<CELL;b++)for(let a=0;a<CELL;a++){const r=this._at(i+a,j+b,y,1.1);if(r>=0)return sn[r]}return -1};   // diagonals, when the straight line is clear
   for(let n=0;n<M;n++){const c=sc[ns[n]],i=(c%nx/CELL|0)*CELL,j=((c/nx|0)/CELL|0)*CELL;for(const q of[CELL,-CELL]){const m=at(i+q,j+CELL,sy[ns[n]]);if(m>=0&&m!==n&&!seen.has(Math.min(n,m)*M+Math.max(n,m))&&this._line(ns[n],ns[m],1))add(n,m,-1)}}}
  /** Can you walk in a straight line from floor sample a to b? safe = lowest ledge value allowed on the way; wide keeps clear of corners when both ends have the room. */
- _line(a,b,safe,wide=false){const {sy,dw,ledge:edge}=this,room=wide?Math.min(.55,dw[a]-.06,dw[b]-.06):0,x=this._x(a),z=this._z(a),dx=this._x(b)-x,dz=this._z(b)-z,n=Math.ceil(Math.hypot(dx,dz)/.17);let s=a;
+ _line(a,b,safe,wide=false){if(this.gates?.length){const A=[this._x(a),this.sy[a],this._z(a)],C=[this._x(b),this.sy[b],this._z(b)];for(const q of this.gates)if(this._cuts(q,A,C))return false}
+  const {sy,dw,ledge:edge}=this,room=wide?Math.min(.55,dw[a]-.06,dw[b]-.06):0,x=this._x(a),z=this._z(a),dx=this._x(b)-x,dz=this._z(b)-z,n=Math.ceil(Math.hypot(dx,dz)/.17);let s=a;
   for(let i=1;i<=n;i++){const c=this._col(x+dx*i/n,z+dz*i/n);if(c===this.sc[s])continue;const r=this._at(c%this.nx,c/this.nx|0,sy[s]);if(r<0||(i<n&&(edge[r]<safe||dw[r]<room)))return false;s=r}return s===b}
  /** Body-wide check of a leap: up at a, across at height top, down at b. */
  _leap(a,b,top){const x=this._x(a),z=this._z(a),dx=this._x(b)-x,dz=this._z(b)-z,d=Math.hypot(dx,dz)||1,n=Math.ceil(d/.2),px=-dz/d*.27,pz=dx/d*.27;
@@ -137,13 +138,21 @@ export class Nav{
   const h=n=>Math.hypot(nX[n]-ex,nY[n]-ey,nZ[n]-ez);let best=a,bh=h(a),left=budget;this.heap.length=0;gs[a]=0;fs[a]=bh;par[a]=-1;stamp[a]=R;this._push(a);
   while(this.heap.length&&left-->0){const n=this._pop();if(done[n]===R)continue;done[n]=R;if(n===b){best=b;break}
    for(let l=at[n];l<at[n+1];l++){const m=lt[l];if(done[m]===R)continue;let c=lc[l];if(vary){const q=Math.imul((nX[m]/5|0)*73856093^(nZ[m]/5|0)*19349663^seed,2654435761)>>>0;c*=1+vary*(q/4294967296)}   // whole 5 m patches get dearer
-    const g=gs[n]+c;if(stamp[m]===R&&gs[m]<=g)continue;const d=h(m);stamp[m]=R;gs[m]=g;fs[m]=g+d;par[m]=l;if(d<bh){bh=d;best=m}this._push(m)}}
+    const g=gs[n]+c;if(g===Infinity||stamp[m]===R&&gs[m]<=g)continue;const d=h(m);stamp[m]=R;gs[m]=g;fs[m]=g+d;par[m]=l;if(d<bh){bh=d;best=m}this._push(m)}}
   if(best!==b)out.partial=true;
   const chain=[];for(let n=best;n!==a;){const l=par[n];chain.push(l);n=this._owner(l)}
   let run=[S];const flush=soft=>{for(let i=0;i<run.length-1;){let j=i+1;for(let k=i+2;k<run.length&&k<j+4;k++)if(this._line(run[i],run[k],soft&&k===run.length-1?0:1,true))j=k;if(run[j]!==run[i])out.push(this._point(run[j]));i=j}};                    // pull the walking stretch straight; a take-off spot may be on the very edge
   run.push(this.ns[a]);for(let i=chain.length-1;i>=0;i--){const l=this.L[chain[i]];if(l.type===WALK){if(l.t>=0)run.push(l.t);run.push(this.ns[l.to])}else{run.push(l.t);flush(true);if(out.length)out[out.length-1].takeoff=NAME[l.type];out.push(this._point(l.l,l.type,l));run=[l.l,this.ns[l.to]]}}
   if(best===b)run.push(E);flush();return out}
  _owner(l){let a=0,b=this.at.length-1;while(b-a>1){const m=a+b>>1;if(this.at[m]<=l)a=m;else b=m}return a}
+ /** A closed door: no route leads through the box {x,z,w,d,ry,y,h} until open(id). Ask for it after building the map (the floor under a door counts as free). */
+ shut(id,b){const cs=Math.cos(b.ry||0),sn=Math.sin(b.ry||0),q={id,b,cs,sn,l:[]};(this.gates||=[]).push(q);for(let n=0;n<this.at.length-1;n++)for(let l=this.at[n];l<this.at[n+1];l++){const m=this.lt[l],e=this.L[l],pts=[[this.nX[n],this.nY[n],this.nZ[n]]];
+   for(const s of[e.t,e.l])if(s>=0)pts.push([this._x(s),this.sy[s],this._z(s)]);pts.push([this.nX[m],this.nY[m],this.nZ[m]]);if(pts.some((p,i)=>i&&this._cuts(q,pts[i-1],p)))q.l.push(l)}
+  this._cost2()}
+ open(id){const g=this.gates;if(!g)return;const i=g.findIndex(q=>q.id===id);if(i>=0){g.splice(i,1);this._cost2()}}
+ _cost2(){this.lc0||=this.lc.slice();this.lc.set(this.lc0);for(const q of this.gates)for(const l of q.l)this.lc[l]=Infinity;this.ver=(this.ver||0)+1}
+ _cuts(q,a,c){const b=q.b;if(Math.max(a[1],c[1])<b.y-1.5||Math.min(a[1],c[1])>b.y+b.h)return false;const ax=a[0]-b.x,az=a[2]-b.z,cx=c[0]-b.x,cz=c[2]-b.z,x0=ax*q.cs-az*q.sn,z0=ax*q.sn+az*q.cs,dx=cx*q.cs-cz*q.sn-x0,dz=cx*q.sn+cz*q.cs-z0;let t0=0,t1=1;
+  for(const[o,d,r]of[[x0,dx,b.w/2+.15],[z0,dz,b.d/2+.15]]){if(Math.abs(d)<1e-6){if(Math.abs(o)>r)return false;continue}const u=(-r-o)/d,v=(r-o)/d;t0=Math.max(t0,Math.min(u,v));t1=Math.min(t1,Math.max(u,v))}return t0<=t1}
  /** Nearest place to stand (Vector3), or null on an empty map. */
  near(pos){const s=pos?this._snap(pos):-1;return s<0?null:this._point(s)}
  /** A random roomy place to stand; with pos, between min and max metres from it when possible. */

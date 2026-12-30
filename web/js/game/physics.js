@@ -1,9 +1,9 @@
 // Collision: fast rays against the level, a smooth capsule mover for every actor, and shots against actors.
 // The body capsule floats STEP above the feet and a ray finds the ground, so kerbs, seams and slopes never snag.
 // Returned hits and arrays are recycled (the last 256 hits, the last 16 lists stay valid): copy them to keep them. Nothing is allocated per call.
-import {Vector3} from 'three';
+import {Vector3,BoxGeometry,Matrix4,BufferGeometry,BufferAttribute} from 'three';
 import {MeshBVH,SAH} from 'three-mesh-bvh';
-import {G} from './state.js';
+import {G,mates} from './state.js';
 const STEP=.37,      // tallest kerb you walk over (0.35 plus a hair)
  SNAP=.42,           // how far the ground may drop under a running foot before you are airborne
  WALK=.64,           // steepest floor: normal.y (50 degrees)
@@ -27,6 +27,14 @@ export class World{
   // triangles copied flat in tree order: corner, edge 1, edge 2; and the unit normal
   for(let i=0;i<n;i++){const a=idx[i*3],b=idx[i*3+1],c=idx[i*3+2],o=i*9,ax=pos.getX(a),ay=pos.getY(a),az=pos.getZ(a),ux=pos.getX(b)-ax,uy=pos.getY(b)-ay,uz=pos.getZ(b)-az,vx=pos.getX(c)-ax,vy=pos.getY(c)-ay,vz=pos.getZ(c)-az;
    T[o]=ax;T[o+1]=ay;T[o+2]=az;T[o+3]=ux;T[o+4]=uy;T[o+5]=uz;T[o+6]=vx;T[o+7]=vy;T[o+8]=vz;const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=hypot(x,y,z);if(l>1e-10){N[i*3]=x/l;N[i*3+1]=y/l;N[i*3+2]=z/l}}}
+ /** A solid box that can be taken away again (doors, junk piles). y = its bottom. Returns {on, set(on)}. Bodies, shots and sight all stop at it. */
+ gate(x,y,z,w,h,d,ry=0){const me=this,L=this._gates||=[];const g=new BoxGeometry(w,h,d).toNonIndexed();g.deleteAttribute('uv');g.deleteAttribute('normal');g.applyMatrix4(new Matrix4().makeRotationY(ry).setPosition(x,y+h/2,z));
+  const q={on:true,g,box:{x,y,z,w,h,d,ry},set(on){if(q.on!==on){q.on=on;me._regate()}}};L.push(q);this._regate();return q}
+ /** Puts the closed gates behind the fixed triangles, with a little tree of their own. */
+ _regate(){if(!this.T)return;this.base??={n:this.n,T:this.T,N:this.N,H:this.H,roots:this.roots};const B=this.base,on=this._gates.filter(q=>q.on);Object.assign(this,B);if(!on.length)return;
+  const P=new Float32Array(on.length*108);on.forEach((q,i)=>P.set(q.g.attributes.position.array,i*108));const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(P,3));const w=new World(g),n=this.n=B.n+w.n;
+  const T=this.T=new Float64Array(n*9),N=this.N=new Float64Array(n*3),H=this.H=new Uint8Array(n);T.set(B.T);T.set(w.T,B.n*9);N.set(B.N);N.set(w.N,B.n*3);H.set(B.H);
+  for(const r of w.roots)for(let o=0;o<r.f.length;o+=8)if(r.s[o*2+15]===0xffff)r.u[o+6]+=B.n;this.roots=[...B.roots,...w.roots]}
 
  // ---- rays --------------------------------------------------------------------------------------------------------
  /** Closest triangle along a unit direction, or -1; the distance goes to hitT. mode: 0 both sides, 1 only faces that look at the ray, 2 any hit will do. seen: ignore invisible map borders. */
@@ -51,8 +59,8 @@ export class World{
 
  // ---- actors ------------------------------------------------------------------------------------------------------
  /** First living actor along the unit vector d: a body capsule and a head ball. ignore: an actor, an array or a Set. radius fattens the shot. */
- actorRay(o,d,far=1e3,ignore=null,radius=0){let who=null,best=far;const many=ignore&&(ignore.has||Array.isArray(ignore)),L=G.actors;
-  for(let i=0;i<L.length;i++){const a=L[i];if(!a.alive||a===ignore||(many&&(ignore.has?ignore.has(a):ignore.includes(a))))continue;
+ actorRay(o,d,far=1e3,ignore=null,radius=0){let who=null,best=far;const many=ignore&&(ignore.has||Array.isArray(ignore)),own=many?ignore.by||ignore[0]:ignore,L=G.actors;      // own: whose shot it is, it flies past teammates
+  for(let i=0;i<L.length;i++){const a=L[i];if(!a.alive||a===ignore||(own?.side&&mates(a,own))||(many&&(ignore.has?ignore.has(a):ignore.includes(a))))continue;
    const s=a.scale||1,h=tall(a),r=a.radius,x=o.x-a.pos.x,y=o.y-a.pos.y,z=o.z-a.pos.z,R=hypot(r,h)+radius,m=clamp(-(x*d.x+(y-h/2)*d.y+z*d.z),0,best);
    if((x+d.x*m)**2+(y+d.y*m-h/2)**2+(z+d.z*m)**2>R*R)continue;       // nowhere near
    let t=sphere(x,y-(h-.36*s),z,d,.38*s+radius);if(t<best){best=t;who=a}

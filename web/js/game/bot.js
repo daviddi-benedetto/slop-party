@@ -1,6 +1,6 @@
 // Bots: they see, hesitate, aim with a late and shaky hand, and keep moving. They only fill actor.intent, yaw and pitch, exactly like a player.
 import {Vector3} from 'three';
-import {G,eyePos} from './state.js';
+import {G,eyePos,mates} from './state.js';
 import {bus,clamp,rand,wrapPi,DEG} from '../util.js';
 import {WEAPONS} from '../weapons/index.js';
 import {seatOf} from './seats.js';
@@ -34,7 +34,7 @@ export class Bot{
  reset(){const t=G.time;this.mem.clear();this.target=null;this.goalKind='';this.path=null;this.pi=0;this.segT=0;this.next={see:t+rand(.1),pick:t,plan:t+rand(.15),probe:t,strafe:t,hop:t+rand(.4,1),flair:t+rand(.8,2),stuck:t+.6,fall:t,threat:t,swap:t+rand(1,3)};
   this.scan=0;this.nx=this.ny=0;this.side=Math.random()<.5?-1:1;this.radial=0;this.pause=rand(.2);this.burst=0;this.first=true;this.wide=0;this.wd=1;this.turn=null;this.turnT=0;this.waitT=0;this.high=false;this.shots0=0;this.crouchT=0;this.shieldAt=0;this.dodgeT=0;this.dx=this.dz=0;this.detourT=0;this.ox=this.oz=0;
   this.stuck=0;this.wallT=0;this.wx=this.wz=0;this.mark.copy(this.a.pos);this.safe.copy(this.a.pos);this.seen=t}
- foe(o){const a=this.a;return o&&o!==a&&o.alive&&!(o.bot&&a.bot&&G.mode==='practice'&&o.team===a.team)}
+ foe(o){const a=this.a;return o&&o!==a&&o.alive&&!mates(o,a)&&!(o.bot&&a.bot&&G.mode==='practice'&&o.team===a.team)}
  note(o){let m=this.mem.get(o.id);if(!m)this.mem.set(o.id,m={o,vis:false,since:0,last:-99,react:1,aim:0,warn:0,fired:0,pos:new Vector3().copy(o.pos)});return m}
 
  // ---- senses ----

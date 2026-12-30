@@ -4,12 +4,12 @@
 import {h,button,stepper,focusable,panel,icon,focusScope,onTop,setDevice,device,hex,replay} from './kit.js';
 import {bus,save,load} from '../util.js';import {G} from '../game/state.js';import {seats,COLORS,MAX} from '../game/seats.js';import {MODES,modeOf,targetWord} from '../game/modes.js';
 import * as stage from './stage.js';import * as wardrobe from './customize.js';
-const MAPS=[['Castle','Castle'],['NeonYard','Neon Yard'],['FrostLine','Frost Line'],['Suburb','Suburb'],['Stadium','Stadium']],LEVELS=[['easy','Easy'],['normal','Normal'],['hard','Hard'],['brutal','Brutal']],CHARS=wardrobe.WHO;
+const MAPS=[['Castle','Castle'],['NeonYard','Neon Yard'],['FrostLine','Frost Line'],['Suburb','Suburb'],['Stadium','Stadium'],['SlopPalace','Slop Palace']],own=new Set(MODES.flatMap(m=>m.maps||[])),mapList=m=>[...(m.maps||[]),...MAPS.map(x=>x[0]).filter(id=>!own.has(id))].map(id=>({value:id,label:MAPS.find(x=>x[0]===id)[1]})),LEVELS=[['easy','Easy'],['normal','Normal'],['hard','Hard'],['brutal','Brutal']],CHARS=wardrobe.WHO;
 
 // ---- what was chosen last time. Bots and kills to win are remembered per mode: ten kills in Rounds must not follow you into the Playground
 const old=load('menu',{})||{},o={mode:'rounds',map:'Castle',difficulty:'normal',per:{}},among=(l,v,d)=>l.includes(v)?v:d;
 o.mode=among(MODES.map(m=>m.id),old.mode,o.mode);o.map=among(MAPS.map(m=>m[0]),old.map,o.map);o.difficulty=among(LEVELS.map(l=>l[0]),old.difficulty,o.difficulty);
-for(const m of MODES){const p=old.per?.[m.id]||(old.per?{}:m.id==='rounds'?old:{});o.per[m.id]={bots:p.bots>=m.bots[0]&&p.bots<=m.bots[1]?p.bots|0:m.botsDefault,target:m.target?among(m.target,p.target,m.targetDefault):0}}
+for(const m of MODES){const p=old.per?.[m.id]||(old.per?{}:m.id==='rounds'?old:{});o.per[m.id]={bots:p.bots>=m.bots[0]&&p.bots<=m.bots[1]?p.bots|0:m.botsDefault,target:m.target?among(m.target,p.target,m.targetDefault):0,map:p.map||m.mapDefault||''}}
 const keep=()=>save('menu',o);
 let el,cz=null,scope=null,busy=false,ui={},tags=[],calm=new Map(),back=null,W=1280,H=720;                     // calm: seconds a person's buttons rest after joining or closing a panel, so one press never does two things
 
@@ -44,7 +44,7 @@ function joinHint(){const n=seats.length,k=G.input?.kind,A=()=>cap(k==='sony'?'�
 const botList=m=>{const lo=seats.length>1?0:m.bots[0],hi=Math.min(m.bots[1],8-seats.length);return Array.from({length:Math.max(1,hi-lo+1)},(_,i)=>i+lo)};
 const killList=m=>(m.target||[]).map(v=>v?{value:v,label:targetWord(v)}:{value:0,label:'',icon:'infinity'});
 /** Numbers and limits that follow from the mode and from how many people are here. */
-function rows(){const m=modeOf(o.mode),p=o.per[m.id],b=botList(m);ui.bots.setOptions(b,Math.max(b[0],Math.min(b[b.length-1],p.bots)));const off=!m.target;ui.kills.setOptions(off?[{value:0,label:'–'}]:killList(m),off?0:p.target);ui.kills.setAttribute('aria-disabled',off);const none=!ui.bots.value&&m.id!=='zombies';ui.diff.setAttribute('aria-disabled',none);ui.mode.title=m.line}
+function rows(){const m=modeOf(o.mode),p=o.per[m.id],maps=mapList(m),was=o.map;o.map=[p.map,o.map,maps[0].value].find(id=>maps.some(x=>x.value===id));ui.map.setOptions(maps,o.map);if(was!==o.map)picture();const b=botList(m);ui.bots.setOptions(b,Math.max(b[0],Math.min(b[b.length-1],p.bots)));const off=!m.target;ui.kills.setOptions(off?[{value:0,label:'–'}]:killList(m),off?0:p.target);ui.kills.setAttribute('aria-disabled',off);const none=!ui.bots.value&&m.id!=='zombies';ui.diff.setAttribute('aria-disabled',none);ui.mode.title=m.line}
 function picture(){for(const id in ui.pics)ui.pics[id].classList.toggle('on',id===o.map)}
 /** Everything that depends on who is here and which screen is open. */
 function sync(){if(!el)return;const d=dressing();el.classList.toggle('dress',d);rows();label();joinHint();layout()}
@@ -88,7 +88,7 @@ async function mark(){const box=h('div.mn-logo',{'aria-label':'Slop Party',role:
 export async function init(root){const [logo]=await Promise.all([mark(),document.fonts?.load('20px "Lilita One"','PLAY').catch(()=>{})]);document.head.append(h('style',CSS));
  const catcher=h('div.mn-stage'),set=(k,f)=>v=>{o[k]=v;keep();f?.()},per=k=>v=>{o.per[o.mode][k]=v;keep();if(k==='bots')rows()};stage.bindStage(catcher);
  ui.mode=stepper({label:'Mode',options:MODES.map(m=>({value:m.id,label:m.name})),value:o.mode,onChange:set('mode',rows)});ui.kills=stepper({label:'Kills to win',options:[0],onChange:per('target')});
- ui.map=stepper({label:'Map',options:MAPS.map(([value,label])=>({value,label})),value:o.map,onChange:set('map',picture)});ui.bots=stepper({label:'Bots',options:[0],onChange:per('bots')});ui.diff=stepper({label:'Bot difficulty',options:LEVELS.map(([value,label])=>({value,label})),value:o.difficulty,onChange:set('difficulty')});
+ ui.map=stepper({label:'Map',options:MAPS.map(([value,label])=>({value,label})),value:o.map,onChange:v=>{for(const id in o.per)if(!modeOf(id).mapDefault||id===o.mode)o.per[id].map=v;o.map=v;keep();picture()}});ui.bots=stepper({label:'Bots',options:[0],onChange:per('bots')});ui.diff=stepper({label:'Bot difficulty',options:LEVELS.map(([value,label])=>({value,label})),value:o.difficulty,onChange:set('difficulty')});
  ui.pics=Object.fromEntries(MAPS.map(([id])=>[id,h('img',{src:new URL(`./mapshots/${id}.jpg`,import.meta.url).href,alt:'',decoding:'async',draggable:false})]));const strip=h('div.mn-strip',{'aria-hidden':'true',onclick:e=>{if(!e.seat||e.seat===seats[0])ui.map._adjust(1)}},Object.values(ui.pics));
  ui.play=button({label:'PLAY',icon:'play',kind:'primary',size:'lg',class:'mn-play',onClick:go});ui.cz=button({label:'Customize',class:'mn-soft mn-cz',onClick:()=>customize()});
  const gear=button({label:'Settings',class:'mn-soft',onClick:()=>openSettings()}),quit=self.desktop?.quit&&button({label:'Quit',class:'mn-soft',sfx:'back',onClick:()=>self.desktop.quit()});

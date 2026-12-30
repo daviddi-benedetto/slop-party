@@ -84,7 +84,7 @@ function drive(c,a,m,kind,want,x,vol,pan,k){let l=m.loops[kind];if(!want){if(l){
 export function update(){const c=actx();if(!c)return;if(G.phase!=='menu'&&G.level)setListeners(G.seats);if(G.phase!=='play'&&G.phase!=='countdown'||G.paused){if(on.size)stopAll();return}
  const t=c.currentTime;getHub(c);let others=0;
  for(const a of on)if(!G.actors.includes(a)){hush(memo(a),t);on.delete(a)}
- for(const a of G.actors){const m=memo(a),me=a.isMe,near=me||dist(a)<32&&others<4;if(!a.alive||!near){if(on.has(a)){hush(m,t);on.delete(a)}m.fuel=a.fuel;m.cd=0;continue}
+ for(const a of G.actors){if(a.horde)continue;const m=memo(a),me=a.isMe,near=me||dist(a)<32&&others<4;if(!a.alive||!near){if(on.has(a)){hush(m,t);on.delete(a)}m.fuel=a.fuel;m.cd=0;continue}
   const vx=a.vel.x,vz=a.vel.z,h=Math.hypot(vx,vz),slide=a.slide.on,wall=a.wall.on;
   // jetpack: a.jet says it burns; fuel going down in the air means the same
   if(a.fuel>m.full)m.full=a.fuel;if(a.jet||a.fuel<m.fuel-1e-5&&!a.onGround)m.jetT=t;m.fuel=a.fuel;const jet=t-m.jetT<.09,left=a.fuel/m.full;
