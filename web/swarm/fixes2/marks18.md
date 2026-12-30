@@ -1,0 +1,12 @@
+FINAL
+DONE the green splash in the air (it was the Sticky bomb's mark, not the Ray Gun's): every mark over 22 cm (goo, scorch, frost, crater, blast) feels its surface with short rays in 16 directions and ends where that ends (spread() in fx/impacts.js, reach() in the shaders). Node test edge.mjs, share of a mark hanging in the air: 4 m marks NeonYard 28.2 -> 0.8 %, Castle 27.1 -> 0.5, SlopPalace 14.2 -> 0.4, FrostLine 26.5 -> 0.6; worst case FrostLine 2 m marks 2.1 %. Measured before the last two edits (slits between boards, settle()), not repeated after them. Pictures of the real map with the real lighting, but on view.html: /tmp/marks18/qs2.jpg (crane pole, roof edge, boat side, cable reel).
+DONE big goo mark: smaller (5.3 -> 3.5 m across at most for the Sticky bomb), burnt dark middle, rim that glows and cools (e^-2.1t, about 1 percent left at 2 s). Seen at .4 s and 2.6 s, qs2.jpg 1 and 2.
+DONE a blast near two surfaces marks both (floor and wall). Node test laid.mjs: 80 blasts per map, a mark after 79 (NeonYard), 80 (Castle), 80 (FrostLine); FrostLine alone ran on the final code. Not looked at in a corner.
+HALF big marks on deeply ridged container walls: the Ray Gun's scorch shows only in one groove (qs2.jpg 6), the ridges hide the rest. Would need a real projection onto the ridges.
+HALF own muzzle flash capped by view height (about 39 % alone, 32 % in split screen, muzzle.js room()): syntax check only, no picture.
+HALF frost and dust marks dimmed so they do not shine in shade: frost seen once, small (qs2.jpg 5); wave dust not seen.
+HALF cost: 2.1 to 2.9 ms per blast in Node on this busy machine at low priority; I did not measure the old code, so I cannot say how much of it is new.
+NO stairs, thin fences: covered by the random Node hits, not looked at one by one. Goo on glass, stars after a card, needles and hoops, dust, night flash, 7 rivals firing, every surface of every map: not checked, time went into the marks and the queue.
+NEW: [C] js/fx/goo.js: zombie splats (up to 1.9) have no edge test of their own that I saw; spread() and REACH from fx/impacts.js can be reused.
+UNSEEN: all of this in the running game. Two real-game requests, no answer in 300 s and 390 s. Script ready: node /tmp/marks18/real1.mjs NeonYard a 590 (six pictures, the last one is the Ray Gun flash).
+SCORE 6/10: marks belong to their walls now; the next point takes a look at the real game in split screen and scorch marks that wrap over ridges.

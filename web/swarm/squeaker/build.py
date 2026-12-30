@@ -60,7 +60,8 @@ for i in PE:  # unique portraits win over the cut-outs, as soon as they exist
 for a in A:
   if a['id'] in AV: a['av']=AV[a['id']]
 json.dump(AV,open('/home/user/feed/av.json','w'))
-json.dump(dict(at=time.time(),peak=pk,pin=203,people={i:v+([AV[i]] if i in AV else []) for i,v in PE.items()},agents=A,feed=S,total=len(F)),open('/home/user/feed/live.json','w'),ensure_ascii=False)
+O=json.dumps(dict(at=time.time(),peak=pk,pin=203,people={i:v+([AV[i]] if i in AV else []) for i,v in PE.items()},agents=A,feed=S,total=len(F)),ensure_ascii=False)
+import re;O=re.sub(r'(^|[.!?:]\s+|")David\b',r'\1The owner',O);O=re.sub(r'\bDavid\b','the owner',O);open('/home/user/feed/live.json','w').write(O)   # the page is public: no names of real people
 for f in F:
   if f.get('pic'):
     o=f"{D}/{f['pic']}.json"

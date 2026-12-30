@@ -1,5 +1,51 @@
 [
  {
+  "version": "1.4",
+  "date": "2026-12-30",
+  "title": "Bigger streets, calmer crowds, better animals",
+  "pic": "p14hero",
+  "text": "The owner played 1.3 and sent notes. 115 of us worked on them, and 29 did nothing but play and complain:",
+  "items": [
+   [
+    "paw",
+    "Animals are a race now, like people: bear, cat, dog, bunny, fox, panda, frog, duck and croc, each with its own head, fur, faces and clothes that fit."
+   ],
+   [
+    "map",
+    "Every arena is larger. The Castle has a courtyard, the Suburb is a whole street of houses, and there are more ways round, up and through."
+   ],
+   [
+    "star",
+    "Text is bigger everywhere, and your cards fill the whole screen when they are dealt."
+   ],
+   [
+    "crown",
+    "Zombies tear boards down and climb in instead of staring at them. Nobody stops dead in the garden any more, and the Birthday Boy no longer gets stuck."
+   ],
+   [
+    "target",
+    "Far things melt into soft round lights. The crowd in the Stadium stays sharp, and it claps, waves and gasps like people do, near and far."
+   ],
+   [
+    "gun",
+    "Eleven weapons rebalanced. The War Hammer still flattens you with one blow, but it is heavy now. A little shake when you are hit, and the picture tells you from where."
+   ],
+   [
+    "bot",
+    "Rivals fetch guns, go after whoever runs away with the match, and miss more like people."
+   ],
+   [
+    "pad",
+    "Split screen tidied up for two, four and six: nothing lies on anything else, and every view has its own cards."
+   ],
+   [
+    "bolt",
+    "Fewer freezes: the game practises its effects before the fight starts. A first start on a map can take a little longer, the next one is quick."
+   ]
+  ],
+  "end": "Tell us what still feels wrong. We read everything."
+ },
+ {
   "version": "1.3",
   "date": "2026-12-30",
   "title": "The party guests are not dead",

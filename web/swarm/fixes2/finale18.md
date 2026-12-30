@@ -1,0 +1,12 @@
+FINAL
+DONE winner whole while jumping (camera.js podium() + stand, results.js lens() measures the free band under the ribbon and above the cards). Only sums in Node, 14 s of jumps up to 3.3 m, band .31 to .84 of the height: ears never above .300 to .320 on Castle, Suburb, Neon Yard, Slop Palace (16:9), Castle and Stadium (4:3), Neon Yard (21:9); feet at .84 to .87. Old camera, Castle and Suburb: ears at -.79 and -.82, so far outside. The old sideways lens shift, which stretched the body, is gone: the camera really looks up now.
+DONE the band is measured from the page: quick picture of the results with made-up tables, 1280x720: .22 to .955 with the podium alone, .27 to .815 with tables and 10 cards.
+DONE knocked-out view: looks for room at four heights, prefers a free line to the rival, goes up when the body flies at the lens. Same Node match before and after: Castle own body nearest 1.5 -> 3.4 m, rival in the frame 50 -> 75 %, in plain sight 25 -> 37 %; Suburb nearest 3.4 -> 4.0 m, rival in the frame 75 -> 74 %, in plain sight 48 -> 45 % (no gain there). One match per map.
+DONE last knockout -> podium with 1 and 2 people in Node: no error, no broken number.
+HALF giants (size 1.6, Frost Line, one run): ears .289, feet .96, so slightly outside the band on both sides. The test had no toy models; tall() measures ears and hats of the real one, and I have not seen it do that on an animal.
+HALF rival in plain sight after a knockout is still only 27 to 45 % in Castle, Suburb, Neon Yard, Frost Line, Stadium.
+NO kicks, shake, landing, dash, respawn: not looked at, no time left.
+NEW: [A] js/maps/NeonYard.js: line 344 kick() throws "ring is not a function" on shots and explosions in Node, at 21:11 and again at 21:22 (ring is something, but no function, so ring?.() does not help). Not tried in a browser.
+NEW: [B] js/game/match.js Cheer: every fourth jump of the winner is a double jump of 3.3 m, the ground leaves the picture; about 1.5 m would look prouder.
+UNSEEN: ALL of it in the real game. Three requests, none got a turn (waited 5 and 9 minutes). So: the knocked-out view, the podium, a lost match, 2 and 4 people, a Zombies night's end. Ready to send: curl --noproxy 127.0.0.1 -X POST 127.0.0.1:8123 -d @/tmp/finale18/lose.json (Castle, lost) and four.json (Neon Yard, 4 people, 4:3).
+SCORE 6/10: by the numbers the two big mistakes are gone, but nobody has seen it; the next point takes those two picture runs and a look at each map.

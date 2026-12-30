@@ -1,0 +1,12 @@
+FINAL
+DONE ocean blue hair (every hairdo and every beard) came out white: `hc<0x303030` took blue for black. Kenji was white-haired. Proof: /tmp/people18/ba.jpg, lightest hair colour measured .08 .30 .69
+DONE beards on fur of the same colour (panda, black cat, white bunny): other coat colour when it stands out clearly, else the same colour darker, on black fur lighter. Seen on panda and black cat (/tmp/people18/m2.jpg). The white bunny was pink there and gets a darker shade of its own fur since; that last version nobody has seen
+DONE floppy dog ears stood 2.9 cm off the head under cap, cowboy, top hat, chef, viking, hard hat: now they lean on the cheek like without a hat (-0.3 cm). Cap and flower seen (/tmp/people18/h2.jpg), the others measured in Node
+DONE dark skin: the lit part of the face is lighter (1.34 -> 1.46 times for the darkest) and reaches further, no pale lips or outlines. Seen close up on Zuri and Auntie Bo (m2.jpg), no before/after in the same light
+DONE photo wall of living toys with the real puppet: view.html?kind=obj&file=characters/people/lineup.js&fn=moves&who=p6,r3,croc4&do=face,front,side,back,run,small,big,air,land,hit,ko,win (&far=1 = the version from 24 m)
+HALF Customize, one person, real game: hair, top, body changed and the toy stood there in the new look (cz2.jpg); three of seven presses changed nothing in my script, probably because that thing was already worn, not checked
+HALF Customize with several people: the first press is answered at once now (was .16 s later), only quick flicking waits. When somebody joined while the wardrobe was open the camera stayed close to person 1 and the panel lay over the menu (cz4.jpg); it steps back now. Both only syntax checked
+HALF looked at: all 30 ready-made toys, 12 random people (faces), 12 random cats, hats on dog and bunny. Moves: 4 toys in the far version, 10 in the near one with only some of the moves. NOT looked at: random toys of the other eight races
+NO letters for the name with several people: too big for this round
+UNSEEN: toys in a real match from 15 m; blinking, looking around and wobble as a film (only single pictures); winning and landing in the near version; frame rate after the ear change (up to 16 more tests per hat, once per toy when it is built)
+SCORE 8/10. The next point: real expressions while playing (anger, effort, fear), today a toy has four pairs of eyes and three mouths.

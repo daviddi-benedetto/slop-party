@@ -1,0 +1,17 @@
+FINAL
+How: real sound files rendered offline (scripts and raw numbers in /tmp/sound18: t_new = 120 single sounds, c1 / c_old / c_new = the same recorded 20 s Castle fight of 8 toys, six = 6 people in Neon Yard). Levels are K-weighted dB, sliders at default. Nobody has listened.
+DONE the song steps back in a fight and comes forward again (js/music/player.js: heat, lean; 8 dB less around 2.6 kHz, up to 5 dB less overall, base level 0.7 dB lower). Same fight: your own hits stand 18.9 dB over the rest (first run 11.4), your shots 19.6 (13.0), being hit 14.4 (11.2); average of the mix -17.9 (-16.0). The player itself run in Node for 40 s of a match: song starts, 0 errors, knob goes 0 -> -8 dB when the fight begins
+DONE nothing painful: 120 new sounds one by one, highest peak -2.7 dB; the 8-toy fight -2.1 dB, six people -1.9 dB, no sample over -1 dB in either
+DONE every bus event has a listener that sounds, except the pad / device / seat ones (read from the code, tools: /tmp/ev18.py). Notices whose event already has its own sound (Bank shot, Rampage, Goal, Hat trick, Slalom, Too late) no longer add the marimba; with several people a notice leans to its owner (js/sfx/ui.js). By code only
+HALF the last knockout of a match had two big drums at once and was the loudest thing in the game (-7.7 dB, a rifle is -16). One drum taken out, the other smaller (combat.js final, ui.js say.final). Syntax checked, NOT measured again: both re-measurements got no answer in time
+HALF rivals' feet: on planks they were as loud as a rifle (-16.2), on carpet 11 dB below that; evened per floor (js/sfx/move.js EVEN). New level per floor NOT measured alone, same reason
+HALF black hole on its way: about 2 dB lower (it was -12.6, over every rifle). Not measured again
+HALF nearest rival's feet within 15 m in the fight: -0.9 dB against the rest (before the song change -2.9); 29 of 48 steps are still covered, mostly by gunfire. The goal "somebody behind you stands out" is NOT reached while guns fire
+HALF six people: average -14.1, loudest 0.4 s -10.6, against -17.9 and -13.0 for one person. Not six times, about 4 dB more, but on two different maps and matches; the same match heard by one person was not rendered
+HALF in a busy match the heat hardly ever falls: in 40 s the song stayed 5 to 8 dB down at 2.6 kHz after the first shot. It comes forward in walks and breaks, not between two duels
+NO real game: one request (reel, NeonYard) ended with "fetch failed" after about 5 minutes, no picture, no live sound check
+NEW: [B] js/ui/customize.js: the cat's voice is 4 dB louder than bear, human and dog (-13.9 against -18.2) and nearly 10 over the bunny; vox g .5 -> .3
+NEW: [C] js/maps/Suburb.js: hydrant hisses 4.9 s at one level (-21 at 4 m, 39% of it above 2 kHz); let it fade after 1.5 s, highpass g .2 -> .12
+NEW: [C] js/sfx/zombies.js: dark round (z_twist) -16.2, new round -13.9, round done -18.2: healthy, nothing to do. Hordes not rendered
+UNSEEN: everything by ear; map toys were typed over from the map files, not triggered in the game (they sit at -22 to -25 at 6 to 12 m, under your own hit). From "bump dash" on, my table of single sounds has a wind loop of about -26 under it (my test toy kept running), so sounds quieter than -24 there are really quieter. Steps in the mixes all used stone. Zombies in a mix, 2 and 4 people, ambience, the end of a track
+SCORE 6/10. The next point takes one person with headphones for ten minutes, and guns of far rivals that make room for the feet right behind you.
