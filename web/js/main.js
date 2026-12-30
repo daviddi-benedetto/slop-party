@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {bus,clamp,load} from './util.js';import {G} from './game/state.js';import {startAudio,setListeners} from './audio.js';import {modeOf} from './game/modes.js';import {stats as skies} from './fx/sky.js';
 import {FrameClock,probe} from './bench.js';import {loadWeapons,WEAPONS} from './weapons/index.js';import {loadSurfaces,paintAhead} from './surfaces.js';import {withSeat,home,layout,join} from './game/seats.js';import {Level} from './level.js';
-export const MAPS=['Castle','NeonYard','FrostLine','Suburb','Stadium','SlopPalace'],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
+export const MAPS=['Castle','NeonYard','FrostLine','Suburb','Stadium','SlopPalace'],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc','Dog'];
 const params=new URLSearchParams(location.search),opt=(p)=>import(p).catch(e=>{if(!(MAYBE.test(p)&&/fetch|Cannot find module/.test(e.message)))console.error('module '+p,e.message);return null});   // a broken part must not stop the game
 const FX=['particles','muzzle','shots','impacts','blast','hits','trails','auras','goo'],UI=['banners','hud','zhud','draft','results','zend','playground','settings','menu'],SFX=['sfx/move','sfx/combat','sfx/ui','sfx/ambience','sfx/zombies','music/player'],
  MAYBE=/\/(goo|zhud|zend|zombies)\.js$/;   // parts of Zombies that may not be there yet: a missing file is no error, a broken one is
@@ -12,7 +12,7 @@ const real=!navigator.webdriver||params.has('warm');   // test browsers draw in 
 const say=(p,t)=>self.__boot?.(p,t);                      // progress on the boot picture (index.html), 0 to 1 and a few honest words
 async function boot(){
  say(.04,'Waking the bear');
- const canvas=document.getElementById('game'),root=document.getElementById('ui');
+ const canvas=document.getElementById('game'),root=document.getElementById('ui');if(params.has('nohud'))root.style.display='none';   // ?nohud=1: a test without any text or buttons (desktop/pc/freezetest.py)
  M.settings=await opt('./ui/settings.js');G.settings=M.settings?.settings||{fov:85,sens:1,shake:1,quality:'high'};
  const [eng,inp,phys,mov,com,mat,nav,bot,pup,vm,cam,shr]=await Promise.all(['./engine.js','./input.js','./game/physics.js','./game/movement.js','./game/combat.js','./game/match.js','./game/nav.js','./game/bot.js','./game/puppet.js','./game/viewmodel.js','./game/camera.js','./game/shrine.js'].map(opt));
  Object.assign(M,{phys,mov,com,mat,nav,bot,pup,vm,cam,shr});
@@ -38,10 +38,31 @@ const tick=()=>new Promise(r=>setTimeout(r,30)),picture=()=>new Promise(r=>{let 
 async function shadersReady(seen,most=20000){const t=performance.now();for(;;){const P=G.renderer.info.programs;let n=0;for(const p of P)if(!p.isReady||p.isReady())n++;seen?.(n,P.length);if(n>=P.length||performance.now()-t>most)return;await tick()}}
 /** Run something that draws, but only hand its scenes to the driver for compiling: shaders are then made side by side on other threads. Drawing them at once would wait for one after the other. */
 async function rehearse(draw,seen){const r=G.renderer,was=r.render;r.render=(s,c)=>{try{r.compile(s,c)}catch(e){console.warn('rehearse',e.message)}};try{draw()}catch(e){console.warn('rehearse',e.message)}finally{r.render=was}await shadersReady(seen)}
+/** The driver finishes a shader only when it really draws with it, on the graphics card's own time line, long after our orders are given. Wait (15 s at most) until the card reports that everything ordered so far is on the picture. */
+async function cardDone(most=15000){const g=G.renderer.getContext(),f=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0),t=performance.now();if(!f)return;g.flush();for(;;){await tick();if(g.clientWaitSync(f,0,0)!==g.TIMEOUT_EXPIRED||performance.now()-t>most)break}g.deleteSync(f);return performance.now()-t}
+const toyWord=(t,c='')=>`<span class="wd-t ${c}" style="--bf:#ffb52e;--bh:#ffd994;--bl:#d9891f;--bs:#7c4b12">${[...t].map(x=>`<b data-t="${x}">${x}</b>`).join('')}</span>`;
+const NEWS=`<div class="wd-mid">${toyWord('FIGHT!','wd-go')}<div class="wd-pill">First to 10</div><div class="wd-ring"></div></div><div class="wd-top">${toyWord('MATCH POINT')}<div class="wd-pill">Stop Mochi!</div><div class="wd-note" style="--c:#2f8bff"><i></i><span><b>Mochi took the lead</b><small>From you</small></span></div></div>
+<div class="wd-seat"><div class="wd-ko"><div class="wd-medal">${toyWord('2')}</div><div class="wd-who"><em>You dented</em>${toyWord('MOCHI')}</div></div><div class="wd-got" style="--c:#ef4b3f"><span><b>Mochi <i>got you</i></b><em>with the Pew Pistol</em></span></div></div>`;
+/** The browser draws letters, gradients and soft edges with the same graphics card and also builds its little programs at the first use: the first cards, the first big word of a match. So behind the loading picture every piece of the screen text is shown once,
+ *  nearly invisible (1%) and lying ABOVE the loading picture, because the browser does not paint what is covered. Also what is still hidden: scope, red edge, knockout stamps, cards. */
+async function air(){const ui=document.getElementById('ui'),em=bus.emit,ph=G.phase,seat=G.seats[0],back=[],set=(e,css)=>{back.push(e,e.getAttribute('style'));e.style.cssText+=css};if(!ui||ui.style.display==='none')return;const C=(await import('./game/stats.js')).CARDS||[];
+ const extra=document.createElement('div');extra.className='wd';extra.innerHTML=NEWS;let dealt=false;const tops=[];
+ try{bus.emit=()=>{};G.phase='countdown';                                  // the screen text believes the match is on, and nobody hears about it
+  safe('air hud',()=>M.ui.hud?.update?.(1/60));if(G.mode==='zombies')safe('air zhud',()=>M.ui.zhud?.update?.(1/60));
+  else{const ids=['common','rare','epic'].map(r=>C.find(c=>c.rarity===r)?.id).filter(Boolean);safe('air cards',()=>{M.ui.draft?.show?.([...ids,'weapon:'+Object.keys(WEAPONS)[0]],99,seat);dealt=true;for(let i=0;i<16;i++)M.ui.draft?.update?.(.05)})}}
+ finally{bus.emit=em;G.phase=ph}
+ ui.append(extra);
+ for(const e of ui.children)if(e.id==='seats'||e.classList.contains('wd')||e.shadowRoot){tops.push(e,e.getAttribute('style'));e.style.cssText+=';opacity:.012!important;z-index:2147483000!important;visibility:visible!important;pointer-events:none!important'}
+ const show=r=>{for(const e of r.querySelectorAll('*')){if(e.shadowRoot)show(e.shadowRoot);if(!e.style||/^(style|script|defs|template)$/i.test(e.tagName)||e.closest?.('defs'))continue;const c=getComputedStyle(e),no=c.display==='none';if(no||c.visibility==='hidden'||+c.opacity<.02)set(e,`;transition:none!important;visibility:visible!important;opacity:1!important${no?';display:block!important':''}`)}};
+ try{for(let i=0;i<tops.length;i+=2)show(tops[i]);for(let i=0;i<4;i++)await picture();await cardDone(8000)}
+ finally{const put=L=>{for(let i=0;i<L.length;i+=2)L[i+1]===null?L[i].removeAttribute('style'):L[i].setAttribute('style',L[i+1])};put(back);if(dealt){bus.emit=()=>{};safe('air end',()=>M.ui.draft.show([],0,seat));bus.emit=em}extra.remove();
+  await new Promise(r=>setTimeout(r,280));put(tops)}                      // fading back takes a quarter of a second and must not be seen
+ G.aired=back.length/2}
 /** Effects that have not happened yet consist of zero pieces, and nothing with zero pieces is ever really drawn. The driver finishes a shader only at its first real use, so the first shot of a match would pay for all of them at once.
  *  Lend each of them one piece while f draws. Returns how many were asleep. */
-function awake(f){const back=[],lend=(o,k,v)=>{back.push(o,k,o[k]);o[k]=v};G.scene.traverse(o=>{const g=o.geometry;if(!g)return;if(o.isInstancedMesh&&!o.count&&o.instanceMatrix.count)lend(o,'count',1);if(g.isInstancedBufferGeometry&&g.instanceCount===0)lend(g,'instanceCount',1);if(g.drawRange.count===0)lend(g.drawRange,'count',3)});
- try{f()}finally{for(let i=0;i<back.length;i+=3)back[i][back[i+1]]=back[i+2]}return back.length/3}
+function awake(f){const back=[],lend=(o,k,v)=>{back.push(o,k,o[k]);o[k]=v};lend(G.scene,'onBeforeRender',()=>{});   // effects that ask just before every picture "does this person see me?" would switch themselves off again and never be drawn
+ G.scene.traverse(o=>{const g=o.geometry;if(!g)return;if(o.isInstancedMesh&&!o.count&&o.instanceMatrix.count)lend(o,'count',1);if(g.isInstancedBufferGeometry&&g.instanceCount===0)lend(g,'instanceCount',1);if(g.drawRange.count===0)lend(g.drawRange,'count',3)});
+ try{f()}finally{for(let i=0;i<back.length;i+=3)back[i][back[i+1]]=back[i+2]}return back.length/3-1}
 /** Behind the boot picture: everything the menu shows is built, compiled and on the graphics card, and the guns of the rivals are sewn. A single gun takes 20 to 200 ms and cannot be cut into slices, so none of it may happen while somebody looks at the menu.
  *  G.bootParts = milliseconds of each step. */
 async function getReady(){const P=G.bootParts={},lap=stopwatch(P);G.phase='menu';if(!real){safe('stage in',()=>M.stage?.enterStage?.());return}
@@ -51,7 +72,7 @@ async function getReady(){const P=G.bootParts={},lap=stopwatch(P);G.phase='menu'
  say(.83,'Drawing the circles');await tick();safe('spots',()=>M.shr?.prepare?.());lap('spots');
  say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');G.booting=true;t=performance.now();let more=true;const since=()=>performance.now()-t;   // the graphics card bakes the clouds in small helpings, so the processor paints walls meanwhile
  while(more&&since()<6500||!skies.menu&&since()<4000){if(more){more=paintAhead(PAINT);say(.88+.08*Math.min(1,since()/4000),'Painting the walls')}await tick()}lap('paint');
- safe('stage',draw);await shadersReady(null,3000);G.booting=false;lap('clouds');say(.97,'Opening the door');if(more)setTimeout(paintQuietly,3000)}
+ safe('stage',draw);await shadersReady(null,3000);await cardDone(6000);G.booting=false;lap('clouds');say(.97,'Opening the door');if(more)setTimeout(paintQuietly,3000)}
 /** World textures, the ones most arenas share first: 100 ms each, nearly all of an arena's building time. What the boot picture has no time for (6.5 s, clouds included) is painted while the window is hidden, or when an arena needs it. Never in the menu you can see: every wall was a hiccup of 80 to 180 ms. */
 const PAINT=['stone','grass','planks','plaster','woodboard','metalpanel','concrete','tiles','cobble','rooftile','brick','snow','asphalt','dirt','rubber','grate','ice','sand','hazard','marble','carpet','fabric'];
 function paintQuietly(){if(G.phase==='menu'&&!busy&&document.hidden&&!paintAhead(PAINT))return;setTimeout(paintQuietly,document.hidden?100:3000)}
@@ -68,7 +89,7 @@ export async function play(o){if(busy)return;busy=true;G.phase='loading';const b
   for(const s of G.seats){s.rig||=new M.cam.CameraRig(s);s.vm||=new M.vm.ViewModel(s);if(!s.camera.parent)G.scene.add(s.camera)}home();
   G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.7);await tick();bus.emit('levelready',{level:G.level});for(const v of real?G.seats:[])for(let n=-1;v.vm.guns&&v.vm.guns.size>n;){n=v.vm.guns.size;v.vm.warm?.();await tick()}step(1/60);const undress=tryOn();lap('toys');   // every gun of every person: one that is built when you pick it up is a hiccup
   const E=G.engine,more=[M.pup?.samples,M.shr?.showcase?.()].filter(Boolean),draw=()=>E.render(1/60),bar=(n,of)=>ban?.loading?.(.7+.22*n/(of||1));E.prewarm([G.scene,...more]);if(real)await rehearse(draw,bar);else await shadersReady();lap('shaders');
-  if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);lap('upload')}undress();
+  if(real){G.asleep=awake(()=>E.upload?.(more));await shadersReady(bar);await cardDone();lap('upload');await air().catch(e=>console.warn('air',e.message));lap('screen text')}undress();
   for(let t=performance.now();E.skyBusy&&real&&performance.now()-t<9000;)await tick();lap('clouds');   // the clouds are painted behind the loading picture, not during the fight
   draw();await tick();draw();self.gc?.();if(real)await settle(draw);lap('first pictures');   // building an arena leaves up to 170 MB of scraps: swept now where the app allows it (--expose-gc), not in the middle of a fight
   busy=false;ban?.loading?.(1);ban?.loaded?.();
@@ -101,5 +122,5 @@ function tickFrame(real){_t=performance.now();safe('input',J.input,real);safe('c
  if(!G.paused){for(const a of G.actors)safe('puppet',J.puppet,a,dt);for(const s of G.seats)J.eyes(s,real,dt);for(const f of M.fx)safe('fx',J.update,f,dt)}
  safe('ears',J.ears);mark('toys');
  for(const k in M.ui)safe(k,J.update,M.ui[k],real);mark('ui');safe('render',J.draw,real);mark('draw')}
-self.__frame=tickFrame;self.__jobs=J;self.M_play=play;self.G=G;self.M=M;self.bus=bus;
+self.__frame=tickFrame;self.__warm={air,awake,cardDone};self.__jobs=J;self.M_play=play;self.G=G;self.M=M;self.bus=bus;
 boot().catch(e=>{console.error('boot',e.stack||e);self.__why=e;self.__ready=1});

@@ -54,9 +54,9 @@ export class Wobble{
  chest(o,x,y,z,py=.17){o.rotation.set(x,y,z);const q=o.quaternion;o.position.set(-py*2*(q.x*q.y-q.w*q.z),py-py*(1-2*(q.x*q.x+q.z*q.z)),-py*2*(q.y*q.z+q.w*q.x))}
  /** Belly, cheeks, hats, hair, scarves: everything that only follows. rest = {name:{x,y,z,r}} of the named parts. */
  soft(p,rest){const s=this.s,k=WOB.soft;if(p.belly){const r=rest.belly,q=s[BY]*k*1.9;p.belly.position.set(r.x+s[BX]*k,r.y+s[BY]*k,r.z+s[BZ]*k-abs(s[BY])*.12);p.belly.scale.set(1-q*.35,1+q,1-q*.35)}
-  if(p.jowl){const r=rest.jowl;p.jowl.position.set(r.x+s[JX]*k,r.y+s[JY]*k,r.z);p.jowl.rotation.z=-s[JX]*k*1.6}
+  if(p.jowl){const r=rest.jowl;p.jowl.position.set(r.x+s[JX]*k,r.y+s[JY]*k,r.z);p.jowl.rotation.z=-s[JX]*k*1.6;for(const n of MOUTHS){const m=p[n];if(m){const b=rest[n];m.position.x=b.x+s[JX]*k*.36;m.position.y=b.y+s[JY]*k*.36}}}      // the mouth sits on the muzzle and goes where the cheeks take it
   for(let i=0;i<this.nj;i++){const n=JN[i],o=p[n];if(!o)continue;const b=rest[n],f=this.hat[i]===1?.42:.8;o.rotation.set(b.r.x+this.jx[i]*f,b.r.y,b.r.z+this.jz[i]*f);if(this.hat[i])o.position.y=b.y+min(this.jy[i]+(this.hat[i]===1?this.lift||0:0),this.hat[i]===1?.2:.05)}}
 }
-const JN=Array.from({length:MX},(_,i)=>'jig'+i),GAIN=[1,1,1];
+const MOUTHS=['mCalm','mOh','mGrin'],JN=Array.from({length:MX},(_,i)=>'jig'+i),GAIN=[1,1,1];
 // measure once how far a push of 1 really swings the chain, so that "24 degrees" means 24 degrees whatever the springs above are set to
 for(const[i,w]of[[0,0],[1,1],[2,WM]]){const o=new Wobble(),m=WOB.max;WOB.max=1e4;o.push(0,1,1,w);let b=0;for(let n=0;n<60;n++){o.update(1/120);b=max(b,o.bend)}WOB.max=m;GAIN[i]=1/b}

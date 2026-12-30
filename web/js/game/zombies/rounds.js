@@ -3,10 +3,11 @@
 // The director watches (like in Left 4 Dead): nobody hurt for a while → a bigger group from behind; somebody on the floor or badly bitten → smaller groups, longer breaths.
 // Zombies that got lost come in again near the people. Whatever breaks elsewhere, a round always ends.
 // Also emits: z:ambush{a,n} (a group comes from behind this person) · z:cards{a,hand} (three cards lie there) · z:carded{a,id} · z:lost{v} (a lost one comes in again). A zombie with z.last===true is one of the last few.
-import {Z,G,bus,RULES,team,standing,reachable} from './state.js';import {KINDS,pickKind} from './kinds.js';import {spawn,relocate} from './brain.js';
+import {Z,G,bus,RULES,team,standing,reachable} from './state.js';import {KINDS,pickKind} from './kinds.js';import {spawn,relocate,api} from './brain.js';
 import {rand,pick,clamp} from '../../util.js';import {seatOf} from '../seats.js';import {drawHand} from '../stats.js';import {pickCard} from '../match.js';import {kill} from '../combat.js';
 /** The rhythm in numbers: seconds and metres (how many zombies and how strong stands in RULES). */
-export const BEAT={NEAR:6,BEST:15,FAR:45,                      // never closer than NEAR, best distance to come in, further away than FAR = left behind
+export const BEAT={NEAR:6,CLEAR:15,BEST:20,FAR:45,             // never closer than NEAR (behind a window), out of the ground CLEAR and more if there is such a place, best walk to the people, further away than FAR = left behind
+ LAST:3,AGAIN:8,WAIT:20,                                        // the last LAST zombies run and hunt: out of touch for AGAIN s = comes in again close by, for WAIT s = bursts, so no round waits longer for one zombie
  QUIET:n=>n<2?5:2.6,GROUP:(n,p)=>clamp(Math.round(1+n*.5+p*.7),2,12),GAP:n=>Math.max(.22,.95-n*.06),BREATH:n=>n<3?12:Math.max(3.2,8-n*.4),REST:n=>n<2?9:n<3?6:Math.max(1.6,4.6-n*.4),   // before the first one, size of a group, seconds between two of them, longest breath, shortest breath (FULL: the longest one when the house is full)
  FULL:11,STUCK:12,AMBUSH:22,AMBUSH_REST:38,CARD:12,
  PACK:p=>2+Math.round(p*.6),PINATAS:(n,p)=>Math.min(36,Math.round((8+n*.6)*(1+.4*(p-1)))),BOSSES:n=>1+Math.floor(Math.max(0,n-5)/10)};
@@ -69,30 +70,38 @@ function birthday(){const P=Z.plan.boss,ok=P&&reachable(P)&&(!Z.plan.rooms?.leng
 const inView=(a,x,y,z)=>{const dx=x-a.pos.x,dz=z-a.pos.z,d=Math.hypot(dx,dz);if(d>42||d<.01)return d<1;if((-Math.sin(a.yaw)*dx-Math.cos(a.yaw)*dz)/d<.3)return false;return!G.world?.los||G.world.los(eye.set(a.pos.x,a.pos.y+a.eye,a.pos.z),aim.set(x,y+1.1,z))};
 const seen=(x,y,z)=>{for(const a of up)if(inView(a,x,y,z))return true;return false};
 let eye,aim;
-/** The best place near person f: 6 m from everybody, out of sight, another side than last time. floor = no windows (the boss), leap = lands inside the window at once (piñatas), so the 6 m count from there. */
-function place(f,behind,floor,leap){if(!f)return null;const P=f.pos,L=[];if(!eye){eye=P.clone();aim=P.clone()}for(let i=0;i<8;i++)heat[i]*=.8;
- for(const s of spots){if(s.room&&Z.open.size&&!Z.open.has(s.room)||floor&&s.win||nearest(s)<BEAT.NEAR||leap&&s.win&&nearest(inside(s))<BEAT.NEAR)continue;const d=flat(P,s),dx=s.x-P.x,dz=s.z-P.z,q=Math.hypot(dx,dz)||1;if(d>BEAT.FAR-3)continue;
-  const back=(-Math.sin(f.yaw)*dx-Math.cos(f.yaw)*dz)/q<-.15;s.side=((Math.atan2(dx,dz)/Math.PI+1)*4|0)%8;
-  s.w=-Math.abs(d-BEAT.BEST)*.12-3.5*Math.exp(-(G.time-s.used)/5)-heat[s.side]*.9+rand(1.4)+(behind&&back?4:0);L.push(s)}
+/** The best place for person f: a walk of about BEST m, 15 m from everybody (a window: 6), out of sight, another side than last time. floor = no windows (the boss), leap = lands inside the window at once (piñatas), so the 6 m count from there. */
+function place(f,behind,floor,leap,best=BEAT.BEST){                                                                          // a shorter best = for the last few: they also avoid windows with boards
+ if(!f)return null;const P=f.pos,L=[];if(!eye){eye=P.clone();aim=P.clone()}for(let i=0;i<8;i++)heat[i]*=.8;
+ for(const s of spots){if(s.room&&Z.open.size&&!Z.open.has(s.room)||floor&&s.win)continue;const near=nearest(s);if(near<(s.win?BEAT.NEAR:9)||leap&&s.win&&nearest(inside(s))<BEAT.NEAR)continue;const d=flat(P,s),dx=s.x-P.x,dz=s.z-P.z,q=Math.hypot(dx,dz)||1;if(d>BEAT.FAR-3)continue;
+  probe.pos=s;const w=s.win?d:api.dist(probe,f),walk=w<900?w:d+15,back=(-Math.sin(f.yaw)*dx-Math.cos(f.yaw)*dz)/q<-.15;s.side=((Math.atan2(dx,dz)/Math.PI+1)*4|0)%8;
+  s.w=-Math.abs(walk-(s.win?15:best))*.12-(s.win?0:Math.max(0,BEAT.CLEAR-near)*.7)-3.5*Math.exp(-(G.time-s.used)/5)-heat[s.side]*.9-(s.win&&best<BEAT.BEST?(s.win.n||0)*1.5:0)+rand(1.4)+(behind&&back?4:0);L.push(s)}
  L.sort((a,b)=>b.w-a.w);
- for(const s of L)if(s.win||!seen(s.x,s.y,s.z)){heat[s.side]++;return s}
+ for(const s of L)if(s.win||!seen(s.x,s.y,s.z)&&!(s.how==='hatch'&&seen(s.x,s.y+1.6,s.z))){                                      // who drops from the ceiling is seen higher up
+  heat[s.side]++;return s}
  // nothing prepared fits: a hole in the floor somewhere out of sight, further off if everything is in plain view
- let far=null,fd=0;for(let i=0;i<14&&G.nav;i++){const p=G.nav.random(P,9,30);if(!reachable(p)||Z.plan.rooms?.length&&!roomOpen(p))continue;const d=nearest(p);if(d<BEAT.NEAR+1)continue;const s={x:p.x,y:p.y,z:p.z,how:'dirt',win:null,used:0};if(!seen(p.x,p.y,p.z))return s;if(d>fd){fd=d;far=s}}
+ let far=null,fd=0;for(let i=0;i<30&&G.nav;i++){const p=G.nav.random(P,i<20?BEAT.CLEAR:10,34);if(!reachable(p)||Z.plan.rooms?.length&&!roomOpen(p))continue;const d=nearest(p);if(d<(i<20?BEAT.CLEAR-2:BEAT.NEAR+2))continue;const s={x:p.x,y:p.y,z:p.z,how:'dirt',win:null,used:0};if(!seen(p.x,p.y,p.z))return s;if(d>fd){fd=d;far=s}}
  return fd>=10?far:L.find(s=>nearest(s)>=10)||far}
+const probe={pos:null};
 const spot={x:0,y:0,z:0},inside=s=>{spot.x=s.win.x-Math.sin(s.win.ry)*2.6;spot.y=s.y;spot.z=s.win.z-Math.cos(s.win.ry)*2.6;return spot};
 const roomOpen=p=>Z.plan.rooms.some(r=>Z.open.has(r.id)&&p.x>r.x0+.5&&p.x<r.x1-.5&&p.z>r.z0+.5&&p.z<r.z1-.5);
 
 // ---------------------------------------------------------------- lost ones and the last few
 /** Twice a second: who has not moved for 12 s although nobody is in reach, who is left behind 45 m away, who hangs at a window for ever? They come in again near the people. */
 function search(dt){for(let i=Z.horde.length-1;i>=0;i--){const z=Z.horde[i];if(!z.alive)continue;const m=z.mark||={x:z.pos.x,z:z.pos.z,t:0,far:0},d=nearest(z.pos),fell=z.pos.y<(G.level?.killY??-12)+1;
-  if(Math.hypot(z.pos.x-m.x,z.pos.z-m.z)>2.5||z.attack>=0||z.stun>0||z.mode==='climb'){m.x=z.pos.x;m.z=z.pos.z;m.t=0}else m.t+=dt;m.far=d>BEAT.FAR?(m.far||0)+dt:0;
+  if(Math.hypot(z.pos.x-m.x,z.pos.z-m.z)>2.5||z.attack>=0||z.stun>0||z.mode==='climb'){m.x=z.pos.x;m.z=z.pos.z;m.t=0}else m.t+=dt;if(d<7)m.walk=0;else if(up.length&&(m.walk=(m.walk||0)+dt)>10&&!z.def?.solo)z.run=true;                    // ten seconds on the road and still nobody near: it loses its patience and runs
+  m.far=d>BEAT.FAR?(m.far||0)+dt:0;
   const window=z.mode==='window';if(!up.length)m.t=m.far=0;
   if(fell||m.far>4||(window?m.t>40:m.t>BEAT.STUCK&&d>(z.def?.reach||1.5)+1.2)&&(m.t>20||!seen(z.pos.x,z.pos.y,z.pos.z)))recall(z)}}
-function recall(z){const s=place(lonely(),false,z.kind==='boss',z.kind==='pinata');if(!s){if(z.mark)z.mark.t=BEAT.STUCK-2;return false}
+function recall(z){const s=place(z.last&&standing(z.target||{})?z.target:lonely(),false,z.kind==='boss',z.kind==='pinata',z.last?14:BEAT.BEST);if(!s){if(z.mark)z.mark.t=BEAT.STUCK-2;return false}
  G.fx?.particles?.burst?.({pos:{x:z.pos.x,y:z.pos.y+.8,z:z.pos.z},n:8,colors:[0xbfe3a8,0xe8e2d0],kind:'puff',size:.3,size2:.9,speed:1.6,spread:1,life:.6,drag:2});
  if(!relocate(z,s,s.how,s.win))return false;s.used=G.time;z.mark={x:z.pos.x,z:z.pos.z,t:0,far:0};bus.emit('z:lost',{v:z});return true}
-/** Nothing more will come: the last few get impatient and run. If nothing at all happens for long, they come in again, and at the very end they simply burst. */
-function lastFew(live,still,dt){if(still||live>2+Math.round(team().length*.5)){R.last=0;return}R.last+=dt;const run=R.last>3;for(const z of Z.horde)if(z.alive){z.last=true;if(run&&!z.def?.solo)z.run=true}
+/** Somebody running past does not start the clock again, it only runs back.
+ *  Nothing more will come: the last few run from the first moment and take the straight way. Who is out of touch (7 m away, not hit, not hitting) comes in again round the corner after AGAIN s and bursts after WAIT s: no round ever waits longer for one zombie. If nothing at all happens for long, all come in again, and at the very end they simply burst. */
+function lastFew(live,still,dt){if(still||live>Math.max(BEAT.LAST,2+Math.round(team().length*.5))){R.last=0;return}R.last+=dt;
+ if(up.length)for(const z of Z.horde.slice()){if(!z.alive)continue;if(!z.last){z.last=true;z.apart=0;z.again=false}if(z.def?.solo)continue;z.run=true;z.flank=false;
+  if(z.attack>=0||G.time-(z.hurtT??-9)<2||nearest(z.pos)<7){z.apart=Math.max(0,z.apart-2*dt);if(!z.apart)z.again=false;continue}z.apart+=dt;
+  if(z.apart>BEAT.WAIT)kill(z,{a:null});else if(z.apart>BEAT.AGAIN&&!z.again&&z.mode!=='rise'&&z.mode!=='climb')z.again=recall(z)}
  if(R.quiet>25&&up.length){R.quiet=0;R.tries++;for(const z of Z.horde.slice())if(z.alive&&z.mode!=='rise')R.tries>3?kill(z,{a:null}):nearest(z.pos)>5&&recall(z)}}
 export function ko(e){if(!e.v?.horde)return;R.quiet=0;(R.end||=e.v.pos.clone()).copy(e.v.pos)}
 bus.on('hit',e=>{if(!Z.on||!e.v)return;if(e.v.horde)R.quiet=0;else if(e.v.side==='sofa'){R.quiet=R.calm=0;R.hurt=Math.min(120,R.hurt+(e.dmg||0))}});

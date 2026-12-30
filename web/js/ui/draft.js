@@ -4,7 +4,7 @@
 import {bus,clamp,rand,pick,Spring,DEG} from '../util.js';
 import {G} from '../game/state.js';import {seatOf,seats,join,layout as layViews} from '../game/seats.js';
 import {WEAPONS,TIERS} from '../weapons/index.js';
-import {cardImage,weaponImage,warmPictures,setIcon} from './cardpics.js';
+import {cardImage,weaponImage,pictureBox,warmPictures,setIcon} from './cardpics.js';
 const RAR={common:{name:'Common',c:'#3fae6a',w:'#2f8f5b'},rare:{name:'Rare',c:'#3b86e2',w:'#2f6fc4'},epic:{name:'Epic',c:'#9450dc',w:'#6b3aa8'}};
 let stats=null,match=null;
 const hex=(h,t,k)=>{const n=parseInt(h.slice(1),16);return'#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*(1-k)+t*k).toString(16).padStart(2,'0')).join('')};   // mix towards black (0) or white (255)
@@ -26,6 +26,7 @@ const CSS=`
 .sc-win{position:absolute;left:1.15em;right:1.15em;top:1.15em;height:14.4em;border-radius:1.15em;overflow:hidden;background:radial-gradient(circle at 60% 34%,var(--wl),var(--w) 58%,var(--wd));box-shadow:inset 0 .35em .7em #0007,inset 0 0 0 .14em #0003,0 .12em 0 #fff7}
 .sc-win:before{content:'';position:absolute;inset:-40%;background:repeating-conic-gradient(from 4deg at 50% 54%,#ffffff17 0 12deg,#fff0 12deg 24deg);-webkit-mask:radial-gradient(circle,#0000 12%,#000 40%);mask:radial-gradient(circle,#0000 12%,#000 40%)}
 .sc-epic .sc-win,.sc-weapon .sc-win{box-shadow:inset 0 .35em .7em #0007,0 0 0 .2em #ffcf5c,0 .32em 0 #8a5a12}
+.sc-rare .sc-win{box-shadow:inset 0 .35em .7em #0007,0 0 0 .16em #d9ecfb,0 .28em 0 #2b5488}
 .sc-pic{position:absolute;left:2.1em;top:.15em;width:15.8em;height:15.8em;opacity:0;transition:opacity .15s;pointer-events:none}.sc-pic.ready{opacity:1}
 .sc-plate{position:absolute;left:1.15em;right:1.15em;top:16.1em;bottom:1.3em;border-radius:1.15em;background:linear-gradient(#fff9ea,#fff1d6 45%,#f4dfb9);box-shadow:inset 0 .14em 0 #fff,inset 0 -.22em .1em #c9a56e66,0 .14em .2em #0005;display:flex;flex-direction:column;align-items:center;padding:1.7em .5em .4em;text-align:center}
 .sc-name{font:2.3em/1 'Lilita One',Fredoka,sans-serif;letter-spacing:.01em;white-space:nowrap}.sc-name.long{font-size:1.95em}
@@ -36,8 +37,16 @@ const CSS=`
 /* a small flat card keeps its picture and its name, big; the small print goes */
 @container sc (max-width:190px){.sc-desc,.sc-tag{display:none}.sc-plate{padding:0 .3em;justify-content:center}.sc-name,.sc-name.long{font-size:3em;line-height:.95;white-space:normal;text-wrap:balance}}
 /* a dealt card: as big as its share of the view. layout() measures the words and writes every size here in px */
-.dc>.sc{container:none;width:100%;height:100%;border-radius:var(--R);--s:.56em}.dc .sc-win{left:var(--b);right:var(--b);top:var(--b);height:var(--wh);border-radius:calc(var(--R)*.62)}.dc>.sc-pic{left:var(--px);top:var(--py);width:var(--ps);height:var(--ps)}
+.dc>.sc{container:none;width:100%;height:100%;border-radius:var(--R);--s:.56em}.dc .sc-win{left:var(--b);right:var(--b);top:var(--b);height:var(--wh);border-radius:calc(var(--R)*.62)}.dc>.sc-pic{rotate:var(--rot);left:var(--px);top:var(--py);width:var(--ps);height:var(--ps)}
 .dc .sc-plate{left:var(--b);right:var(--b);top:calc(var(--b)*1.6 + var(--wh));bottom:calc(var(--b)*1.15);border-radius:calc(var(--R)*.62);padding:calc(var(--T)*1.05) var(--pad) calc(var(--T)*.35)}
+/* the frame: a thick moulded lip that catches the light. Rare has a silver edge, epic and guns a golden one and gold light behind the toy */
+.dc>.sc{background:linear-gradient(158deg,var(--l),var(--c) 26%,var(--c) 58%,var(--d));--e1:#fff9;--e2:#fff4}.dc>.sc-rare{--e1:#e9f5ff;--e2:#cfe6fa}.dc>.sc-epic,.dc>.sc-weapon{--e1:#ffe08a;--e2:#e2a53a}
+.dc .sc-win:before{inset:auto;left:50%;top:50%;width:var(--ray);height:var(--ray);margin:calc(var(--ray)/-2) 0 0 calc(var(--ray)/-2);background:repeating-conic-gradient(#ffffff1c 0 11deg,#fff0 13deg 22.5deg);-webkit-mask:radial-gradient(closest-side,#0000 14%,#000 45%,#0006);mask:radial-gradient(closest-side,#0000 14%,#000 45%,#0006);will-change:transform;animation:drspin 70s linear infinite paused}
+.dc.sel .sc-win:before,.dc .sc-epic .sc-win:before{animation-play-state:running}.dr.low .sc-win:before{animation:none}@keyframes drspin{to{transform:rotate(360deg)}}
+.dc .sc-win:after{content:'';position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at 50% 48%,#ffffff42,#0000 52%);box-shadow:inset 0 calc(var(--b)*.55) calc(var(--b)*1.1) #0008,inset 0 calc(var(--b)*-.2) calc(var(--b)*.5) #fff3}.dc .sc-epic .sc-win:after,.dc .sc-weapon .sc-win:after{background:radial-gradient(circle at 50% 48%,#ffdf8f8c,#ffc95a2e 34%,#0000 60%)}
+.dc-mote{position:absolute;left:var(--x);top:78%;width:var(--z);height:var(--z);background:#ffe9a8;opacity:0;clip-path:polygon(50% 0,64% 32%,98% 36%,72% 59%,80% 94%,50% 76%,20% 94%,28% 59%,2% 36%,36% 32%);animation:drmote var(--t) linear var(--w8) infinite}.dr.low .dc-mote,.dr.locked.low .dc-mote{display:none}
+@keyframes drmote{0%{transform:translateY(0) scale(.3) rotate(0)}18%{opacity:.95}70%{opacity:.8}to{transform:translateY(calc(var(--wh)*-.72)) scale(1) rotate(150deg);opacity:0}}
+.dc.one .sc-name{white-space:nowrap!important}.dc .sc-desc b{font-size:1.18em;line-height:0}
 .dc .sc-name,.dc .sc-name.long{letter-spacing:0;font-size:var(--N);line-height:.96;height:calc(var(--N)*.96*var(--L));display:grid;place-items:center;white-space:normal;text-wrap:balance;flex:none}
 .dc .sc-desc,.dc .sc-desc.long{font-size:var(--D);line-height:1.14;font-weight:600;color:#434955}.dc br.soft{display:none}
 .dc .sc-tag,.dc .sc-own,.dc .dr-key{top:calc(var(--b)*1.3 + var(--wh));bottom:auto;transform:translateY(-50%);font-size:var(--T)}.dc .sc-tag{transform:translate(-50%,-50%)}
@@ -51,7 +60,7 @@ const CSS=`
 @keyframes drdrop{from{transform:translateY(-1.6em) rotate(var(--a)) scale(1.3);opacity:0}60%{opacity:1}to{transform:rotate(calc(var(--a)*.35))}}
 .dr-row{position:absolute;inset:0;pointer-events:none}
 .dc{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform}
-.dc>.sc{box-shadow:inset 0 .16em .1em #fff9,inset .12em 0 .1em #fff4,inset 0 -.28em .2em #0004}.dc>.sc-pic{transform:translateZ(1.7em)}.dc>.sc,.dc>.sc-pic{transition:filter .14s,opacity .15s}.dr.some .dc:not(.sel)>.sc,.dr.some .dc:not(.sel)>.sc-pic{filter:brightness(.9)}
+.dc>.sc{box-shadow:inset 0 .16em .06em var(--e1),inset .13em 0 .06em var(--e2),inset -.13em 0 .06em var(--e2),inset 0 -.14em .05em var(--e2),inset 0 -.42em .2em #0004}.dc>.sc-pic{transform:translateZ(1.7em)}.dc>.sc{transition:filter .14s}.dc>.sc-pic{transition:filter .14s,opacity .1s,transform .3s cubic-bezier(.25,1.9,.45,1)}.dc.sel>.sc-pic{transform:translateZ(3.4em) scale(1.035)}.dr.some .dc:not(.sel)>.sc,.dr.some .dc:not(.sel)>.sc-pic{filter:brightness(.92)}
 .dc.sel>.sc{outline:.3em solid #fffaf0;outline-offset:-.3em}
 .dc-e{position:absolute;inset:0;border-radius:var(--R);background:var(--dd)}.dc-e.l{background:var(--d)}
 .dc-back{position:absolute;inset:0;border-radius:var(--R);transform:translateZ(-1.65em) translateY(.3em) rotateY(180deg);background:linear-gradient(160deg,#8fcbf7,#4f9fe0 40%,#2f74b4);box-shadow:inset 0 .16em .1em #fff8,inset 0 -.28em .2em #0004}
@@ -60,6 +69,7 @@ const CSS=`
 .dc-glow{position:absolute;inset:-5em;transform:translateZ(-1.8em);background:radial-gradient(closest-side,var(--l) 45%,#0000);opacity:0;transition:opacity .14s}.dc.sel .dc-glow{opacity:.7}
 .dc-clip{position:absolute;inset:0;border-radius:var(--R);overflow:hidden;pointer-events:none}.dc-shine{position:absolute;left:-60%;top:-30%;width:70%;height:160%;background:linear-gradient(90deg,#fff0,#ffffff12 25%,#ffffff5e 48%,#ffffff24 56%,#fff0);will-change:transform}
 .sc-epic .dc-shine,.sc-weapon .dc-shine{background:linear-gradient(90deg,#fff0,#ffd98a2e 22%,#ffffff70 46%,#ffe9b84a 60%,#fff0)}
+.dc-shine.rim{width:46%;background:linear-gradient(90deg,#fff0,#ffffffd9 44% 56%,#fff0)}.sc-epic .dc-shine.rim,.sc-weapon .dc-shine.rim{background:linear-gradient(90deg,#fff0,#ffe39a 30%,#fffdf2 46% 54%,#ffe39a 70%,#fff0)}
 .dc-flash{position:absolute;inset:0;border-radius:var(--R);pointer-events:none;background:#fffbe9;opacity:0}
 .dr-key{position:absolute;display:none;min-width:1.5em;height:1.5em;padding:0 .3em;box-sizing:border-box;border-radius:.45em;text-align:center;font-family:'Lilita One',Fredoka;color:#2e333d;background:linear-gradient(#fffaf0,#f3dfbb);box-shadow:inset 0 .1em 0 #fff,0 .16em 0 #a98553}.dr.keys .dr-key{display:block}.touch .dr .dr-key,:root[data-device=pad] .dr:not(.multi) .dr-key{display:none}
 .dr-say{position:absolute;left:5%;right:5%;display:none;justify-content:center;pointer-events:none}.dr-say>div{max-width:100%;padding:.42em 1em .5em;border-radius:.9em;text-align:center;font-weight:600;line-height:1.16;color:#4a505c;background:linear-gradient(#fffaf0,#fff1d6);box-shadow:inset 0 .1em 0 #fff,0 .18em 0 #cfa86c,0 .4em .6em #0b1f3a55;text-wrap:balance}.dr-say b{color:#2e333d}.dr-say b.good{color:#1d8a4d}.dr-say b.bad{color:#d8402f}.dr.strip.open .dr-say{display:flex}
@@ -76,16 +86,21 @@ const pen=document.createElement('canvas').getContext('2d'),wide=new Map();
 /** Width of a text in em. */
 const em=(t,f)=>{const k=f+t;let v=wide.get(k);if(v===undefined){pen.font=f==='n'?"100px 'Lilita One',Fredoka":'700 100px Fredoka';v=pen.measureText(t).width/100*1.04;if(document.fonts?.check?.("20px 'Lilita One'"))wide.set(k,v)}return v};
 /** Lines a text needs in a column of w em. */
-const rowsOf=(t,w,f)=>{let n=0;for(const part of t.split('\n')){let x=0;n++;for(const q of part.split(' ')){const e=em(q,f);if(x&&x+.26+e>w){n++;x=e}else x+=(x?.26:0)+e}}return n};
+const rowsOf=(t,w,f)=>{let n=0;for(const part of t.split('\n')){let x=0;n++;for(const q of part.split(' ')){const e=em(q,f)*(f==='d'&&/^[+\-]?\d/.test(q)?1.18:1);if(x&&x+.26+e>w){n++;x=e}else x+=(x?.26:0)+e}}return n};
 /** The narrowest column (em) in which a name stands on at most two lines. */
 const twoLines=t=>{const q=t.split(' ');let best=em(t,'n');for(let i=1;i<q.length;i++)best=Math.min(best,Math.max(em(q.slice(0,i).join(' '),'n'),em(q.slice(i).join(' '),'n')));return best};
 /** The words of a card as running text: the line breaks in the lists are made for narrow cards, only the ones before a number stay. Two thoughts get a comma. */
 const flow=i=>i.desc.replace(/([^\n])\n(?![+\-])(\w+)/g,(m,p,q)=>p+(/[.,:;!?]/.test(p)||!i.weapon&&!/^(refuels|no)$/.test(q)||/^(and|from|with|that|then)$/.test(q)?' ':', ')+q);
 /** Sizes for one card shape: names and words as big as the longest in the hand allows, the picture gets the rest. All cards of a hand look alike. */
-function fit(w,h,infos,min,H){const b=Math.max(5,Math.min(w,h*.6)*.03),pad=w*.04,iw=w-2*b-2*pad,two=Math.max(...infos.map(i=>twoLines(i.name))),long=Math.max(...infos.map(i=>em(i.name,'n'))),word=Math.max(...infos.map(i=>Math.max(...i.line.split(/\s/).map(q=>em(q,'d'))))),T=clamp(Math.min(h*.026,w*.075),13,34);
+function fit(w,h,infos,min,H){const b=Math.max(5,Math.min(w,h*.6)*.036),pad=w*.04,iw=w-2*b-2*pad,two=Math.max(...infos.map(i=>twoLines(i.name))),long=Math.max(...infos.map(i=>em(i.name,'n'))),word=Math.max(...infos.map(i=>Math.max(...i.line.split(/\s/).map(q=>em(q,'d')*1.1)))),T=clamp(Math.min(h*.026,w*.075),13,34);
  let N=Math.min(H*.1,h*.17,iw/two),L=iw/long>=N*.86?1:2;if(L===1)N=Math.min(N,iw/long);let D=Math.min(Math.max(min,clamp(22,H*.045,H*.057)),iw/word,iw*.185),n=0,wh=0;const goal=Math.min(iw*.94,h*.5),fair=Math.max(min,H*.032);
  for(let i=0;i<30;i++){n=Math.max(...infos.map(q=>rowsOf(q.line,iw/D,'d')));wh=h-b*2.75-T*1.5-N*.96*L-n*D*1.14-D*.7;if(wh>=goal||D<=min||D<=fair&&wh>=h*.38)break;D=Math.max(min,D*.95);if(D<H*.036)N*=.98}
- wh=Math.min(wh,iw*1.75);return{b,pad,N,L,D,T,wh,ok:wh>h*.26}}
+ wh=Math.min(wh,iw*1.75);// one short line may use the room the others need for three
+ for(const i of infos){let d=Math.min(D*1.32,H*.07);const room=n*D*1.14+D*.35,own=Math.max(...i.line.split(/\s/).map(q=>em(q,'d')*1.1));while(d>D&&(own*d>iw||rowsOf(i.line,iw/d,'d')*d*1.14+d*.35>room))d-=.5;i.D=Math.max(D,d)}
+ return{b,pad,N,L,D,T,wh,ok:wh>h*.26}}
+/** Where the picture goes: the toy itself (not its square photo) fills the window, a little over the edge of the frame at the top and the sides, and stops above the tag. */
+function pose(w,f,top,box,gun){let [x0,y0,x1,y1]=box,W=x1-x0,H=y1-y0,x=(x0+x1)/2-.5,y=(y0+y1)/2-.5;const o=f.b*.5,bw=w-2*f.b+2*o,at=Math.max(top,f.b*.95),bh=f.b+f.wh-f.T*1.05-at,rot=gun&&W/H>1.5&&bh>bw*.75?-.33:0,c=Math.cos(rot),n=Math.sin(rot);   // a long gun in a tall window stands up steeper
+ if(rot)[W,H,x,y]=[W*c-H*n*.8,H*c-W*n*.9,x*c-y*n,x*n+y*c];const ps=Math.min(bw/W,bh/H,Math.min(bw,bh)*1.55);return{ps,rot,px:w/2-ps*(x+.5),py:at+bh/2-ps*(y+.5)}}
 /** Whose keyboard and mouse is it? Alone at the screen: yours. */
 const desk=s=>!many()||s.device?.kind==='kb'||s.device?.kind==='any';
 class Deal{
@@ -101,11 +116,12 @@ class Deal{
  hold(on){const s=this.seat;if(on||this.held)s.busy=!!on;this.held=on;s.el?.classList.toggle('drafting',on);const one=on&&!many();root.classList.toggle('drafting',one);G.draft=one?{hand:this.cards.map(c=>c.id)}:null}
  show(hand,time=12){this.hide();const ids=(hand||[]).map(h=>typeof h==='string'?h:h?.id).filter(Boolean),s=this.seat,dr=this.dr;if(!ids.length)return;const host=s.el||root;if(dr.parentNode!==host)host.append(dr);
   Object.assign(this,{open:true,age:0,sel:-1,picked:null,slammed:false,left:time,stick:0});this.mouse.on=false;this.pads={any:1};dr.className='dr on'+(G.settings?.quality==='low'?' low':'');const team=s.actor?.team??s.team;dr.style.setProperty('--me',hex(hx(team),255,.22));
-  const own=(s.actor||G.me)?.cards||[];
-  this.cards=ids.map((id,i)=>{const face=cardEl(id,{px:512,count:own.filter(x=>x===id).length}),d=el('dc'),shine=el('dc-shine'),flash=el('dc-flash'),info=cardInfo(id);info.line=flow(info);face.querySelector('.sc-desc').replaceChildren(...words(info.line));for(const v of['--c','--l','--d','--dd'])d.style.setProperty(v,face.style.getPropertyValue(v));
+  const own=(s.actor||G.me)?.cards||[],v=s.el&&!fake||many()?s.view:{w:1,h:1},px=Math.round(clamp(Math.sqrt(innerWidth*v.w*innerHeight*v.h/ids.length)*(devicePixelRatio||1)*.92,192,768)),low=G.settings?.quality==='low'||seats.length>2;
+  this.cards=ids.map((id,i)=>{const face=cardEl(id,{px,count:own.filter(x=>x===id).length}),d=el('dc'),shine=el('dc-shine'),rim=el('dc-shine rim'),flash=el('dc-flash'),info=cardInfo(id);info.line=flow(info);face.querySelector('.sc-desc').replaceChildren(...words(info.line));for(const v of['--c','--l','--d','--dd'])d.style.setProperty(v,face.style.getPropertyValue(v));
    const edge=[.4,.8,1.2,1.6].map((z,j)=>{const e=el('dc-e'+(j<1?' l':''));e.style.transform=`translate3d(0,${z*.2}em,${-z}em)`;return e});
-   d.append(el('dc-glow'),el('dc-back'),...edge.reverse(),face,face.querySelector('.sc-pic'));face.insertBefore(el('dc-clip',shine),face.querySelector('.sc-plate'));face.append(el('dr-key',String(i+1)),flash);this.row.append(d);
-   return{id,i,d,face,shine,flash,info,dealt:false,landed:false,wait:.03+i*.065,x:sp(210,21),y:sp(210,20),z:sp(230,20),s:sp(330,20,1),rx:sp(170,15),ry:sp(150,17),rz:sp(190,15),ph:i*1.7}});
+   d.append(el('dc-glow'),el('dc-back'),...edge.reverse(),face,face.querySelector('.sc-pic'));face.prepend(el('dc-clip',rim));face.insertBefore(el('dc-clip',shine),face.querySelector('.sc-plate'));const top=info.rarity==='epic'||info.tier>=2?2:info.rarity==='rare'||info.tier===1?1:0;
+   if(top>1&&!low)for(let j=0;j<7;j++){const m=el('dc-mote');m.style.cssText=`--x:${6+j*13+rand(-3,3)}%;--z:${rand(.8,1.5).toFixed(2)}em;--t:${rand(2.6,4.4).toFixed(2)}s;--w8:${(-j*.7).toFixed(2)}s`;face.querySelector('.sc-win').append(m)}face.append(el('dr-key',String(i+1)),flash);this.row.append(d);
+   return{id,i,d,face,shine,rim,flash,info,top,key:(info.weapon?'w:':'c:')+(info.weapon||id),dealt:false,landed:false,wait:.03+i*.065,x:sp(210,21),y:sp(210,20),z:sp(230,20),s:sp(330,20,1),rx:sp(170,15),ry:sp(150,17),rz:sp(190,15),ph:i*1.7}});
   this.hold(true);this.layout();const {W,H}=this;for(const c of this.cards){c.x.x=W/2+(c.hx-W/2)*.15;c.y.x=H+c.h*.7;c.z.x=320;c.ry.x=-200;c.rz.x=(c.i%2?1:-1)*38;c.rx.x=40;c.d.style.visibility='hidden'}
   this.mouse.x=W/2;this.mouse.y=H*.94;this.head.querySelectorAll('span').forEach(s=>{s.style.animation='none';void s.offsetWidth;s.style.animation=''});void dr.offsetWidth;dr.classList.add('open');this.place()}
  hide(){if(!this.cards.length&&!this.open)return;this.open=false;this.hold(false);for(const c of this.cards)c.d.remove();this.cards=[];this.dr.className='dr';this.time.classList.remove('on')}
@@ -115,9 +131,9 @@ class Deal{
   let rows=1,best=9,strip=0;for(let r=1;r<=n;r++){const q=Math.abs(Math.log((H/r)/(W/Math.ceil(n/r))/1.6))+(r-1)*.5;if(q<best){best=q;rows=r}}
   const infos=this.cards.map(c=>c.info),per=Math.ceil(n/rows),min=Math.max(13,H*.024);let h=(H-g*(rows+1))/rows;if(!fit((W-g*(per+1))/per,h,infos,min,H).ok){strip=Math.max(40,H*.13);h=(H-strip-g*(rows+1))/rows}
   this.rows=rows;this.per=per;this.k=clamp(Math.max(W/n,h*.6)/300,.3,2.4);dr.classList.toggle('strip',!!strip);Object.assign(this.say.style,{bottom:g+'px',height:strip-g+'px',fontSize:min*1.15+'px',alignItems:'center'});
-  for(let r=0;r<rows;r++){const row=this.cards.slice(r*per,r*per+per),m=row.length,w=(W-g*(m+1))/m,f=fit(w,h,strip?infos.map(i=>({...i,line:''})):infos,min,H),top=r?0:Math.max(0,hf*2.1-f.b-g),ps=Math.min((w-2*f.b)*1.04,(f.wh-top)*1.05),e=Math.min(w,h*.7)/24;
-   row.forEach((c,i)=>{const s=c.d.style;c.w=w;c.h=h;s.width=w+'px';s.height=h+'px';s.fontSize=e+'px';for(const[k,v]of[['R',e*1.5],['b',f.b],['wh',f.wh],['pad',f.pad],['N',f.N],['D',f.D],['T',f.T],['ps',ps],['px',(w-ps)/2],['py',f.b+top+(f.wh-top-ps)/2]])s.setProperty('--'+k,v.toFixed(1)+'px');s.setProperty('--L',f.L);
-    c.d.classList.toggle('slim',w/f.T<14);c.d.querySelector('.sc-tag').textContent=w/f.T<15?c.info.label.split(' ')[0]:c.info.label;c.hx=g+w/2+i*(w+g);c.hy=g+h/2+r*(h+g);c.x.target=c.hx;c.y.target=c.hy})}}
+  for(let r=0;r<rows;r++){const row=this.cards.slice(r*per,r*per+per),m=row.length,w=(W-g*(m+1))/m,f=fit(w,h,strip?infos.map(i=>({...i,line:''})):infos,min,H),tab=r?0:Math.max(0,hf*2.05-g),e=Math.min(w,h*.7)/24;
+   row.forEach((c,i)=>{const s=c.d.style,x=g+w/2+i*(w+g),p=pose(w,f,Math.abs(x-W/2)<w/2+hf*6?tab:0,pictureBox(c.key),c.info.weapon);c.w=w;c.h=h;s.width=w+'px';s.height=h+'px';s.fontSize=e+'px';for(const[k,v]of[['R',e*1.5],['b',f.b],['wh',f.wh],['pad',f.pad],['N',f.N],['D',(!strip&&c.info.D)||f.D],['T',f.T],['ps',p.ps],['px',p.px],['py',p.py],['ray',Math.hypot(w,f.wh)*1.02]])s.setProperty('--'+k,v.toFixed(1)+'px');s.setProperty('--L',f.L);s.setProperty('--rot',p.rot+'rad');
+    c.d.classList.toggle('slim',w/f.T<14);c.d.classList.toggle('one',f.L===1);c.d.querySelector('.sc-tag').textContent=w/f.T<15?c.info.label.split(' ')[0]:c.info.label;c.hx=x;c.hy=g+h/2+r*(h+g);c.x.target=c.hx;c.y.target=c.hy})}}
  choose(i,quiet){if(i===this.sel||!this.open||this.picked)return;this.sel=i;this.dr.classList.toggle('some',i>=0);this.cards.forEach((c,j)=>{c.d.classList.toggle('sel',j===i);c.d.style.zIndex=j===i?5:''});if(i<0)return;const c=this.cards[i];this.say.firstChild.replaceChildren(...words(c.info.line.replace(/\n/g,', ')));c.s.kick(quiet?.2:.45);if(!quiet){c.rz.kick((i%2?1:-1)*14);this.tick('hover',{rarity:c.info.rarity})}}
  at(x,y){return this.cards.findIndex(c=>Math.abs(x-c.hx)<c.w*.51&&Math.abs(y-c.hy)<c.h*.51)}
  point(e,press){const m=this.mouse,lock=!!document.pointerLockElement&&!e.seat;
@@ -142,7 +158,7 @@ class Deal{
   for(const o of this.cards)if(o!==c){const s=Math.sign(o.hx-c.hx)||1;o.x.k=o.y.k=26;o.x.c=o.y.c=3;o.x.target=o.hx+s*W*.75;o.y.target=H*1.7;o.rz.k=20;o.rz.c=2;o.rz.target=s*110;o.y.kick(-H*1.1);o.x.kick(s*W*.35);o.ry.target=s*70}}
  slam(){const c=this.picked,auto=this.slammed==='auto',{ring}=this;this.slammed=true;c.z.k=900;c.z.c=30;c.z.target=40;c.z.v=-5200;c.rx.target=0;c.rx.kick(260);c.rz.target=0;c.rz.kick(-160);this.shake.kick(620*this.k);c.s.k=520;c.s.c=15;c.s.kick(-3.2);
   c.flash.animate([{opacity:.95},{opacity:0}],{duration:240,easing:'ease-out'});
-  const x=c.x.target,y=c.y.target,col=[c.info.c,hex(c.info.c,255,.5),'#bfe3fb','#fffaf0','#ffb52e'];
+  const x=c.x.target,y=c.y.target,col=c.top>1?['#ffcf5c',c.info.c,'#fff3d0','#ffb52e',hex(c.info.c,255,.5)]:[c.info.c,hex(c.info.c,255,.5),'#bfe3fb','#fffaf0','#ffb52e'];
   ring.style.fontSize=c.w/14+'px';ring.style.borderColor=hex(c.info.c,255,.6);ring.animate([{transform:`translate(${x}px,${y}px) scale(.5)`,opacity:.95},{transform:`translate(${x}px,${y}px) scale(2.6)`,opacity:0,borderWidth:'.1em'}],{duration:380,easing:'cubic-bezier(.1,.7,.3,1)'});
   this.bits.forEach((b,i,B)=>{if(many()&&i%2)return;const a=i/B.length*6.283+rand(-.1,.1),R=c.w*rand(.95,2),s=c.w*rand(.07,.17),bx=x+Math.cos(a)*c.w*.42-s/2,by=y+Math.sin(a)*c.h*.42-s/2,r=rand(-400,400);b.style.width=b.style.height=s+'px';b.style.background=col[i%5];
    b.animate([{transform:`translate(${bx}px,${by}px) scale(.4)`,opacity:1},{transform:`translate(${bx+Math.cos(a)*R*.8}px,${by+Math.sin(a)*R*.7}px) rotate(${r*.7}deg) scale(1.15)`,opacity:1,offset:.45,easing:'ease-in'},{transform:`translate(${bx+Math.cos(a)*R}px,${by+Math.sin(a)*R*.8+c.h*.4}px) rotate(${r}deg) scale(.2)`,opacity:0}],{duration:rand(480,700),easing:'cubic-bezier(.1,.8,.4,1)'})});
@@ -153,7 +169,7 @@ class Deal{
   const lock=!!document.pointerLockElement&&mouse.on&&!this.picked;if(lock!==dr.classList.contains('locked'))dr.classList.toggle('locked',lock);
   if(!this.picked){const q=Math.ceil(this.left),on=this.left<5&&this.left>0;this.time.classList.toggle('on',on);if(on&&this.time._s!==q){this.time._s=q;this.time.textContent=q;this.tick('tick')}}
   for(const c of cards){if(age<c.wait)continue;if(!c.dealt){c.dealt=true;c.d.style.visibility=''}
-   if(!c.landed&&age>c.wait+.2){c.landed=true;c.s.kick(-2.2);c.rx.kick(-120);this.tick('deal',{i:c.i,rarity:c.info.rarity});for(const o of cards)if(o.landed&&o!==c){const d=Math.sign(o.i-c.i)/Math.abs(o.i-c.i);o.rz.kick(d*14);o.y.kick(-60*this.k/Math.abs(o.i-c.i))}}
+   if(!c.landed&&age>c.wait+.2){c.landed=true;c.s.kick(-2.2-c.top*.5);c.rx.kick(-120-c.top*30);if(c.top){c.flash.animate([{opacity:c.top>1?.8:.35},{opacity:0}],{duration:c.top>1?420:220,easing:'ease-out'});c.d.firstChild.animate([{opacity:1},{opacity:0}],{duration:c.top>1?900:450,easing:'ease-out'});if(c.top>1)this.shake.kick(150*this.k)}this.tick('deal',{i:c.i,rarity:c.info.rarity});for(const o of cards)if(o.landed&&o!==c){const d=Math.sign(o.i-c.i)/Math.abs(o.i-c.i);o.rz.kick(d*14);o.y.kick(-60*this.k/Math.abs(o.i-c.i))}}
    if(!this.picked){const s=c.i===this.sel,t=age*1.3+c.ph;let rx=1.4+Math.sin(t)*.7,ry=Math.cos(t*.8)*1.3;
     if(mouse.on){const nx=clamp((mouse.x-c.hx)/(c.w*.5),-3,3),ny=clamp((mouse.y-c.hy)/(c.h*.5),-3,3);if(s){ry=nx*6;rx=1-ny*3.5}else{ry+=nx*.6;rx-=ny*.4}}else if(s){ry=Math.sin(age*2.1)*4.5;rx=Math.cos(age*1.7)*2}
     c.ry.target=ry;c.rx.target=rx;c.rz.target=0;c.z.target=this.sel>=0&&!s?-46:0;c.s.target=s?1.006:1;c.y.target=c.hy+Math.sin(t*1.1)*c.h*.0015;c.x.target=c.hx}}
@@ -162,7 +178,7 @@ class Deal{
   this.shake.update(dt);this.place()}
  place(){const sy=this.shake.x*.6,k=this.k,P=(1400*k).toFixed(0);this.row.style.transform=Math.abs(sy)>.05?`translate3d(0,${sy.toFixed(1)}px,0)`:'';
   for(const c of this.cards){if(!c.dealt)continue;c.d.style.transform=`translate(${f2(c.x.x-c.w/2)}px,${f2(c.y.x-c.h/2)}px) perspective(${P}px) translateZ(${f2(c.z.x*k)}px) rotateZ(${f2(c.rz.x)}deg) rotateX(${f2(c.rx.x)}deg) rotateY(${f2(c.ry.x)}deg) scale(${f2(Math.max(.05,c.s.x))})`;
-   c.shine.style.transform=`translateX(${f2(130+c.ry.x*9-c.rx.x*3)}%) rotate(18deg)`}
+   const g=c.ry.x*9-c.rx.x*3;c.shine.style.transform=`translateX(${f2(130+g)}%) rotate(18deg)`;c.rim.style.transform=`translateX(${f2(150-g*2.6)}%) rotate(18deg)`}
   if(this.dr.classList.contains('locked'))this.cur.style.transform=`translate(${this.mouse.x|0}px,${this.mouse.y|0}px)`}}
 const withPad=s=>{try{G.input?.rumble?.(.7,.12,100,s)}catch{}};
 const dealOf=s=>{let d=deals.get(s);if(!d)deals.set(s,d=new Deal(s));return d};

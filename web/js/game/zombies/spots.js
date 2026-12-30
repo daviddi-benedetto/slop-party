@@ -19,7 +19,7 @@ export function survey(level,nav,W){const t0=performance.now(),id=level.map?.id|
  for(const s of nav.live){if(comp[s]>=0)continue;const q=[s];let k=0;comp[s]=c;while(q.length){const a=q.pop();k++;for(let l=at[a];l<at[a+1];l++)if(L[l].type===0&&comp[lt[l]]<0){comp[lt[l]]=c;q.push(lt[l])}}if(k>most){most=k;home=c}c++}
  const all=nav.live.filter(n=>comp[n]===home),ys=all.map(n=>nY[n]).sort((a,b)=>a-b),floor=ys[ys.length*.3|0];                      // the main floor; what lies lower is a pool or a pit
  /** Walking metres from node a to every node; cut: ignore links through these gates. */
- const walk=(a,off)=>{const D=new Float32Array(N).fill(1e9),h=[[0,a]];D[a]=0;while(h.length){const[d,n]=pop(h);if(d>D[n])continue;for(let l=at[n];l<at[n+1];l++){if(L[l].type!==0||off?.has(l))continue;const m=lt[l],e=d+cost[l];if(e<D[m]){D[m]=e;push(h,[e,m])}}}return D};
+ const walk=(a,off)=>{const D=new Float64Array(N).fill(1e9),h=[[0,a]];D[a]=0;while(h.length){const[d,n]=pop(h);if(d>D[n])continue;for(let l=at[n];l<at[n+1];l++){if(L[l].type!==0||off?.has(l))continue;const m=lt[l],e=d+cost[l];if(e<D[m]){D[m]=e;push(h,[e,m])}}}return D};
  // ---- 2. what every place looks like: free space around, how far you see, a roof?, a doorway?
  const o=V(),d=V(),P=[],pads=level.pads||[],no=(kind,x,z)=>fix.not?.some(q=>(!q[3]||q[3]===kind)&&hypot(x-q[0],z-q[1])<q[2]);
  for(const n of all){const x=nX[n],y=nY[n],z=nZ[n];if(y<floor-.3)continue;const q={n,x,y,z,r:new Float32Array(DIRS),room:9,see:0,long:0,roof:99,door:false,low:y<floor+.6};o.set(x,y+EYE,z);
@@ -66,10 +66,13 @@ export function survey(level,nav,W){const t0=performance.now(),id=level.map?.id|
  const box=(p,k)=>({b:{x:p.x,y:p.y,z:p.z,w:k.w,d:k.d,h:2,ry:p.ry},cs:cos(p.ry),sn:sin(p.ry)});
  /** Farthest-point picking: the candidate with the most air around it and the best looks; gives way in steps when a map is small. */
  const STEPS=[[12,.85],[12,.5],[9,.85],[9,.3],[7,.85],[7,.3],[4,.85],[4,.3]];                                                       // first far from its own kind on a clean wall, then we ask for less
- const choose=(list,score,own,air=APART)=>{for(let a=air;a>=2.5;a-=.5){const A=[];for(const p of list){const g=gap(p);if(g<a||p.door)continue;let o=99;for(const t of own)o=min(o,hypot(t.x-p.x,(t.y-p.y)*2,t.z-p.z));A.push([min(o,18)+min(g,9)*.35+score(p,own)+R()*.01,p,o])}A.sort((x,y)=>y[0]-x[0]);
+ const choose=(list,score,own,air=APART)=>{for(let a=air;a>=2.5;a-=.5){const A=[];for(const p of list){const g=gap(p);if(g<a||p.door)continue;let o=99;for(const t of own)o=min(o,hypot(t.x-p.x,(t.y-p.y)*2,t.z-p.z));A.push([min(o,26)+min(g,9)*.35+score(p,own)+R()*.01,p,o])}A.sort((x,y)=>y[0]-x[0]);
    for(const[far,clean]of NEED[list[0]?.kind]?STEPS:[[0,0]])for(const[,p,o]of A)if(o>=far&&(!NEED[p.kind]||plain(p)>=clean)&&!(p.shut??=blocks(p))){taken.push(p);own.push(p);p.air=a;return p}}return null};
  const several=(list,n,score,air)=>{const own=[];for(let i=0;i<n;i++)if(!choose(list,score(i),own,air))break;return own};
- const up=p=>p.y>floor+1,high=(p,own=[])=>up(p)?-3-3*own.filter(up).length:0,W1={drink:spots('drink'),gun:spots('gun'),box:spots('box'),slop:spots('slop')};
+ /** At the end of a narrow way? Walk 9 m from here in every direction: a yard has many places at that distance, a passage about four, a dead end one or two. */
+ const dead=p=>{if(p.end!==undefined)return p.end;const D=new Map([[p.n,0]]),h=[[0,p.n]];let k=0,x=0,z=0;while(h.length){const[g,n]=pop(h);if(g>D.get(n))continue;if(g>9){k++;const a=atan2(nX[n]-nX[p.n],nZ[n]-nZ[p.n]);x+=sin(a);z+=cos(a);continue}for(let l=at[n];l<at[n+1];l++){if(L[l].type!==0)continue;const m=lt[l],e=g+cost[l];if(e<(D.get(m)??1e9)){D.set(m,e);push(h,[e,m])}}}
+  return p.end=k<4||k<7&&hypot(x,z)/k>.93?-9:0};
+ const up=p=>p.y>floor+1,high=(p,own=[])=>dead(p)+(up(p)?-3-3*own.filter(up).length:0),W1={drink:spots('drink'),gun:spots('gun'),box:spots('box'),slop:spots('slop')};
  const put=(kind,i,p)=>Object.assign(p,fix.put?.[kind+i]);
  // the widest open space first: the boss needs it, and nothing else may stand in it
  const roomy=q=>{let s=0;for(const r of q.r)s+=min(r,9);return min(q.room,6)*2.2+s/DIRS+(q.roof<6?-9:0)+(q.low?5:0)+q.area*.25-(q.edge||q.pad?6:0)};
@@ -85,8 +88,12 @@ export function survey(level,nav,W){const t0=performance.now(),id=level.map?.id|
  const eye=V(S0.x,S0.y+1.4,S0.z),holes=[],Q=P.filter(q=>!q.edge&&!q.pad&&(!q.door||q.lane)&&q.room>.75&&q.roof>2.3&&q.d>9&&q.d<1e8&&hypot(q.x-S0.x,(q.y-S0.y)*2,q.z-S0.z)>8&&!no('spawn',q.x,q.z)&&taken.every(t=>!t.stand||hypot(t.stand.x-q.x,t.stand.z-q.z)>2.2||abs(t.y-q.y)>2.5));
  for(const q of Q){q.kind='spawn';q.hid=!W.los(eye,o.set(q.x,q.y+1,q.z))}
  const like=q=>(q.hid?2.5:0)-min(q.see,18)*.22-min(q.long,40)*.03+(q.room<2.2?1:0)+(q.low?0:-2.5)+(q.roof<2.6?-2:0)-(q.door?3:0);
- for(const[air,want,tight]of[[5,18],[5,14,1],[4.5,14],[4.5,14,1],[4,14],[3.5,14]]){if(holes.length>=14)break;if(tight){taken.splice(-holes.length,holes.length);holes.length=0}                    // tight: a small map, start again and pack them close to the edge of the rule
-  while(holes.length<want){const p=choose(Q,tight?q=>-gap(q)*3+like(q)*.3:like,tight?[]:holes,air);if(!p)break;if(tight)holes.push(p);if(p.air<air){holes.pop();taken.pop();break}}}
+ // every corner where people may stand gets holes 15 to 35 m away on as many sides as there are: each new hole is the one that closes most gaps
+ {const cells=new Map();for(const q of P){if(q.d>1e8||q.room<.7||q.edge)continue;const k=[q.x/6|0,q.y/3|0,q.z/6|0].join(),b=cells.get(k);if(!b||q.area>b.area)cells.set(k,q)}
+  const S=[...cells.values()],pick=new Map();for(const q of Q){q.like=like(q);const k=[q.x/2.5|0,q.y/3|0,q.z/2.5|0].join(),b=pick.get(k);if(!b||q.like>b.like)pick.set(k,q)}
+  const C=[...pick.values()].filter(q=>{q.kind='spawn';q.air=APART;return taken.every(t=>hypot(t.x-q.x,t.y-q.y,t.z-q.z)>(t.kind==='start'?8:3))}),got=new Uint8Array(S.length*8),want=max(18,min(30,P.length/190|0));
+  for(const q of C){q.for=[];S.forEach((p,i)=>{const x=q.x-p.x,z=q.z-p.z,g=hypot(x,z,(q.y-p.y)*1.5);if(g>15&&g<33)q.for.push(i*8+((atan2(x,z)/PI+1)*4|0)%8)})}
+  while(holes.length<want){let b=null,bs=-1e9;for(const q of C){if(q.used||holes.some(o=>hypot(o.x-q.x,(o.y-q.y)*1.5,o.z-q.z)<APART))continue;let s=q.like*2.2;for(const i of q.for)s+=got[i]?got[i]>1?0:.25:1;if(s>bs){bs=s;b=q}}if(!b)break;b.used=true;for(const i of b.for)got[i]++;holes.push(b);taken.push(b)}}
  // ---- 6. names and prices: cheap and helpful near the start, the best far away
  drinks.sort((a,b)=>a.d-b.d);guns.sort((a,b)=>a.d-b.d);const names=[...DRINKS];names.splice(3,0,LAST[R()*3|0]);const f=v=>Math.round(v*100)/100,at3=p=>({x:f(p.x),y:f(p.y),z:f(p.z)}),room='all',X=all.map(n=>nX[n]),Z0=all.map(n=>nZ[n]),lim=(a,g)=>a.reduce((p,q)=>g(p,q));
  return{made:true,start:start.map(q=>({...at3(q),yaw:f(face)})),rooms:[{id:room,name:level.map?.name||'Outside',x0:lim(X,min)-8,z0:lim(Z0,min)-8,x1:lim(X,max)+8,z1:lim(Z0,max)+8,y0:-60,y1:200}],doors:[],windows:[],traps:[],power:null,
@@ -95,13 +102,18 @@ export function survey(level,nav,W){const t0=performance.now(),id=level.map?.id|
   info:{ms:performance.now()-t0|0,see:see?.ms|0,tris:see?.tris,floor,places:P.length,farthest:f(farthest),walls:Object.fromEntries(Object.entries(W1).map(([k,v])=>[k,v.length])),looks:[slop,...drinks,...guns,...boxes].map(p=>f(p.look??-9)).join(' '),air:Object.fromEntries([['drink',drinks],['gun',guns],['box',boxes],['spawn',holes]].map(([k,l])=>[k,l.map(p=>p.air)]))}}}
 /** Level rays against the painted triangles (physics only knows the solid ones): all triangles near the walkable places, sorted into 1.5 m squares. see(x,y,z,dx,dz,far) -> {dist,m}. */
 function sight(root,P){if(!root)return null;const t0=performance.now(),C=1.5;let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9,y0=1e9,y1=-1e9;for(const q of P){x0=min(x0,q.x);x1=max(x1,q.x);z0=min(z0,q.z);z1=max(z1,q.z);y0=min(y0,q.y);y1=max(y1,q.y)}x0-=3;z0-=3;x1+=3;z1+=3;y1+=3;
- const nx=Math.ceil((x1-x0)/C),nz=Math.ceil((z1-z0)/C),head=new Int32Array(nx*nz).fill(-1),next=[],tri=[],T=[],M=[],mat=new Matrix4();
+ const nx=Math.ceil((x1-x0)/C),nz=Math.ceil((z1-z0)/C),head=new Int32Array(nx*nz).fill(-1),next=[],tri=[],T=[],M=[],mat=new Matrix4(),near=new Uint8Array(nx*nz),c0=V();
+ for(const q of P){const a=(q.x-x0)/C|0,b=(q.z-z0)/C|0;for(let i=max(0,a-2);i<=min(nx-1,a+2);i++)for(let j=max(0,b-2);j<=min(nz-1,b+2);j++)near[j*nx+i]=1}
+ /** Does this piece stand where somebody can walk? The fans in the stands are millions of triangles that nobody asks about. */
+ const beside=(o,e)=>{const g=o.geometry;if(!g.boundingSphere)g.computeBoundingSphere();const b=g.boundingSphere;c0.copy(b.center).applyMatrix4(e);const m=e.elements,R=b.radius*max(hypot(m[0],m[1],m[2]),hypot(m[4],m[5],m[6]),hypot(m[8],m[9],m[10]));if(!(R>=0))return false;
+  for(let a=max(0,(c0.x-R-x0)/C|0);a<=min(nx-1,(c0.x+R-x0)/C|0);a++)for(let b=max(0,(c0.z-R-z0)/C|0);b<=min(nz-1,(c0.z+R-z0)/C|0);b++)if(near[b*nx+a])return true;return false};
  const add=(o,e)=>{const g=o.geometry,A=g.attributes.position,I=g.index?.array,n=I?I.length:A.count,p=A.array,src=g.userData.src;let si=0,m=src?src[0]?.[1]:o.material;const w=[0,0,0,0,0,0,0,0,0];
   for(let i=0;i<n;i+=3){if(src)while(si+1<src.length&&src[si+1][0]<=i/3)m=src[++si][1];
    for(let k=0;k<3;k++){const j=(I?I[i+k]:i+k)*3,x=p[j],y=p[j+1],z=p[j+2];w[k*3]=e[0]*x+e[4]*y+e[8]*z+e[12];w[k*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];w[k*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14]}
    const ax=min(w[0],w[3],w[6]),bx=max(w[0],w[3],w[6]),az=min(w[2],w[5],w[8]),bz=max(w[2],w[5],w[8]);if(bx<x0||ax>x1||bz<z0||az>z1||min(w[1],w[4],w[7])>y1||max(w[1],w[4],w[7])<y0)continue;
    const id=M.length;M.push(m);T.push(...w);for(let a=max(0,(ax-x0)/C|0);a<=min(nx-1,(bx-x0)/C|0);a++)for(let b=max(0,(az-z0)/C|0);b<=min(nz-1,(bz-z0)/C|0);b++){const c=b*nx+a;next.push(head[c]);tri.push(id);head[c]=next.length-1}}};
- root.updateMatrixWorld(true);root.traverse(o=>{if(!o.isMesh||!o.visible||!o.geometry?.attributes?.position||o.geometry.attributes.position.isInterleavedBufferAttribute)return;if(o.isInstancedMesh)for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);add(o,mat.premultiply(o.matrixWorld).elements)}else add(o,o.matrixWorld.elements)});
+ // pieces of over 400,000 triangles are a crowd or a meadow, not a wall (the stadium's fans once filled the whole memory here)
+ root.updateMatrixWorld(true);root.traverse(o=>{if(!o.isMesh||!o.visible||!o.geometry?.attributes?.position||o.geometry.attributes.position.isInterleavedBufferAttribute)return;if((o.isInstancedMesh?o.count:1)*(o.geometry.index?.count??o.geometry.attributes.position.count)/3>4e5)return;if(o.isInstancedMesh){for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);mat.premultiply(o.matrixWorld);if(beside(o,mat))add(o,mat.elements)}}else add(o,o.matrixWorld.elements)});
  const see=(x,y,z,dx,dz,far)=>{let best=far,bm=null;const done=new Set();for(let s=0;s<=far+.75;s+=.7){const a=(x+dx*min(s,far)-x0)/C|0,b=(z+dz*min(s,far)-z0)/C|0,c=b*nx+a;if(a<0||b<0||a>=nx||b>=nz||done.has(c))continue;done.add(c);
    for(let h=head[c];h>=0;h=next[h]){const k=tri[h]*9,ex=T[k+3]-T[k],ey=T[k+4]-T[k+1],ez=T[k+5]-T[k+2],fx=T[k+6]-T[k],fy=T[k+7]-T[k+1],fz=T[k+8]-T[k+2],px=-dz*fy,py=dz*fx-dx*fz,pz=dx*fy,det=ex*px+ey*py+ez*pz;if(abs(det)<1e-9)continue;
     const sx=x-T[k],sy=y-T[k+1],sz=z-T[k+2],u=(sx*px+sy*py+sz*pz)/det;if(u<0||u>1)continue;const qx=sy*ez-sz*ey,qy=sz*ex-sx*ez,qz=sx*ey-sy*ex,v=(dx*qx+dz*qz)/det;if(v<0||u+v>1)continue;const t=(fx*qx+fy*qy+fz*qz)/det;if(t>0&&t<best){best=t;bm=M[tri[h]]}}}

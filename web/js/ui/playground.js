@@ -10,7 +10,7 @@ import {h,icon,stepper,focusable,focusScope,setDevice,replay,hex,RARITY_UI,TIER_
 import {cardImage,weaponImage,ART} from './cardpics.js';
 import * as THREE from 'three';
 const M={};const opt=(k,p)=>import(p).then(m=>M[k]=m).catch(e=>console.warn('playground: '+p,e.message));   // soft: a broken game module must not kill the shelf
-const LEVELS=[['easy','Easy'],['normal','Normal'],['hard','Hard'],['brutal','Brutal']],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
+const LEVELS=[['easy','Easy'],['normal','Normal'],['hard','Hard'],['brutal','Brutal']];
 const snd=(name,o)=>bus.emit('ui',{name,...o}),playing=()=>G.phase==='play'||G.phase==='countdown';
 
 // ---------------------------------------------------------------- what a number means. [label, value from stats, unit, lower is better]
@@ -65,11 +65,13 @@ function setBots(n,me){const A=G.actors,now=A.filter(a=>!a.isMe);
  while(now.length>n){const a=now.pop();puff(a);a.alive=false;a.hp=0;try{a.puppet?.dispose?.()}catch(e){console.error(e)}a.puppet=null;a.bot=null;const i=A.indexOf(a);if(i>=0)A.splice(i,1);for(const b of A)if(b.lastHitBy===a)b.lastHitBy=null}
  while(now.length<n){const a=newBot(me);if(!a)break;A.push(a);now.push(a)}
  for(const o of[G.playOpts,G.match?.opts])if(o)o.bots=n}
-/** A new toy starts "knocked out a moment ago", so match.js brings it in through the normal door. */
-function newBot(me){if(!me||!M.match||!M.puppet||!M.bot)return null;const used=G.actors.map(a=>a.char),c=CHARS.filter(x=>!used.includes(x)),char=c[Math.random()*c.length|0]||'Bear',teams=M.match.TEAMS.filter(t=>!G.actors.some(a=>a.team===t.c)),t=teams[0]||M.match.TEAMS[1];
- const a=makeActor({name:G.chars?.[char]?.name||char,char,team:t.c,teamName:t.name});a.gun='PewPistol';a.hp=0;a.alive=false;a.pos.copy(me.pos);a.pos.y-=60;
- a.fun=Object.fromEntries(Object.entries(me.fun||{}).map(([k,v])=>[k,typeof v==='number'?0:{}]));a._m={...Object.fromEntries(Object.entries(me._m||{}).map(([k,v])=>[k,typeof v==='number'?0:typeof v==='boolean'?false:null])),dead:9,wait:0,hand:null,handAt:0,pickAt:-1,picked:false,hitT:-99,koT:-99};
- try{a.puppet=new M.puppet.Puppet(a);a.bot=new M.bot.Bot(a,G.match?.difficulty||'normal')}catch(e){console.error('playground bot',e);a.puppet?.dispose?.();return null}return a}
+/** A new toy starts "knocked out a moment ago", so match.js brings it in through the normal door, as soon as it is sewn: one after the other, in slices, while the game goes on. */
+let needle=Promise.resolve();
+function newBot(me){if(!me||!M.match||!M.puppet||!M.bot)return null;const beasts=G.actors.filter(a=>a.look?.coat).length,teams=M.match.TEAMS.filter(t=>!G.actors.some(a=>a.team===t.c)),t=teams[0]||M.match.TEAMS[1];
+ const a=makeActor({...M.match.stranger(G.actors,t.c,beasts*2<=G.actors.length),team:t.c,teamName:t.name});a.gun='PewPistol';a.hp=0;a.alive=false;a.pos.copy(me.pos);a.pos.y-=60;
+ a.fun=Object.fromEntries(Object.entries(me.fun||{}).map(([k,v])=>[k,typeof v==='number'?0:{}]));a._m={...Object.fromEntries(Object.entries(me._m||{}).map(([k,v])=>[k,typeof v==='number'?0:typeof v==='boolean'?false:null])),dead:-1e6,wait:0,hand:null,handAt:0,pickAt:-1,picked:false,hitT:-99,koT:-99};
+ try{a.bot=new M.bot.Bot(a,G.match?.difficulty||'normal')}catch(e){console.error('playground bot',e);return null}
+ const here=()=>G.actors.includes(a);needle=needle.then(async()=>{if(!here())return;await M.puppet.knit?.(a,true);if(here()&&!a.puppet)a.puppet=new M.puppet.Puppet(a)}).catch(e=>console.error('playground bot',e)).then(()=>{a._m.dead=9});return a}
 function setLevel(d){if(G.match)G.match.difficulty=d;for(const o of[G.playOpts,G.match?.opts])if(o)o.difficulty=d;for(const a of G.actors)a.bot?.setDifficulty?.(d)}
 
 // ---------------------------------------------------------------- one shelf for each person who ever opened one

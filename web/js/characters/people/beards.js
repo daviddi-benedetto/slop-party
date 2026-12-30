@@ -1,6 +1,8 @@
 // Facial hair (look.beard) in hat units (see fit in hats.js), hung on the mouth and the ears of the skull. hc = hair colour. The small mouth always stays free. parts.jiggle gets whatever should swing.
 import {THREE,bake} from '../../kit.js';
-import {sin,cos,abs,min,max,sqrt,PI,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope} from './sculpt.js';import {fit} from './hats.js';
+/** On an animal a beard is a tuft of longer plush, not clay: same shapes, the painted shade becomes the depth of the pile. */
+const fluff=(G,hc)=>{const c=new THREE.Color(hc),l=.3*c.r+.6*c.g+.1*c.b;G.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.color;for(let i=0;i<a.count;i++){const q=max(0,min(.45,.5*(1-(.3*a.getX(i)+.6*a.getY(i)+.1*a.getZ(i))/max(.004,l))));a.setXYZ(i,q,q,q)}m.material=fur(hc)})};
+import {sin,cos,abs,min,max,sqrt,PI,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope} from './sculpt.js';import {fit} from './hats.js';import {fur} from '../plush.js';
 export function beard(look,S0,K0,F0,hc,parts){const k=look.beard;if(k==='none')return;const S=fit(S0),F=new THREE.Group(),{at,K,W,my,ear,b}=S,ink=hc<0x303030,dark=tone(hc,ink?.75:.64),light=tone(hc,ink?1.7:1.08),
  // broad soft clumps that follow the jaw, same recipe as the hair
  G=a=>1-.34*pow(abs(cos(a*4.5)),5),shade=(x,y,z)=>blend(dark,light,.12+.62*G(Math.atan2(x,-z))+.25*step(my-.2,my+.08,y)),plain=(x,y)=>blend(dark,light,.35+.5*step(my-.05,my+.07,y)),
@@ -18,5 +20,5 @@ export function beard(look,S0,K0,F0,hc,parts){const k=look.beard;if(k==='none')r
  if(k==='short')pad(-1.47,1.47,side(my-.058,ear[1]+.02),side(my-.16,ear[1]-.1,.7,1.45),.024);
  if(k==='full')pad(-1.47,1.47,side(my-.055,ear[1]+.02),side(my-.235,ear[1]-.13,.7,1.45),.05,.55);
  if(k==='chops')for(const s of[-1,1])pad(s*1.47,s*.62,a=>mix(my+.02,ear[1]+.03,step(.7,1.25,abs(a))),a=>mix(my-.075,ear[1]-.17,step(.8,1.45,abs(a))),.05,0,16);
- if(k==='wizard'){pad(-1.47,1.47,side(my-.055,ear[1]+.02),side(my-.2,ear[1]-.11,.7,1.45),.045,.4);const J=new THREE.Group(),p=at(0,my-.1,.012),H=new THREE.Group();J.name='beard';J.position.set(0,p[1]*b,p[2]*b);H.scale.setScalar(b);put(H,sheet(20,12,(u,v)=>{const a=u*TAU,r=.15*pow(1-v,.7)*(1-.13*pow(abs(cos(a*2.5+v*2)),5))*min(1,v*7+.6)+.004;return[sin(a)*r+.024*sin(v*5),-.42*v+.03,-.03-.1*sin(v*2)-cos(a)*r*.55]}),'matte',(x,y,z)=>blend(dark,light,.2+.35*(1+y*2)+.3*(1-pow(abs(cos(Math.atan2(x,-z)*2.5-y*5)),5))));J.add(H);const c=bake(J).children;J.clear();J.add(...c);parts.head.add(J);parts.jiggle.push(J)}
- F.scale.setScalar(b);F0.add(F)}
+ if(k==='wizard'){pad(-1.47,1.47,side(my-.055,ear[1]+.02),side(my-.2,ear[1]-.11,.7,1.45),.045,.4);const J=new THREE.Group(),p=at(0,my-.1,.012),H=new THREE.Group();J.name='beard';J.position.set(0,p[1]*b,p[2]*b);H.scale.setScalar(b);put(H,sheet(20,12,(u,v)=>{const a=u*TAU,r=.15*pow(1-v,.7)*(1-.13*pow(abs(cos(a*2.5+v*2)),5))*min(1,v*7+.6)+.004;return[sin(a)*r+.024*sin(v*5),-.42*v+.03,-.03-.1*sin(v*2)-cos(a)*r*.55]}),'matte',(x,y,z)=>blend(dark,light,.2+.35*(1+y*2)+.3*(1-pow(abs(cos(Math.atan2(x,-z)*2.5-y*5)),5))));J.add(H);if(look.coat)fluff(J,hc);const c=bake(J).children;J.clear();J.add(...c);parts.head.add(J);parts.jiggle.push(J)}
+ if(look.coat)fluff(F,hc);F.scale.setScalar(b);F0.add(F)}

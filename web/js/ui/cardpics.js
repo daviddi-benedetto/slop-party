@@ -1,5 +1,6 @@
-// Toy pictures: every power-up and weapon as a small box photo. All of them were taken once by tools/mkcards.mjs and lie packed on a few sheets in img/cards/;
-// the game only opens those sheets (read and decoded away from the main thread). cardImage(id,px) / weaponImage(id,px) return a <canvas> at once; it fills itself in when its sheet is open.
+// Toy pictures: every power-up and weapon as a box photo. All of them were taken once by tools/mkcards.mjs and lie in img/cards/: small ones packed on a few sheets, and each one large in a file of its own.
+// The game only opens those files (read and decoded away from the main thread). cardImage(id,px) / weaponImage(id,px) return a <canvas> at once; it fills itself in when its sheet is open.
+// Who asks for more than 320 px gets the small picture first and the large one a moment later; nobody else ever opens a large file.
 // Whatever is on no sheet (a new card in development, a sheet that will not load) is photographed on the spot, as before. After changing a model: node tools/mkcards.mjs
 import * as THREE from 'three';
 import * as kit from '../kit.js';
@@ -12,14 +13,21 @@ export const ART={};                       // cardId -> {rarity,build}
 let artReady=null,studio=null,running=false,skip=0;
 const pics=new Map(),wait=new Map(),queue=[]; // key ('c:Giant', 'w:Magnum') -> {im,x,y,s} finished; key -> canvases to fill; keys still to photograph
 // ---- the sheets: img/cards/sheets.json says which toy lies where
-const DIR=new URL('../../img/cards/',import.meta.url).href,where=new Map(),sheets=[];let index=null; // where: key -> [sheet, x, y]
+const DIR=new URL('../../img/cards/',import.meta.url).href,where=new Map(),sheets=[];let index=null,boxes=null; // where: key -> [sheet, x, y]
 const get=f=>fetch(DIR+f).then(r=>{if(!r.ok)throw Error(f+' '+r.status);return r});
-const list=()=>index||=get('sheets.json').then(r=>r.json()).then(j=>{j.sheets.forEach((s,n)=>s.has.forEach((k,i)=>where.set(k,[n,i%j.across*j.size,(i/j.across|0)*j.size])));return j}).catch(e=>{console.warn('card pictures: no sheets, taking photos instead.',e.message);return null});
+const list=()=>index||=get('sheets.json').then(r=>r.json()).then(j=>{boxes=j.boxes;j.sheets.forEach((s,n)=>s.has.forEach((k,i)=>where.set(k,[n,i%j.across*j.size,(i/j.across|0)*j.size])));return j}).catch(e=>{console.warn('card pictures: no sheets, taking photos instead.',e.message);return null});
 /** Open one sheet; from then on every toy on it is drawn at once. If it is broken its toys are photographed. */
 const open=n=>sheets[n]||=list().then(async j=>{const keys=[...where].filter(([,w])=>w[0]===n);try{const im=await createImageBitmap(await(await get(j.sheets[n].file)).blob());for(const [k,[,x,y]] of keys)done(k,{im,x,y,s:j.size})}
  catch(e){console.warn('card pictures: sheet '+n,e.message);for(const [k] of keys)where.delete(k)}});
-function done(key,p){pics.set(key,p);for(const el of wait.get(key)||[])paint(el,p);wait.delete(key)}
+function done(key,p){pics.set(key,p);for(const el of wait.get(key)||[])el._large||paint(el,p);wait.delete(key)}
 async function find(key){await list();const w=where.get(key);if(w)await open(w[0]);if(pics.has(key))return;if(key[0]==='c')await loadArt();want(key,true)}
+// ---- the large ones: read, decoded and shrunk to the exact size off the main thread, put up one per frame, then forgotten (the canvas keeps the pixels)
+const LARGE=320,hang=[];let hanging=false;
+const put=()=>{const f=hang.shift();if(!f){hanging=false;return}requestAnimationFrame(put);f()};
+async function enlarge(key,el){const j=await list(),f=j?.big?.[key];if(!f)return;try{const b=await(await get(f)).blob(),n=el.width,im=await createImageBitmap(b,n<j.bigSize?{resizeWidth:n,resizeHeight:n,resizeQuality:'high'}:{});
+  hang.push(()=>{el._large=true;paint(el,{im,x:0,y:0,s:im.width});im.close()});if(!hanging){hanging=true;requestAnimationFrame(put)}}catch(e){console.warn('large picture '+key,e.message)}}
+/** The part of its square picture a toy really fills: [left, top, right, bottom] from 0 to 1. */
+export const pictureBox=key=>boxes?.[key]||[.08,.07,.92,.9];
 /** Loads the twelve picture files. A missing one only means its cards get the stand-in token. */
 export function loadArt(){return artReady||=Promise.all(Array.from({length:12},(_,i)=>import(`../cards/art_${String(i).padStart(2,'0')}.js`).then(m=>Object.assign(ART,m.default)).catch(e=>console.warn('card pictures '+i,e.message))))}
 // ---- the studio: one sun from the upper right, a cool sky fill, a hot rim from behind, a soft room to reflect
@@ -32,7 +40,7 @@ function build(r,OUT){const RAW=OUT*1.5|0,scene=new THREE.Scene(),pm=new THREE.P
  const dev=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,depthTest:false,depthWrite:false,blending:THREE.NoBlending,uniforms:{t:{value:raw.texture},k:{value:Math.log2(RAW/576)}},vertexShader:'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:`in vec2 u;out vec4 o;uniform sampler2D t;uniform float k;
 vec3 film(vec3 x){x*=.92;x=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);return pow(clamp(x,0.,1.),vec3(1./2.2));}
-void main(){vec4 c=texture(t,u);vec3 col=film(c.rgb/max(c.a,.001));float g=dot(col,vec3(.3,.6,.1));col=clamp(mix(vec3(g),col,1.1),0.,1.);
+void main(){vec4 c=texture(t,u,-.5);vec3 col=film(c.rgb/max(c.a,.001));float g=dot(col,vec3(.3,.6,.1));col=clamp(mix(vec3(g),col,1.1),0.,1.);
  float s=0.;vec3 h=vec3(0.);for(int i=0;i<16;i++){float a=float(i)*2.4,r=sqrt((float(i)+.5)/16.);vec2 d=vec2(cos(a),sin(a))*r;s+=textureLod(t,u+vec2(.018,.034)+d*.03,2.5+k).a;h+=max(textureLod(t,u+d*.075,3.5+k).rgb-1.25,0.);}
  s=s/16.*.46;h=min(h/16.*.55,vec3(.75));vec3 p=col*c.a+h*(1.-col*c.a);float a=c.a+(s*(1.-c.a));a=max(a,max(h.r,max(h.g,h.b)));o=vec4(p/max(a,.001),a);}`});
  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),dev);quad.frustumCulled=false;const qs=new THREE.Scene();qs.add(quad);
@@ -62,7 +70,7 @@ const develop=key=>photograph(key).then(c=>c&&done(key,{im:c,x:0,y:0,s:OUT}));
 function pump(){if(!queue.length){running=false;return}requestAnimationFrame(pump);if(!G.renderer)return;const urgent=wait.has(queue[0]),calm=G.phase==='menu'||G.paused,gun=queue[0][0]==='w';
  if(calm?!urgent&&++skip%3:!urgent||G.phase!=='loading'&&++skip%(gun?10:2))return;const key=queue.shift();if(!pics.has(key))develop(key)}
 function want(key,now){const i=queue.indexOf(key);if(now){if(i>=0){if(wait.get(key)?.length>1)return;queue.splice(i,1)}let n=0;while(n<queue.length&&wait.has(queue[n])&&(key[0]==='w'||queue[n][0]==='c'))n++;queue.splice(n,0,key)}else if(i<0)queue.push(key);if(!running){running=true;requestAnimationFrame(pump)}}
-function image(key,px){const el=document.createElement('canvas');el.width=el.height=Math.min(px||OUT,SMALL?OUT:512);el.className='toypic';const c=pics.get(key);if(c)paint(el,c);else{(wait.get(key)||wait.set(key,[]).get(key)).push(el);find(key)}return el}
+function image(key,px){const el=document.createElement('canvas');el.width=el.height=Math.min(px||OUT,SMALL?512:768);el.className='toypic';const c=pics.get(key);if(c)paint(el,c);else{(wait.get(key)||wait.set(key,[]).get(key)).push(el);find(key)}if(px>LARGE)enlarge(key,el);return el}
 export const cardImage=(id,px)=>image('c:'+id,px),weaponImage=(id,px)=>image('w:'+id,px);
 /** Open all sheets ahead of time, one after another. Only what is missing there is photographed, a little at a time while the player is in the menu. */
 export async function warmPictures(ids=[]){const j=await list();for(let n=0;n<(j?.sheets.length||0);n++)await open(n);if(!j&&!ids.length){await loadArt();ids=Object.keys(ART)}

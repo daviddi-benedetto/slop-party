@@ -1,11 +1,21 @@
 // Stadium: a wooden toy football ground. Pitch (0 m), spectator ring (3.5 m), gantry, goal towers and grandstands (7 m); behind and under the stands runs a street of kiosks (0 m). The two halves mirror by half a turn.
-import {THREE,C,mat,plastic,matte,glow,mesh,rbox,cyl,ball,cone,lathe,extrude,star,torus,group,canvasTex} from './lean.js';
+import {THREE,C,mat,plastic,matte,glow,mesh,rbox,bake,cyl,ball,cone,lathe,extrude,star,torus,tube,group,canvasTex} from './lean.js';
 import {bus} from '../util.js';
 import {G} from '../game/state.js';
-const crowd=await import('./crowd.js').then(m=>m.crowd,()=>null);          // the fans live in their own file; without it the seats stay empty
+const fans=await import('./crowd.js').catch(()=>null),crowd=fans?.crowd;          // the fans live in their own file; without it the seats stay empty
 const PI=Math.PI,IX=20,IZ=16.5,RW=5.2,X=IX+RW,Z=IZ+RW,OX=X+6.1,OZ=Z+5.6,R=3.5,T=7,GS=7,BK=OZ+3.2;   // pitch edge, ring width, ring edge, outer wall, ring height, top height; half width and back of the open grandstands
 let redraw=null;                                                 // the scoreboard answers what happens in the match
 for(const e of['ko','matchend','countdown','spawn'])bus.on(e,()=>redraw?.());
+// Toys that answer (shot, blast, knife): the football you can kick into a goal, stars on the walls that spin, snacks that burst, the cup that rings.
+let toys=[],home=null,goal=null;const here=()=>home&&G.level===home,tell=(p,k,e)=>{if(p&&here())for(const t of toys)t.hit(p,k,e)};
+bus.on('impact',e=>tell(e.pos,0,e));bus.on('explode',e=>tell(e.pos,e.r||2,e));bus.on('shot',e=>{if(here())for(const t of toys)t.shot?.(e)});bus.on('swing',e=>{if(here())for(const t of toys)t.swing?.(e.a)});
+const sound=(pos,f)=>import('../audio.js').then(a=>a.playFn(f,{pos,vol:.8,life:3})).catch(()=>{}),pop=o=>import('../fx/particles.js').then(p=>p.burst(o)).catch(()=>{}),CONF=[C.red,C.amber,C.teal,C.blue,0xfff6e6],party=(pos,n)=>pop({pos,n,kind:'chunk',colors:CONF,size:.12,speed:8,dir:new THREE.Vector3(0,1,0),spread:.6,life:2.2,gravity:6,drag:1.6});
+/** What a snack does when it is hit. */
+const treat={popcorn:p=>{pop({pos:p,n:12,kind:'fluff',colors:[0xffeeb4,0xfff6e6,0xffd873],size:.2,speed:5.5,dir:new THREE.Vector3(0,1,0),spread:.5,life:1.1,gravity:12,bounce:true});sound(p,v=>{for(let i=0;i<4;i++)v.noise({f:1500+i*420,t:.03,g:.4,delay:i*.045}).tone({f:520+i*130,f2:260,t:.05,g:.2,delay:i*.045})})},
+ soda:p=>{pop({pos:p,n:16,kind:'drop',colors:[0x7fd0ff,0xe6f7ff],size:.13,speed:7,dir:new THREE.Vector3(0,1,0),spread:.28,life:.9,gravity:14});sound(p,v=>v.noise({type:'highpass',f:2500,f2:6500,t:.4,g:.3}).tone({f:300,f2:640,t:.08,g:.3}))},
+ dog:p=>{pop({pos:p,n:9,kind:'drop',colors:[C.amber,C.red],size:.16,speed:5,dir:new THREE.Vector3(0,1,0),spread:.5,life:.8,gravity:14});sound(p,v=>v.tone({type:'triangle',f:620,f2:1050,t:.09,g:.4}).tone({type:'triangle',f:980,f2:560,t:.12,g:.35,delay:.09}))},
+ cone:p=>{pop({pos:p,n:10,kind:'drop',colors:[C.pink,0xfff1d6],size:.18,speed:4.5,dir:new THREE.Vector3(0,1,0),spread:.6,life:.9,gravity:13});sound(p,v=>v.noise({type:'lowpass',f:900,f2:250,t:.14,g:.6}).tone({f:210,f2:95,t:.12,g:.4}))},
+ cup:p=>{pop({pos:p,n:8,kind:'star',colors:[0xffd23e,0xfff1d6],size:.17,speed:5,dir:new THREE.Vector3(0,1,0),spread:.5,life:.9,gravity:8,glow:1.5});sound(p,v=>v.tone({f:523,t:1.6,g:.3}).tone({f:1307,t:1.1,g:.16}).tone({f:2093,t:.5,g:.1}).noise({f:3000,t:.02,g:.3}))}};
 
 /** Puffy inflatable arch in the x-y plane: fat stitched cushions, two colours. */
 function arch(w,h,r,a,b,n=14){const g=group(),c=new THREE.CatmullRomCurve3(Array.from({length:25},(_,i)=>{const t=PI*i/24;return new THREE.Vector3(-Math.cos(t)*w,Math.pow(Math.sin(t),.8)*h,0)}));
@@ -25,7 +35,7 @@ const snack={
 
 export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid the kiosks.',bot:5,
  sky:{top:0x3f97e0,horizon:0xffe3bd,ground:0x86a858,sun:{az:38,el:36,color:0xffdfae,intensity:3.1},fog:{color:0xf6e2c4,near:70,far:330},ambient:1,clouds:.45},
- build(L){
+ build(L){home=L;toys=[];goal=null;const treats=[],marks=[];
   const S=L.surface,deck=S('planks',0xe2b070),deckD=S('planks',0xb97b46),wood=S('woodboard',0xd99a56),dark=S('woodboard',0x8a5230),cream=S('woodboard',0xfff1d6),paint=c=>S('woodboard',c),line=matte(0xfff6e4),
    both=f=>{f(1,0);f(-1,PI)},face=(x,z,tx,tz)=>Math.atan2(-(tx-x),-(tz-z)),spawn=(x,y,z,tx=0,tz=0)=>L.spawn(x,y,z,face(x,z,tx,tz));
   const pillar=(x,z,r,h)=>L._col(new THREE.CylinderGeometry(r,r,h,12),new THREE.Matrix4().makeTranslation(x,h/2,z));   // solid but unseen: the shape you see is drawn separately
@@ -34,8 +44,11 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   const at=(k,u,v)=>[[u,v],[v,-u],[-u,-v],[-v,u]][k],B=(k,u,y,v,w,h,d,m,q={})=>{const[x,z]=at(k,u,v);return L.box(x,y,z,w,h,d,m,{ry:k*PI/2+(q.turn||0),...q})},D=(k,obj,u,y,v,ry=0,s)=>{const[x,z]=at(k,u,v);return deco(obj,x,y,z,k*PI/2+ry,s)},K=(k,u,y,v,w,h,d,q)=>{const[x,z]=at(k,u,v);L.block(x,y,z,w,h,d,k*PI/2,q)};
   // ---- pitch: mown stripes of painted boards, thick cream lines; boards under the ring, warm paving in the street behind
   for(let i=0;i<10;i++)L.floor(-IX+(i+.5)*4,0,0,4,IZ*2,S('carpet',i%2?0x74bf50:0x97da66),{shadow:false});
-  const pave=S('tiles',0xe9c79a);
+  const pave=S('tiles',0xffdcaa);
   both(s=>{L.floor(s*(IX+RW/2),0,0,RW,IZ*2,deckD,{shadow:false});L.floor(s*(X+OX)/2,0,0,OX-X,IZ*2,pave,{shadow:false});L.floor(0,0,s*(IZ+OZ)/2,OX*2,OZ-IZ,pave,{shadow:false})});
+  // the running track: red rubber with cream lanes, once round the street under the stands
+  {const tr=S('rubber',0xe07a55),tx=X+3.2,tz=Z+3.2,h=1.75,fl=(x,z,w,d,y,m)=>L.box(x,0,z,w,y,d,m,{r:0,collide:false,shadow:false});both(s=>{fl(0,s*tz,(tx+h)*2,h*2,.014,tr);fl(s*tx,0,h*2,(tz-h)*2,.014,tr);for(const o of[-h,-h/3,h/3,h]){fl(0,s*(tz+o),(tx+o)*2+.09,.09,.021,line);fl(s*(tx+o),0,.09,(tz+o)*2,.021,line)}
+   for(let i=0;i<2;i++)for(let q=0;q<7;q++)if((i+q)%2)fl(s*(6.1+i*.5),s*(tz-h+.25+q*.5),.5,.5,.024,line)})}
   const ln=(x,z,w,d)=>L.box(x,0,z,w,.022,d,line,{r:0,collide:false,shadow:false});
   ln(0,0,.2,29);both(s=>{ln(0,s*14.5,37.2,.2);ln(s*18.5,0,.2,29);for(const q of[-1,1])ln(s*16.6,q*5.4,3.8,.2);ln(s*14.7,0,.2,11);for(const q of[-1,1])deco(group(mesh(cyl(.05,.05,1.5,8),plastic(0xfff6e6),0,.75),mesh(extrude([[0,.2],[0,-.2],[.5,0]],.03,.015),plastic(C.amber),.04,1.3,0)),s*18.5,0,q*14.5,q*.6)});
   L.add(mesh(new THREE.RingGeometry(3.6,3.82,56).rotateX(-PI/2),line),0,.023,0);L.add(mesh(new THREE.RingGeometry(1.75,1.9,40).rotateX(-PI/2),line),0,.023,0);
@@ -113,7 +126,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   // ---- the stands: five rows on each side, hanging over the street. In the middle of the long sides a grandstand without seats that you climb from the ring to the gantry
   const seats=[],rowA=S('planks',0xf2c48a),rowB=S('planks',0xe6ae6c),nav=paint(C.navy),TR=.8;
   const stand=(k,a,b,v0,v1)=>{const d=(v1-v0)/5,m=(a+b)/2,w=b-a;B(k,m,R,v0+.1,w,1.15,.2,nav,{r:.06});K(k,m,R+1.1,v0+.35,w,25,.5);
-   for(let i=0;i<5;i++){const y=R+1.3+i*TR;B(k,m,y-1.1,v0+d*(i+.5),w,1.1,d+.02,i%2?rowB:rowA,{r:.03});for(let u=a+.8+(i%2)*.5;u<b-.5;u+=1.15){const[x,z]=at(k,u,v0+d*(i+.5));seats.push([x,y,z,k*PI/2])}
+   for(let i=0;i<5;i++){const y=R+1.3+i*TR;B(k,m,y-1.1,v0+d*(i+.5),w,1.1,d+.02,i%2?rowB:rowA,{r:.03});B(k,m,y-1.18,v0+d*(i+.5),w-.5,.1,d-.04,paint(i%2?0xfff1d6:[C.red,C.amber,C.blue,C.teal][k]),{r:.03,collide:false,shadow:false});for(let u=a+.8+(i%2)*.5;u<b-.5;u+=1.15){const[x,z]=at(k,u,v0+d*(i+.5));seats.push([x,y,z,k*PI/2])}
     for(const e of[a,b])B(k,e,y-1.15,v0+d*(i+.5),.26,2,d+.04,nav,{r:.05})}
    for(const e of[a,b])K(k,e,R+.2,(v0+v1)/2,.4,25,v1-v0+.4)};
   for(const k of[1,3])stand(k,-Z,Z,X,OX);for(const k of[0,2]){stand(k,GS+.15,IX-.1,Z,OZ);stand(k,-IX+.1,-GS-.15,Z,OZ)}
@@ -128,7 +141,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   // ---- the outer wall: arches with bars look out over the village, painted walls between them
   const post=(k,u)=>{B(k,u,-.6,OZV(k)+.3,.9,6,.95,paint(C.amber),{r:.1});B(k,u,-.6,OZV(k)+.3,1.1,1.1,1.15,dark,{r:.1,collide:false})};
   const bay=(k,a,b,gate,i)=>{const m=(a+b)/2,w=b-a,v=OZV(k)+.3,c=cols[(i+k)%6];
-   if(!gate){B(k,m,-.6,v,w,5.9,.6,cream,{r:.02});B(k,m,.5,v-.31,w-1.3,3.6,.08,paint(c),{r:.03,collide:false});D(k,i%2?mesh(extrude(star(1.25,.6),.05,.03),matte(0xfff1d6)):group(mesh(torus(1,.17,28),matte(0xfff1d6)),mesh(cyl(.45,.45,.08,24).rotateX(PI/2),matte(0xfff1d6))),m,2.3,v-.38,PI);return}
+   if(!gate){B(k,m,-.6,v,w,5.9,.6,cream,{r:.02});B(k,m,.5,v-.31,w-1.3,3.6,.08,paint(c),{r:.03,collide:false});if(i%2)marks.push([k,m,2.3,v-.4,2.27]);else D(k,group(mesh(torus(1,.17,28),matte(0xfff1d6)),mesh(cyl(.45,.45,.08,24).rotateX(PI/2),matte(0xfff1d6))),m,2.3,v-.38,PI);return}
    const o=Math.min(4.6,w-1.4);for(const q of[-1,1])B(k,m+q*(o/2+(w-o)/4),-.6,v,(w-o)/2,5.9,.6,cream,{r:.02});D(k,archBlock(o+.1,1.5,.66,paint(c)),m,3.8,v);B(k,m,-.6,v,o,1.6,.5,wood,{r:.05});B(k,m,1,v,o,.16,.7,plastic(C.navy),{r:.06,collide:false});
    for(let i=0;i<5;i++)B(k,m+(i-2)*o/5,1.1,v,.15,3.9,.15,plastic(0xfff6e6),{r:.05,collide:false});B(k,m,2.6,v,o,.14,.12,plastic(0xfff6e6),{r:.05,collide:false})};
   function OZV(k){return k%2?OX:OZ} function main(s){return s>0?C.red:C.blue}
@@ -137,7 +150,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
    else for(const q of[-1,1]){const g=GS+.15,h=(g+e)/2;bay(k,Math.min(q*g,q*h),Math.max(q*g,q*h),q>0,1);bay(k,Math.min(q*h,q*e),Math.max(q*h,q*e),q<0,2);post(k,q*(g+.3));post(k,q*h);post(k,q*e)}
    // upper band behind the last row, corner walls round the open yards
    for(const[a,b]of k%2?[[-e,e]]:[[-e,-GS-.15],[GS+.15,e]]){const n=Math.round((b-a)/4);B(k,(a+b)/2,5.2,v,b-a,4.4,.5,paint(cc),{r:.04});for(let i=0;i<=n;i++)D(k,mesh(cyl(.9,.9,.5,20).rotateX(PI/2),i%2?paint(C.amber):cream),a+(b-a)*i/n,9.6,v)}
-   for(const q of[-1,1]){const w=E-e+.6,u=q*(e+w/2);B(k,u,-.6,v,w,5.6,.6,paint(q*(k%2?-1:1)>0?C.sky:0xf6d9a0),{r:.02});B(k,u,4.9,v,w+.2,.34,.9,plastic(C.navy),{r:.1,collide:false});B(k,u,-.6,v-.05,w,1.2,.7,dark,{r:.05,collide:false});for(let i=0,n=Math.round(w/2.6);i<n;i++)D(k,mesh(extrude(star(.55,.27),.05,.02),matte(0xfff1d6)),u+(i-(n-1)/2)*2.5,2.7,v-.32,PI)}
+   for(const q of[-1,1]){const w=E-e+.6,u=q*(e+w/2);B(k,u,-.6,v,w,5.6,.6,paint(q*(k%2?-1:1)>0?C.sky:0xf6d9a0),{r:.02});B(k,u,4.9,v,w+.2,.34,.9,plastic(C.navy),{r:.1,collide:false});B(k,u,-.6,v-.05,w,1.2,.7,dark,{r:.05,collide:false});for(let i=0,n=Math.round(w/2.6);i<n;i++){const y=2.2+(i%2)*.9;marks.push([k,u+(i-(n-1)/2)*2.35,y,v-.44,1.15,(k%2?0:2)+(at(k,u,v)[0]>0?1:0)+(at(k,u,v)[1]>0?4:0)]);D(k,group(mesh(cyl(.98,.98,.08,24).rotateX(PI/2),matte(i%2?C.red:C.blue)),mesh(cyl(.78,.78,.12,24).rotateX(PI/2),matte(C.amber))),u+(i-(n-1)/2)*2.35,y,v-.34)}}
    for(const q of k%2?[0]:[-1,1])K(k,q?q*(GS+OX+1)/2:0,-1,OZV(k)+.4,k%2?OZ*2+2:OX-GS+1,25,.8);
   }
   // corner towers with floodlights
@@ -149,33 +162,62 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
   const kiosk=(k,u,v,dir,w,a,b,kind)=>{const f=dir>0?0:PI,g=group();                                  // dir 1: stands with its back to the pitch
    B(k,u,0,v+dir*.75,w,1.05,.9,paint(a),{r:.08});B(k,u,1.05,v+dir*.78,w+.2,.1,1.1,plastic(0xfff6e6),{r:.05,collide:false});for(const q of[-1,1])B(k,u+q*(w/2-.1),0,v+dir*1.15,.18,2.62,.18,plastic(0xfff6e6),{r:.05});
    g.add(mesh(rbox(w-.3,1.5,.06,.03),glow(0xffc873,.55),0,1.85,.05),mesh(rbox(w-.2,.08,.34,.03),wood,0,1.75,.2),mesh(rbox(w-.2,.1,.14,.03),dark,0,2.62,.08));const jar=[C.red,C.teal,C.amber,C.pink,C.sky];for(let i=0,n=Math.floor(w/.42);i<n;i++)g.add(mesh(cyl(.11,.1,.26+(i%3)*.07,10),plastic(jar[i%5]),(i-(n-1)/2)*.4,1.92+(i%3)*.035,.2));
-   const A=awning(w+.3,1.75,plastic(a),plastic(0xfff6e6));A.position.set(0,2.78,.85);g.add(A);const it=snack[kind]();it.position.set(-w/2+.75,1.15,.8);it.scale.setScalar(.85);g.add(it);g.add(mesh(rbox(.5,.34,.4,.06),plastic(b),w/2-.7,1.32,.75),mesh(rbox(.4,.2,.05,.02),glow(0xbfe8ff,.8),w/2-.7,1.56,.62,-.4));D(k,g,u,0,v,f)};
-  const big=(k,u,v,kind,h,rad)=>{const[x,z]=at(k,u,v),m=snack[kind]();deco(m,x,0,z,u,h);pillar(x,z,rad,1.15*h)},stack=(k,u,v,a,b,c,t)=>{B(k,u,0,v,1.5,1.4,1.5,paint(a),{r:.14,turn:t});B(k,u+1.45,0,v+.3,1.15,1.1,1.15,paint(b),{r:.12,turn:-t});B(k,u+.1,1.4,v,1,.95,1,paint(c),{r:.12,turn:t+.5})};
+   const A=awning(w+.3,1.75,plastic(a),plastic(0xfff6e6));A.position.set(0,2.78,.85);g.add(A);const it=snack[kind]();it.position.set(-w/2+.75,1.15,.8);it.scale.setScalar(.85);g.add(it);{const[x,z]=at(k,u+(dir>0?1:-1)*(-w/2+.75),v+dir*.8);treats.push({x,y:1.9,z,r:.75,kind,small:1})}g.add(mesh(rbox(.5,.34,.4,.06),plastic(b),w/2-.7,1.32,.75),mesh(rbox(.4,.2,.05,.02),glow(0xbfe8ff,.8),w/2-.7,1.56,.62,-.4));D(k,g,u,0,v,f)};
+  const big=(k,u,v,kind,h,rad)=>{const[x,z]=at(k,u,v),m=snack[kind]();treats.push({x,y:1.1*h,z,r:rad+.3,kind});deco(m,x,0,z,u,h);pillar(x,z,rad,1.15*h)},stack=(k,u,v,a,b,c,t)=>{B(k,u,0,v,1.5,1.4,1.5,paint(a),{r:.14,turn:t});B(k,u+1.45,0,v+.3,1.15,1.1,1.15,paint(b),{r:.12,turn:-t});B(k,u+.1,1.4,v,1,.95,1,paint(c),{r:.12,turn:t+.5})};
   both(s=>{const k=s>0?0:2,j=s>0?1:3;
    kiosk(k,-14.6,Z,1,4,C.red,C.amber,'popcorn');kiosk(k,14.2,Z,1,4,C.blue,C.coral,'soda');kiosk(k,4.2,OZ,-1,3.6,C.teal,C.red,'dog');kiosk(j,0,OX,-1,4.8,C.coral,C.sky,'cone');
-   stack(k,-5,Z+3.4,C.violet,C.amber,C.teal,.3);big(k,9.6,OZ-1.5,'popcorn',1.5,.62);big(j,-6.6,X+2.6,'soda',1.6,.58);stack(j,8.6,OX-1.3,C.sky,C.coral,C.amber,.2);big(j,14.4,X+1.6,'popcorn',1.5,.62);
-   big(k,-16.9,OZ-1.4,'soda',1.6,.58);stack(k,.4,Z+1.2,C.red,C.sky,C.amber,.35);D(j,snack.dog(),4.7,0,X+1,0,1.7);K(j,4.7,0,X+1,2.6,1,.95);
+   stack(k,-5,OZ-.95,C.violet,C.amber,C.teal,.3);big(k,9.6,OZ-1,'popcorn',1.5,.62);big(j,-4.8,X+1.1,'soda',1.6,.58);stack(j,8.6,OX-1.3,C.sky,C.coral,C.amber,.2);big(j,14.4,X+1.6,'popcorn',1.5,.62);
+   big(k,-18.2,OZ-.95,'soda',1.6,.58);stack(k,.4,Z+1.2,C.red,C.sky,C.amber,.35);D(j,snack.dog(),4.7,0,X+1,0,1.7);K(j,4.7,0,X+1,2.6,1,.95);{const[x,z]=at(j,4.7,X+1);treats.push({x,y:1,z,r:1.4,kind:'dog'})}
    const barrel=(k,u,v,c)=>{const[x,z]=at(k,u,v);L.cyl(x,0,z,.55,1.15,plastic(c),{n:20});for(const y of[.12,.58,1.04])deco(mesh(torus(.55,.06,22).rotateX(PI/2),plastic(C.gold)),x,y,z)};barrel(k,18.8,Z+1,C.teal);barrel(k,17.7,Z+.8,C.amber);barrel(k,-19.4,Z+1.1,C.coral);barrel(j,-18.6,OX-.9,C.red);barrel(j,18.4,OX-.9,C.teal);barrel(j,19.6,OX-1.2,C.amber);
    B(k,-10,0,OZ-1,3,.5,.7,wood,{r:.08});B(j,-14.2,0,OX-1,3,1.15,.9,plastic(C.amber),{r:.2});B(j,-14.2,.42,OX-1,3.04,.3,.94,plastic(0xfff1d6),{r:.1,collide:false});
    // yard with the stair to the ring; the other yard has a pad and a fountain-sized football cup
    L.box(s*(IX+1.7),0,s*-(Z+1.05),2.8,R,2.1,paint(C.teal),{r:.1});L.stairs(s*(IX+9.1),0,s*-(Z+1.05),2.1,6,R,paint(C.amber),{ry:s*PI/2});
    for(const v of[Z+.35,OZ-.8])D(j,mesh(ball(.2,12),glow(0xffd890,1.6)),0,3.3,v>Z+1?X+.5:X+.5);
-   deco(group(mesh(lathe([[0,0],[.95,0],[.95,.3],[.55,.45],[.3,.7],[.25,1.1],[.7,1.5],[.95,2.3],[.98,2.5],[.86,2.5],[.6,1.7],[0,1.5]]),mat(C.gold,{rough:.25,metal:.85})),...[-1,1].map(q=>mesh(torus(.42,.09,20),mat(C.gold,{rough:.25,metal:.85}),q*1.12,1.95,0))),s*(IX+3.4),0,s*(Z+3.3),.6);pillar(s*(IX+3.4),s*(Z+3.3),.9,2.5);
+   deco(group(mesh(lathe([[0,0],[.95,0],[.95,.3],[.55,.45],[.3,.7],[.25,1.1],[.7,1.5],[.95,2.3],[.98,2.5],[.86,2.5],[.6,1.7],[0,1.5]]),mat(C.gold,{rough:.25,metal:.85})),...[-1,1].map(q=>mesh(torus(.42,.09,20),mat(C.gold,{rough:.25,metal:.85}),q*1.12,1.95,0))),s*(IX+3.4),0,s*(Z+3.3),.6);pillar(s*(IX+3.4),s*(Z+3.3),.9,2.5);treats.push({x:s*(IX+3.4),y:2.5,z:s*(Z+3.3),r:1.3,kind:'cup'});
    // lamps under the stands
-   for(const u of[-17,-10.2,-3.4,3.4,10.2,17])D(j,group(mesh(cyl(.05,.05,.5,6),plastic(C.navy),0,.45),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,X+3.6);
-   for(const u of[-16.5,-10.5,10.5,16.5])D(k,group(mesh(cyl(.05,.05,.5,6),plastic(C.navy),0,.45),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,Z+3.3)});
-  for(const s of[-1,1]){L.light(s*(X+3.2),3.4,0,0xffc27a,20,13);L.light(0,3,s*(Z+3.2),0xffc27a,20,13)}                 // warm light in the middle of each street
+   for(const u of[-17,-10.2,-3.4,3.4,10.2,17])D(j,group(mesh(cyl(.04,.04,1.25,6),plastic(C.navy),0,.82),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,X+3.6);
+   for(const u of[-16.5,-10.5,10.5,16.5])D(k,group(mesh(cyl(.04,.04,1.25,6),plastic(C.navy),0,.82),mesh(cyl(.12,.34,.2,14),plastic(C.navy),0,.2),mesh(ball(.2,12),glow(0xffd890,1.8))),u,4.1,Z+3.3)});
+  for(const s of[-1,1]){L.light(s*(X+1.9),3.9,0,0xffc98a,40,24);L.light(0,2.9,s*(Z+3.2),0xffc98a,34,20)}                 // warm light in the middle of each street
+  // strings of bulbs across the street and over the yards
+  const bulb=[glow(0xffd890,1.9),glow(0xffb06a,1.5),glow(0xfff1d6,1.7)],string=(a,b,n,dip)=>{const p=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-dip*4*t*(1-t),a[2]+(b[2]-a[2])*t],g=group(mesh(tube([0,.2,.4,.6,.8,1].map(p),.018,8),plastic(C.navy)));for(let i=1;i<n;i++){const[x,y,z]=p(i/n);g.add(mesh(ball(.1,6),bulb[i%3],x,y-.12,z),mesh(cyl(.045,.045,.09,6),plastic(C.navy),x,y-.02,z))}g.traverse(o=>o.castShadow=false);L.add(g)};
+  both(s=>{const k=s>0?0:2,j=s>0?1:3,go=(k,u,v0,v1)=>{const[x,z]=at(k,u,v0),[X1,Z1]=at(k,u,v1);string([x,4.1,z],[X1,4.7,Z1],7,.35)};for(const u of[-13.6,-6.8,0,6.8,13.6])go(j,u,X+.1,OX);for(const u of[-19,-13.6,-7.9,7.9,13.6,19])go(k,u,Z+.1,OZ);
+   for(const q of[-1,1]){if(q===s)string([s*X,3.4,q*Z],[s*OX,4.8,q*OZ],9,.3);string([s*OX,4.8,q*(Z-.5)],[s*(X-1),4.8,q*OZ],9,.5)}});
   const wide=1.5;L.sharp=[[-OX-wide,Z,OX+wide,OZ+wide],[-OX-wide,-OZ-wide,OX+wide,-Z],[X,-Z,OX+wide,Z],[-OX-wide,-Z,-X,Z]];          // the lens keeps the stands sharp although nobody walks there
   crowd?.(L,seats,{colors:[C.red,C.blue,C.amber,C.teal,C.pink,C.violet]});
   let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
   // ---- scoreboard: real scores, redrawn only when something happens
   const cv=document.createElement('canvas');cv.width=1024;cv.height=512;const g=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
   redraw=()=>{g.fillStyle='#1d2740';g.fillRect(0,0,1024,512);g.fillStyle='#2a3658';for(let y=16;y<512;y+=32)for(let x=16;x<1024;x+=32){g.beginPath();g.arc(x,y,5,0,7);g.fill()}g.textAlign='center';g.textBaseline='middle';
+    if(goal){g.fillStyle='#ffb52e';g.font='230px "Lilita One",sans-serif';g.fillText('GOAL!',512,215);g.fillStyle='#fff8ea';g.font='84px "Lilita One",sans-serif';g.fillText(goal,512,400);tex.needsUpdate=true;return}
     const A=(G.mode==='rounds'&&G.actors?.length?[...G.actors].sort((a,b)=>b.kos-a.kos).slice(0,4):[]);
     if(!A.length){g.fillStyle='#ffb52e';g.font='150px "Lilita One",sans-serif';g.fillText('TOYBOX',512,170);g.fillStyle='#fff1d6';g.font='110px "Lilita One",sans-serif';g.fillText('STADIUM',512,335)}
     else A.forEach((a,i)=>{const y=70+i*124;g.fillStyle='#'+(a.team>>>0).toString(16).padStart(6,'0');g.beginPath();g.roundRect(40,y-48,944,100,26);g.fill();g.fillStyle='#fff8ea';g.font='76px "Lilita One",sans-serif';g.textAlign='left';g.fillText(String(a.name||a.teamName||'').slice(0,14),80,y+4);g.textAlign='right';g.fillText(String(a.kos|0),944,y+4)});tex.needsUpdate=true};redraw();
   const sm=new THREE.MeshStandardMaterial({map:tex,emissiveMap:tex,emissive:0xffffff,emissiveIntensity:.75,roughness:.5}),sb=group(mesh(rbox(12.6,7,1,.35),plastic(C.navy)),mesh(new THREE.PlaneGeometry(11.4,5.7),sm,0,0,.52),mesh(rbox(12.9,.7,1.3,.3),plastic(C.amber),0,3.5,0),mesh(rbox(12.9,.6,1.3,.28),plastic(C.amber),0,-3.4,0),mesh(extrude(star(1.5,.72),.4,.12),plastic(C.gold),0,4.9,.1));
   for(const q of[-1,1]){sb.add(mesh(rbox(1,14.6,1,.2),paint(C.red),q*5,-7.8,-.4));for(let i=0;i<5;i++)sb.add(mesh(ball(.28,14),glow(0xffd06a,1.8),q*6.05,-2.5+i*1.25,.6))}deco(sb,0,14.6,-(BK+1.2));
+  // ---- toys that answer
+  toys.push({hit(p,k){for(const t of treats){if(Math.hypot(p.x-t.x,p.z-t.z)>t.r+k||p.y>t.y+.6+k||(t.small&&p.y<.9-k)||G.time-(t.t??-9)<.12)continue;t.t=G.time;treat[t.kind]({x:t.x,y:t.y,z:t.z})}}});
+  {const I=new THREE.InstancedMesh(extrude(star(.55,.27),.05,.02),matte(0xfff1d6).clone(),marks.length),M=new THREE.Matrix4(),R=new THREE.Matrix4(),st=marks.map(([k,u,y,v,s,yard])=>{const[x,z]=at(k,u,v);return{x,y,z,s,yard,ry:k*PI/2+PI,w:0,a:0,t:-99}}),set=(q,i)=>{const c=q.s*(1+Math.min(.22,q.w*.016));M.makeRotationY(q.ry).setPosition(q.x,q.y,q.z);M.multiply(R.makeRotationZ(q.a)).scale(new THREE.Vector3(c,c,c));I.setMatrixAt(i,M)};
+   st.forEach(set);I.receiveShadow=true;I.computeBoundingSphere();let busy=false,run=0,last=-9;
+   L.live(I,(t,dt)=>{if(!busy)return;busy=false;st.forEach((q,i)=>{if(!q.w)return;q.a+=q.w*dt;q.w*=Math.exp(-dt*1.5);if(q.w<.5){q.w=0;q.a=0}else busy=true;set(q,i)});I.instanceMatrix.needsUpdate=true});
+   toys.push({hit(p,k){for(const q of st){if(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)>q.s*.62+.2+k||G.time-q.t<.15)continue;q.t=G.time;q.w=17;busy=true;run=G.time-last<3?Math.min(run+1,9):0;last=G.time;const f=523*Math.pow(2,[0,2,4,7,9,12,14,16,19,21][run]/12);sound(q,v=>v.tone({f,t:.7,g:.3}).tone({f:f*2.76,t:.25,g:.12}).noise({f:2600,t:.02,g:.3}));pop({pos:{x:q.x*.985,y:q.y,z:q.z*.985},n:5,kind:'star',colors:[0xffd23e,0xfff1d6],size:.15,speed:4,spread:1,life:.6,gravity:6,glow:1.5});
+     if(q.yard!=null&&st.every(o=>o.yard!==q.yard||G.time-o.t<14)){for(const o of st)if(o.yard===q.yard){o.w=26;o.t=G.time-20;party({x:o.x*.97,y:o.y,z:o.z*.97},14)}fans?.tell('clap',1.1,q,{dur:4});sound(q,v=>[523,659,784,1047].forEach((f,i)=>v.tone({type:'triangle',f,t:i>2?.8:.16,g:.35,delay:i*.11})))}}}})}      // every star of one wall within 14 s: fanfare
+  // the football: roll into it, shoot it, stab it, blast it. Over the goal line it counts
+  {const r=.52,o=new THREE.Vector3(0,r,3.7),p=o.clone(),v=new THREE.Vector3(),d=new THREE.Vector3(),ax=new THREE.Vector3(),N=new THREE.Group(),late=[];let by=null,idle=0,back=0,still=true,heard=-9;
+   {const ic=new THREE.IcosahedronGeometry(1,0).attributes.position,seen=new Set();N.add(mesh(ball(r,28),plastic(0xfff6e6)));const m=mat(C.red,{rough:.4});for(let i=0;i<ic.count;i++){d.fromBufferAttribute(ic,i).normalize();const k=d.toArray().map(q=>q.toFixed(1)).join();if(seen.has(k))continue;seen.add(k);const c=mesh(new THREE.SphereGeometry(r*1.018,5,2,0,PI*2,0,.36),m);c.quaternion.setFromUnitVectors(ax.set(0,1,0),d);N.add(c)}}
+   const B=bake(N);B.position.copy(p);
+   const kick=(x,y,z,a)=>{v.x+=x;v.y+=y;v.z+=z;const l=v.length();if(l>24)v.multiplyScalar(24/l);by=a||by;still=false;idle=0;if(G.time-heard<.12)return;heard=G.time;sound(p,q=>q.thump(.7,150,.12).noise({type:'lowpass',f:1400,t:.05,g:.5}))},home0=()=>{pop({pos:p.clone(),n:8,kind:'puff',colors:[0xffffff],size:.4,speed:2,spread:1,life:.5});p.set(0,5.6,3.7);v.set(0,0,0);still=false;idle=back=0;by=null};
+   toys.push({hit(q,k,e){if(!k||back)return;const l=Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);if(l>k+r)return;const f=17*(1-l/(k+r)*.6)/(l||1);kick((p.x-q.x)*f,5,(p.z-q.z)*f,e.a)},
+    shot(e){if(back||!e.dir||!e.pos)return;d.subVectors(p,e.pos);const t=d.dot(e.dir);if(t<0||t>60||d.lengthSq()-t*t>(r+.12)**2)return;const pr=e.def?.proj||{};if(G.world?.los&&!G.world.los(e.pos,p))return;if(late.length<6)late.push({t:pr.kind==='hitscan'||!pr.speed?.02:t/pr.speed,x:e.dir.x,z:e.dir.z,f:Math.min(13,4+(e.def?.damage||20)*(e.def?.pellets||1)*.09),a:e.a})},
+    swing(a){if(!a||back)return;const x=p.x-a.pos.x,z=p.z-a.pos.z,l=Math.hypot(x,z),fx=-Math.sin(a.yaw),fz=-Math.cos(a.yaw);if(l<2.5&&Math.abs(p.y-a.pos.y)<2&&x*fx+z*fz>0)kick(fx*17,4.5+Math.max(0,a.pitch||0)*8,fz*17,a)}});
+   L.live(B,(t,dt)=>{dt=Math.min(dt||0,.05);if(!dt||!G.world)return;if(back){back-=dt;if(back<=0){goal=null;redraw();home0()}}
+    for(let i=late.length-1;i>=0;i--){const k=late[i];if((k.t-=dt)<=0){late.splice(i,1);if(!back)kick(k.x*k.f,2.2+k.f*.16,k.z*k.f,k.a)}}
+    if(!back)for(const a of G.actors){if(!a.alive)continue;const x=p.x-a.pos.x,z=p.z-a.pos.z,l=Math.hypot(x,z),m=r+(a.radius||.4);if(l>m||p.y-r>a.pos.y+(a.height||1.6)||p.y+r<a.pos.y)continue;const nx=l?x/l:1,nz=l?z/l:0,s=a.vel.x*nx+a.vel.z*nz-(v.x*nx+v.z*nz);p.x=a.pos.x+nx*m;p.z=a.pos.z+nz*m;if(s>.3)kick(nx*s*1.35,Math.min(4,s*.22),nz*s*1.35,a)}
+    if(still){if((idle+=dt)>14&&(Math.abs(p.x)>IX-.8||Math.abs(p.z)>IZ-.8||p.y>1.5))home0();B.position.copy(p);return}
+    v.y-=15.7*dt;const sp=v.length();if(sp>.01){d.copy(v).divideScalar(sp);const h=G.world.ray(p,d,sp*dt+r);if(h){const k=v.dot(h.normal);if(k<0){v.addScaledVector(h.normal,-1.62*k);if(k<-3)sound(p,q=>q.thump(Math.min(.5,-k*.04),170,.09))}}}
+    const x0=p.x;p.addScaledVector(v,dt);const y=G.world.ground(p.x,p.y+.25,p.z);if(y!=null&&p.y<y+r){p.y=y+r;if(v.y<0)v.y=v.y<-1.6?-v.y*.6:0;const f=Math.exp(-dt*.95);v.x*=f;v.z*=f;if(Math.hypot(v.x,v.z)<.12&&!v.y){v.set(0,0,0);still=true}}else if(y==null&&p.y<-3)home0();
+    const g=Math.hypot(v.x,v.z);if(g>.05)B.rotateOnWorldAxis(ax.set(v.z/g,0,-v.x/g),g*dt/r);B.position.copy(p);
+    if(!back&&Math.abs(x0)<=IX&&Math.abs(p.x)>IX-.05&&Math.abs(p.z)<2.5&&p.y<2.7){back=3.6;const a=by;goal=String(a?.name||'What a shot').slice(0,16);redraw();for(const q of[-2.2,0,2.2])party({x:Math.sign(p.x)*(IX-1),y:1.4,z:q},22);fans?.tell('cheer',1.6,p,{a,dur:4});
+     sound(p,q=>{for(const f of[220,277,330])q.tone({type:'sawtooth',f,t:.9,g:.16,lp:1500})});if(a){if(a.isMe)bus.emit('notice',{a,text:'Goal!',sub:'The whole stadium saw it',color:'#ffb52e'});if(a.alive&&a.hp<a.maxHp){const n=Math.min(30,a.maxHp-a.hp);a.hp+=n;bus.emit('heal',{a,amount:n})}}}})}
   // ---- flags on the rim: one shared cloth, waved once a frame
   const rim=(n,s,y)=>n<8?[(n<4?-1:1)*(8.6+n%4*3.6),y,s*(OZ+.3),0]:[s*(OX+.3),y,-17.5+(n-8)*7,0],fg=new THREE.PlaneGeometry(2.2,1.2,10,3).translate(1.15,0,0),fp=fg.attributes.position,base=fp.array.slice();[C.red,C.amber,C.blue,C.teal].forEach((c,i)=>{const l=[];for(let k=i;k<28;k+=4){const n=k%14,s=k<14?-1:1;l.push(rim(n,s,12.9))}
    const I=new THREE.InstancedMesh(fg,mat(c,{rough:.75}).clone(),l.length);I.material.side=THREE.DoubleSide;l.forEach((p,j)=>I.setMatrixAt(j,new THREE.Matrix4().makeTranslation(...p.slice(0,3))));I.computeBoundingSphere();L.live(I);if(!i)L.scatter(group(mesh(cyl(.07,.09,4,8),cream,0,2),mesh(ball(.16,10),plastic(C.gold),0,4.05)),Array.from({length:28},(_,k)=>{const n=k%14,s=k<14?-1:1;return rim(n,s,9.5)}))});
@@ -194,6 +236,7 @@ export default {id:'Stadium',name:'Toybox Stadium',blurb:'Sprint the ring. Raid 
    spawn(s*-14.6,0,s*13.9,s*-2,s*13.6);spawn(s*9.6,0,s*-13.4,s*-4,s*-10);spawn(s*13.8,0,s*-8,0,0);
    spawn(s*-(IX+1.8),R,s*-10.5,s*-(IX+1.8),s*4);spawn(s*-(IX+1.8),R,s*(IZ+1.5),s*-8,s*18);spawn(s*13,R,s*-(IZ+3.3),0,s*-(IZ+2));spawn(s*-11,R,s*-4,s*-4,0);spawn(0,T,s*-12,0,0);
    sp(k,-12.2,0,Z+3.4,0,Z+3);sp(k,17.6,0,Z+3.4,0,Z+3);sp(j,10.6,0,X+3,0,X+2);sp(j,-11,0,X+3,0,X+2);sp(k,-1.6,T,OZ+1.4,0,0);
-   {const[x,z]=at(k,2.2,OZ+1.5);L.shrine(x,T,z,s>0?0:PI)}{const[x,z]=at(j,-3.4,X+2.6);L.shrine(x,0,z,s*PI/2)}L.health(s*-(IX+2.2),0,s*-8.8);L.health(s*-(X-2.4),T,0)});
+   {const[x,z]=at(k,2.2,OZ+1.5);L.shrine(x,T,z,s>0?0:PI)}L.shrine(s*(X+3.3),0,s*-(Z+3.95),s*PI/2);L.health(s*(X+.9),0,s*(OZ-.95));                                 // the corner yards: a box beside the stair, a tin between cup and pad
+   L.health(s*-(X-2.4),T,0)});
   L.shrine(0,0,0);L.health(0,T,0);
  }};

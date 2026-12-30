@@ -2,14 +2,18 @@
 // Two rules worth knowing: the gun in your hand is yours, also after a knockout; and a mode with its own file (modes.js) gets a `ctx` (contextOf below) and makes its own rules.
 // What one person should read goes out as notice{a:that person,…}; a notice without `a` is for the whole room and never says "you" when several people sit here.
 import {Vector3} from 'three';
-import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {seatOf,home} from './seats.js';import {modeOf} from './modes.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';import {PRESETS,randomLook,sanitize,lookKey} from '../characters/look.js';
+import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {seatOf,home} from './seats.js';import {modeOf} from './modes.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';import {PRESETS,RACE_IDS,randomLook,sanitize,lookKey,charOf,hexOf} from '../characters/look.js';
 const M={};                                                          // the other game modules, loaded softly: a broken one must not stop the match
 const FILES={stats:'./stats.js',combat:'./combat.js',bot:'./bot.js',puppet:'./puppet.js',fair:'./fair.js'};
 /** Team colours, strongest contrasts first. startMatch({team}) takes an index into this list or a hex colour. */
 export const TEAMS=[['RED',0xef4b3f],['BLUE',0x2f8bff],['YELLOW',0xffc629],['GREEN',0x3fb950],['PURPLE',0x9a5bd6],['ORANGE',0xff8a2b],['PINK',0xff78b4],['TEAL',0x19bdb4]].map(([name,c])=>({name,c}));
-const CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
-/** A random person whose name nobody else has yet. */
-const rival=list=>{let l;for(let i=0;i<9;i++){l=randomLook();if(!list.some(a=>a.name===l.name))break}return l};
+const CHARS=RACE_IDS.filter(r=>r!=='human').map(race=>charOf({race}));
+/** How easily two toys are mixed up on the run: clothes and hats count most. */
+const alike=(p,q)=>(p.top===q.top?2.2:0)+(p.hat!=='none'&&p.hat===q.hat?3:0)+(p.glasses!=='none'&&p.glasses===q.glasses?1.5:0)+(p.extra!=='none'&&p.extra===q.extra?.7:0)+(p.bottom===q.bottom&&p.bottomColor===q.bottomColor?1:0)+(p.build===q.build?.5:0)+(p.race===q.race?(p.coat?p.coat===q.coat?4:0:(p.skin===q.skin?.8:0)+(p.hair===q.hair?1.5:0)):0);
+/** A new face for a rival: {name,char,look}. wild = an animal (of a race nobody here has yet, as long as there is one), otherwise a person. Somebody from the ready-made ones or a stranger, whoever looks least like those already here; no name and no look twice. */
+export function stranger(here,team,wild){const L=here.map(a=>a.look).filter(Boolean),names=new Set(here.map(a=>a.name)),keys=new Set(L.map(lookKey)),free=RACE_IDS.filter(r=>r!=='human'&&!L.some(l=>l.race===r)),race=wild?pick(free.length?free:RACE_IDS.filter(r=>r!=='human')):'human',known=Math.random()<.5?1.5:0;let best=null,low=1e9;
+ for(const l of[...PRESETS.filter(p=>p.race===race),...Array.from({length:6},()=>randomLook(undefined,race))]){if(names.has(l.name)||keys.has(lookKey(l)))continue;let w=Math.random()*2.5-(PRESETS.includes(l)?known:0);for(const q of L)w+=alike(l,q);if(wild&&gap(hexOf(l,'coat'),team)<130)w+=2;/* a red fox in a red shirt is one red blob from far away */if(w<low){low=w;best=l}}
+ best||=randomLook(undefined,race);return{name:best.name,char:G.chars?.Person?'Person':charOf(best),look:best}}
 const NAMES={Bear:'Bruno',Cat:'Mochi',Bunny:'Clover',Fox:'Ziggy',Panda:'Dumpling',Frog:'Gus',Duck:'Admiral',Croc:'Chomps'};
 const START='PewPistol',SILLY=new Set(['BananaBlaster','PopcornSMG','GumballCannon','PirateCannon','Sticky','Ripper']);
 const PRACTICE=['PewPistol','AssaultRifle','PumpShotgun','RocketLauncher','Longshot','Minigun','RayGun','Vortex','WarHammer'];   // keys 1-9; the wheel reaches the rest
@@ -17,7 +21,7 @@ const PRACTICE=['PewPistol','AssaultRifle','PumpShotgun','RocketLauncher','Longs
 const T={BEAT:.8,LEAD:.6,RESPAWN:3,PRACTICE:.8,DRAFT_IN:.7,AUTO:12,SOONEST:2.2,AFTER_PICK:.45,PROTECT:1.5,END_WAIT:2,CREDIT:5,CHAIN:4};
 // Each animal has a taste in cards, so a rival's build has a character you can learn.
 const TASTE={Bear:['Giant','Beefy','Juggernaut','BrassKnuckles','Haymaker','Thorns'],Cat:['Backstab','GhostDash','DashMaster','QuickJab','Parry','Bloodthirst'],Bunny:['SpringLegs','DoubleJump','FeatherFall','GoombaStomp','SkyHunter','Tiny'],Fox:['WallRunner','SpeedDemon','SlideBoost','FastFeet','LuckyDraw','Homing'],
- Panda:['BubbleShield','LongGuard','HealingGuard','EchoGuard','VacuumGuard','ThickSkin'],Frog:['Bouncy','Ricochet','ToxicRounds','GroundSlam','Jetpack','DoubleJump'],Duck:['BuddyDrone','ExplosiveRounds','Deadeye','RadiantGuard','Marksman','ChainLightning'],Croc:['Rampage','Vampire','GlassCannon','Overdrive','BigBullets','HeavyHitter']};
+ Panda:['BubbleShield','LongGuard','HealingGuard','EchoGuard','VacuumGuard','ThickSkin'],Frog:['Bouncy','Ricochet','ToxicRounds','GroundSlam','Jetpack','DoubleJump'],Duck:['BuddyDrone','ExplosiveRounds','Deadeye','RadiantGuard','Marksman','ChainLightning'],Croc:['Rampage','Vampire','GlassCannon','Overdrive','BigBullets','HeavyHitter'],Dog:['Scavenger','BullRush','SecondWind','Adrenaline','FastFeet','FreshMag']};
 const v1=new Vector3(),v2=new Vector3(),v3=new Vector3();
 const gap=(a,b)=>Math.abs((a>>16)-(b>>16))+Math.abs((a>>8&255)-(b>>8&255))+Math.abs((a&255)-(b&255));
 const rounds=()=>G.mode==='rounds',solo=()=>G.seats.length<2,race=()=>rounds()||G.match?.target>0;      // race: there is something to win, so lead changes are news
@@ -43,11 +47,10 @@ export async function startMatch(o={}){
   let c=s.char||(first?o.char:null),look=s.char?s.look:first?o.look:null;if(!known(c))c=first?'Bear':chars.pop()||pick(CHARS);
   let col=first&&o.team!=null?(o.team>7?o.team:(TEAMS[o.team]||TEAMS[0]).c):s.team,t=near(col);
   if(!teams.includes(t)){t=teams[0];col=t.c}drop(teams,t);s.team=col;                                               // the menu's shades differ a little: no rival may get your green
-  const a=makeActor({isMe:true,name:s.name||first&&o.name||(alone?'You':'Player '+(s.i+1)),char:c,look:c==='Person'?sanitize(look):undefined,team:col,teamName:t.name});s.actor=a;list.push(a)}
- // then the rivals: every animal and every colour appears once, and every second one is a person: a familiar face or somebody nobody has met
- const twins=new Set(list.map(a=>a.look&&lookKey(a.look))),crowd=shuffle(PRESETS.filter(p=>!twins.has(lookKey(p))&&!list.some(a=>a.name===p.name))),odd=Math.random()<.5?1:0;
- const cast=chars.length?chars.slice():CHARS;
- for(let i=0;i<n;i++){const c=cast[i%cast.length],t=teams[i%teams.length],look=G.chars?.Person&&i%2===odd?(Math.random()<.5&&crowd.length?crowd.pop():rival(list)):null;list.push(makeActor({name:look?look.name:G.chars?.[c]?.name||NAMES[c],char:look?'Person':c,look:look||undefined,team:t.c,teamName:t.name}))}
+  const a=makeActor({isMe:true,name:s.name||first&&o.name||(alone?'You':'Player '+(s.i+1)),char:G.chars?.Person?'Person':c,look:sanitize(M.puppet?.dressed?.(c,look)||look),team:col,teamName:t.name});s.actor=a;list.push(a)}
+ // then the rivals: every colour once, people and animals in turn, everybody dressed differently
+ const odd=Math.random()<.5?1:0;for(let i=0;i<n;i++){const t=teams[i%teams.length];list.push(makeActor({...stranger(list,t.c,i%2!==odd),team:t.c,teamName:t.name}))}
+ for(const a of list)await M.puppet?.knit?.(a);                       // sewn one by one with a breath in between, so the loading picture keeps moving
  for(const a of list)enlist(a);
  G.actors.length=0;G.actors.push(...list);home();
  for(const a of list){place(a,true);revive(a,true)}
@@ -83,7 +86,7 @@ const contextOf=mt=>({match:mt,mods:M,seatOf,
  /** Put a gun in its hands; it stays its gun after a knockout. */
  arm(a,id){a.gun=id;try{M.combat?.giveWeapon?.(a,id)}catch(e){console.error('giveWeapon',e)}},
  /** One more toy with a brain: {name,char,look,team,at,gun,difficulty, bot:false for one you steer yourself}. */
- add(o={}){const a=makeActor({name:o.name||NAMES[o.char]||'Bruno',char:o.char||'Bear',look:o.look,team:o.team??TEAMS[0].c,teamName:near(o.team??TEAMS[0].c).name});if(o.gun)a.gun=o.gun;enlist(a);a._armed=1;G.actors.push(a);sew(a);if(o.bot!==false)a.bot=brain(a,o.difficulty);if(G.phase==='countdown')hold(a);this.revive(a,{at:o.at});return a},
+ add(o={}){const c=o.char||'Bear',look=M.puppet?.dressed?.(c,o.look)||o.look,a=makeActor({name:o.name||look?.name||NAMES[c]||'Bruno',char:look&&G.chars?.Person?'Person':c,look,team:o.team??TEAMS[0].c,teamName:near(o.team??TEAMS[0].c).name});if(o.gun)a.gun=o.gun;enlist(a);a._armed=1;G.actors.push(a);sew(a);if(o.bot!==false)a.bot=brain(a,o.difficulty);if(G.phase==='countdown')hold(a);this.revive(a,{at:o.at});return a},
  remove:dismiss,
  bot:brain,
  /** The end: {winner, wait:s before the podium}. Standings, photo and results follow as in every mode. */
@@ -159,7 +162,7 @@ const gunOf=id=>WEAPONS[id]?id:M.stats?.cardById?.(id)?.weapon||null;
 function addCard(a,id){const g=gunOf(id);if(g&&WEAPONS[g]){a.gun=g;if(a.alive)arm(a)}else a.cards.push(id)}
 
 /** Which card a bot takes: rarity first, then its own taste, then what fits its state. */
-export function taste(a,hand){const like=TASTE[a.char]||[],held=WEAPONS[a.gun]?.tier||0,low=a.maxHp<90;let best=hand[0],top=-1;
+export function taste(a,hand){const like=TASTE[a.look?charOf(a.look):a.char]||[],held=WEAPONS[a.gun]?.tier||0,low=a.maxHp<90;let best=hand[0],top=-1;
  for(const id of hand){const c=M.stats?.cardById?.(id)||{},g=gunOf(id);let w=g?(((WEAPONS[g]?.tier||0)-held)*1.6+(held===0?2:.4)):({common:1.6,rare:2.6,epic:3.6}[c.rarity]||1.5);
   if(like.includes(id))w+=2.4;if(low&&(id==='GlassCannon'||id==='Tiny'))w-=2.5;
   if(id==='Giant'&&a.cards.includes('Tiny')||id==='Tiny'&&a.cards.includes('Giant'))w-=3;

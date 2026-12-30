@@ -1,7 +1,7 @@
 // The menu's world: a small stone island floating in a blue sky with soft white clouds. One to six toys stand on it, each on a round pedestal in their colour.
 // Everything is built, compiled and drawn once before the first picture is shown (prepare / ready). Own scene and post pass, drawn through G.renderer.
 import {THREE,C,mesh,rbox,cyl,ball,torus,lathe,extrude,star,bake,canvasTex} from '../kit.js';
-import * as kit from '../kit.js';import {bus,clamp,damp,rand,pick,rng,TAU,Spring,smooth} from '../util.js';import {G} from '../game/state.js';import {playFn} from '../audio.js';import {softToy} from '../game/puppet.js';
+import * as kit from '../kit.js';import {bus,clamp,damp,rand,pick,rng,TAU,Spring,smooth} from '../util.js';import {G} from '../game/state.js';import {playFn} from '../audio.js';import {softToy} from '../game/puppet.js';import {defaultOf} from '../characters/look.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),{sin,cos,PI,abs,max,min,hypot,sqrt,exp}=Math,DECK=-.25,R0=1.4,GRAV=15.7;
 const lin=h=>new THREE.Color(h),M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler(),P=V(),D=V(),col=new THREE.Color();
 
@@ -124,16 +124,18 @@ function puff(k,n,pos,{speed=1.4,up=.6,size=.1,life=.6,g=0,colors=[0xffffff],fla
 function stepFx(dt){for(const m of S.fx){let live=false;for(let i=0;i<48;i++){const p=m.p[i];if(p.l<=0&&!p.s)continue;live=true;p.l-=dt;if(p.l<=0){p.s=0;m.setMatrixAt(i,M4.makeScale(0,0,0));continue}const q=p.l/p.t;p.v.y-=p.g*dt;p.v.multiplyScalar(exp(-dt*(p.g?.8:3.5)));p.p.addScaledVector(p.v,dt);const s=p.s*(p.g?min(1,q*3):sin(min(1,(1-q)*3+.25)*PI/2)*min(1,q*2.2));m.setMatrixAt(i,M4.compose(p.p,Q.setFromEuler(E.set(p.g?p.r*.3:0,p.g?p.r+(1-q)*5:0,p.r+(1-q)*4)),D.set(s,s,s)))}if(live)m.instanceMatrix.needsUpdate=true}}
 
 /* ---------- the people ---------- */
+/** What kind of creature: the race of the look, or the old character id. */
+const kind=w=>w.look?.race||w.char;
 const keyOf=w=>w.char+'|'+w.team+'|'+(w.look?JSON.stringify(w.look):'');
 /** One person on the island. slot = place in the band photo, i = number of the seat. */
 function person(i){return{i,slot:0,want:null,key:'',toy:null,how:'',dirty:0,x:0,z:0,h:0,tx:0,tz:0,th:0,rise:new Spring(170,13),y:0,vy:0,fall:false,hopUp:false,squash:new Spring(260,13,1),yaw:0,spin:0,stay:false,act:{name:'',t:0,d:1},
  lx:0,ly:0,look:null,lookT:0,waveIn:rand(3,7),blink:rand(1,3),shut:0,clicks:0,seed:i*1.73+.4,bye:-1,root:new THREE.Group(),hold:new THREE.Group()}}
 const who=s=>{const i=typeof s==='number'?s:s&&typeof s==='object'?s.i??0:0;return folk.find(f=>f.i===i&&f.bye<0)||null},here=()=>folk.filter(f=>f.bye<0);
 function make(w){let b=null;try{b=softToy({char:w.char,team:w.team,look:w.look||undefined})}catch(e){console.warn('soft toy',e)}if(!b){const c=G.chars?.[w.char]||Object.values(G.chars||{})[0];if(!c)return null;b=c.build({team:w.team,look:w.look||undefined,kit})}
- b.root.updateMatrixWorld(true);b.root.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false}});b.root.rotation.y=0;const t={root:b.root,parts:b.parts,wob:b.wob,free:b.dispose,char:w.char,rest:{}};
+ b.root.updateMatrixWorld(true);b.root.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false}});b.root.rotation.y=0;const t={root:b.root,parts:b.parts,wob:b.wob,free:b.dispose,kind:kind(w),rest:{}};
  t.top=new THREE.Box3().setFromObject(b.root).max.y;t.neck=b.parts.head.getWorldPosition(V()).y;for(const k of['armL','armR','head','body','hips','tail','earL','earR','legL','legR'])if(b.parts[k])t.rest[k]={r:b.parts[k].rotation.clone(),p:b.parts[k].position.clone()};return t}
 /** Dress this person as wanted. The same creature answers the change, another one drops in. */
-function dress(f){const w=f.want,was=f.toy,t=make(w);f.dirty=0;f.key=keyOf(w);if(!t)return;const same=was&&was.char===w.char;if(was){was.root.removeFromParent();was.free?.()}f.toy=t;f.hold.add(t.root);if(f.slot===0)S.flagM.color.set(w.team);
+function dress(f){const w=f.want,was=f.toy,t=make(w);f.dirty=0;f.key=keyOf(w);if(!t)return;const same=was&&was.kind===kind(w);if(was){was.root.removeFromParent();was.free?.()}f.toy=t;f.hold.add(t.root);if(f.slot===0)S.flagM.color.set(w.team);
  if(!was)return;if(same)react(f.how||'colour',f);else{act(f,'');puff(0,12,at(f,.8),{speed:1.6,up:.3,size:.17,life:.6});fromSky(f,1.5)}f.how=''}
 const at=(f,y)=>P.set(f.x,f.root.position.y+y,f.z+.15);
 function fromSky(f,y){f.y=y;f.vy=0;f.fall=true;f.hopUp=false;f.shut=.25;f.yaw=f.spin=0}
@@ -153,7 +155,7 @@ function welcome(f){f.rise.set(0);f.rise.target=1;fromSky(f,3.1);f.wait=.18;noti
 function gone(f){const k=folk.indexOf(f);if(k>=0)folk.splice(k,1);f.toy?.free?.();f.root.removeFromParent()}
 /** The old way in, for one person: choose the toy of seat (default player 1). */
 export function setToy(char,team,look=null,how='',seat=0){const i=seat?.i??(+seat||0),f=who(i),me={i,char,team,look};setPeople([...here().filter(o=>o!==f).map(o=>({i:o.i,...o.want})),me].sort((a,b)=>a.i-b.i),how,i)}
-/** The dressing room: focus('face'|'chest'|'legs'|'feet'|'body'|'all', seat). One person dressing: the camera glides there. Several at once: it stays with the group. (true or nothing = player 1.) */
+/** The dressing room: focus('face'|'chest'|'legs'|'feet'|'body'|'back' (turned round, for tails)|'all', seat). One person dressing: the camera glides there. Several at once: it stays with the group. (true or nothing = player 1.) */
 export function focus(p='all',s=0){const f=who(typeof s==='boolean'?0:s);if(p==='all'){if(typeof s==='boolean'||s==null)foc.clear();else foc.delete(f?.i);for(const o of folk)o.stay=false}else if(f){foc.set(f.i,p);f.stay=false}}
 export function rename(){}                                                             // the brass plate is gone; names are on the menu's own tags
 /** How a toy answers a change of clothes: every kind of thing feels different to put on. */
@@ -202,7 +204,7 @@ function stepPerson(f,dt){f.x=damp(f.x,f.tx,5,dt);f.z=damp(f.z,f.tz,5,dt);f.h=da
  if(f.bye>=0){const b=f.bye+=dt;if(b>.95&&!f.jumped){f.jumped=true;const s=f.x||rand(-1,1);D.set(Math.sign(s)*.9,0,.55).normalize();f.out=[D.x*2.7,D.z*1.9];f.vy=4.3;f.y=.01;f.fall=true;act(f,'spin',2);f.spin=6;f.squash.kick(4);f.rise.target=0}
   if(f.jumped){f.vy-=GRAV*.72*dt;f.y+=f.vy*dt;f.hold.position.x+=f.out[0]*dt*isle.k.x*.8;f.hold.position.z+=f.out[1]*dt*isle.k.x*.8;if(f.y<-1.75){f.root.updateMatrixWorld();f.hold.getWorldPosition(P);puff(0,20,P,{speed:1.7,up:.5,size:.24,life:.9});poof();gone(f);return}}}
  else if(f.fall){f.vy-=GRAV*dt;f.y+=f.vy*dt;if(f.y<=0){const v=-f.vy;f.y=0;f.vy=0;f.fall=false;f.squash.kick(-v*1.9);isle.dip.kick(-v*.085);isle.tilt.kick(-f.x*v*.012);puff(0,12,at(f,.05).setZ(f.z),{speed:1.9,up:0,size:.11,life:.55,flat:1});thud(f,min(1,v/5))}}
- f.squash.target=1+(f.fall?clamp(abs(f.vy)*.022,0,.12):0);f.squash.update(dt);if(drag.who!==f){f.yaw+=f.spin*dt;f.spin*=exp(-3*dt);if(abs(f.spin)<4&&!f.stay&&f.bye<0){const y=wrap(f.yaw);f.yaw=y-y*(1-exp(-2.4*dt))}}
+ f.squash.target=1+(f.fall?clamp(abs(f.vy)*.022,0,.12):0);f.squash.update(dt);if(drag.who!==f){f.yaw+=f.spin*dt;f.spin*=exp(-3*dt);if(abs(f.spin)<4&&!f.stay&&f.bye<0){const r=foc.get(f.i)==='back'?2.55:0,y=wrap(f.yaw-r);f.yaw=r+y*exp(-(r?5:2.4)*dt)}}
  f.hold.rotation.y=PI+f.yaw-.13*f.x-(here().length<2?.14:0);const s=clamp(f.squash.x,.6,1.4),w=1/sqrt(s);f.hold.position.y=f.y;f.hold.scale.set(w,s,w);f.root.position.set(f.x,DECK+(.25+f.h)*clamp(f.rise.x,0,1.3)-(f.rise.x<.5&&f.bye<0?.0:0),f.z);
  if((f.waveIn-=dt)<0&&!f.act.name&&f.bye<0){f.waveIn=rand(9,17)+here().length*4;act(f,'wave',1.6)}if(f.toy)pose(f,dt)}
 /** Pedestals, their colours and the soft shadows under feet. */
@@ -230,7 +232,7 @@ function keepPace(dt){if(self.__hold||pace.lock)return;if(pace.skip>0){pace.skip
 /** Build everything, compile it on the driver's own threads, draw it once out of sight. Call it behind the boot picture (enterStage does it too). Needs G.renderer and G.chars. */
 export function prepare(){return made||=(async()=>{const r=G.renderer;const t0=performance.now(),lap=n=>{info[n]=Math.round(performance.now()-t0)};if(!S)build();lap('built');for(const f of folk){if(!f.root.parent)enter(f);f.rise.set(1)}if(!folk.length)setPeople([{i:0,char:G.chars?.Person?'Person':'Bear',team:0xef4b3f}]);for(const f of folk){f.rise.set(1);if(f.dirty)dress(f)}arrange(true);lap('dressed');
   // one of each kind of cloth and fur stays in the scene, unseen: whoever drops in later finds the shaders ready
-  S.spare=[];for(const c of['Bear','Frog','Person'])if(G.chars?.[c]&&!folk.some(f=>f.want.char===c)){const t=make({char:c,team:0x2f8bff,look:null});if(t){t.root.visible=false;S.sc.add(t.root);S.spare.push(t)}}
+  S.spare=[];for(const race of['human','bear','frog'])if(G.chars?.Person&&!folk.some(f=>kind(f.want)===race)){const t=make({char:'Person',team:0x2f8bff,look:defaultOf(race)});if(t){t.root.visible=false;S.sc.add(t.root);S.spare.push(t)}}
   glide(0);lens();stands();const tm=r.toneMapping,tiny=new THREE.WebGLRenderTarget(8,8,{type:THREE.HalfFloatType,samples:4}),sh=r.shadowMap.enabled;r.toneMapping=THREE.NoToneMapping;r.shadowMap.enabled=true;r.setRenderTarget(tiny);let w=null;try{w=r.compileAsync(S.sc,S.cam)}catch(e){console.warn('stage compile',e.message)}r.setRenderTarget(null);try{r.compile(S.qs,S.qc)}catch{}r.toneMapping=tm;r.shadowMap.enabled=sh;
   await Promise.race([w,new Promise(z=>setTimeout(z,20000))]);
   lap('compiled');
@@ -253,6 +255,6 @@ export function renderStage(dt){if(!on||!G.renderer||!S||!made?.done)return;cons
 export const info={calls:0,tris:0,folk};
 /** view.html?kind=ui&file=stage&state=4 : four people on the island (state = how many, then species: "3,Bear,Cat"). */
 export function init(){}
-export async function preview(state){const c=G.renderer.domElement;c.style.cssText='position:fixed;inset:0;width:100%;height:100%';document.body.prepend(c);G.chars||={};const L=(state||'1').split(','),n=+L[0]||1,ids=L.slice(1);if(!ids.length)ids.push('Person');for(const id of new Set([...ids,'Person','Bear','Frog']))await import(`../characters/${id}.js`).then(m=>G.chars[id]=m.default).catch(e=>console.warn(id,e.message));
- const lk=await import('../characters/look.js').catch(()=>({})),T6=[0xef4b3f,0x2f8bff,0xffc629,0x3fb950,0x9a5bd6,0xff8a2b],people=Array.from({length:n},(_,i)=>{const id=ids[i%ids.length];return{i,char:id,team:T6[i],look:id==='Person'?(lk.PRESETS||lk.LOOKS||[])[i]||lk.randomLook?.()||null:null}});
+export async function preview(state){const c=G.renderer.domElement;c.style.cssText='position:fixed;inset:0;width:100%;height:100%';document.body.prepend(c);G.chars||={};const L=(state||'1').split(','),n=+L[0]||1,ids=L.slice(1);if(!ids.length)ids.push('Person');for(const id of new Set([...ids,'Person']))await import(`../characters/${id}.js`).then(m=>G.chars[id]=m.default).catch(e=>console.warn(id,e.message));
+ const lk=await import('../characters/look.js').catch(()=>({})),T6=[0xef4b3f,0x2f8bff,0xffc629,0x3fb950,0x9a5bd6,0xff8a2b],people=Array.from({length:n},(_,i)=>{const id=ids[i%ids.length];return{i,char:id,team:T6[i],look:id==='Person'?(lk.PRESETS||[])[i*5]||null:null}});
  setPeople(people);enterStage();await ready;self.__st={setPeople,stepStage,renderStage,info,focus,react,spot,people,frameStage};if(ids.length>1||n>0){for(let i=0;i<150;i++)stepStage(1/60)}renderStage(1/60)}
