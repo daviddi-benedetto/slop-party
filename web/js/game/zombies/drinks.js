@@ -17,6 +17,7 @@ export const DRINKS=[
  {id:'splash',name:'Belly Flop',cost:2000,color:0x2467c9,short:'land and slide with a bang',text:'Hard landings and slides knock zombies over. Your own blasts never slow you.'},
  {id:'eagle',name:'Eagle Eyes',cost:1500,color:0x7d57cf,short:'better head shots, see through walls',text:'Head shots hurt more, aiming is easier, and near zombies glow through walls.'}];
 const D=Object.fromEntries(DRINKS.map(d=>[d.id,d]));
+const POCKETS=[5000,10000],LATE=15;                              // late in the night there is still something to want: a fifth and a sixth place for a drink, for good, from round LATE
 const ALONE=500,ALONE_UPS=3,SIP=.32,GULP=.62,DONE=1.22;          // Buddy Brew's price and rescues when alone; seconds: can in hand, it works, gun back up
 
 // ---------------------------------------------------------------- pictures for the HUD (32 x 32, the machine's own shape)
@@ -172,6 +173,8 @@ function mod(s,def,a){const d=a?.drinks;if(!d?.length)return;for(const id of d)s
  case'zoom':s.moveSpeed=Math.min(2.4,s.moveSpeed*1.17);s.slideBoost=Math.min(2.5,s.slideBoost*1.3);break;
  case'eagle':s.head*=1.5;s.aimHelp=.6;s.spread*=.7;break}}                    // aimHelp: extra pull of the gamepad's aim help, read by input.js
 const join=a=>{a.drinks||=[];if(!a.mods)a.mods=[];if(!a.mods.includes(mod))a.mods.push(mod)};
+/** How many drinks somebody may hold: four, and one more for every pocket they bought. */
+export const holds=a=>RULES.DRINKS+(a?.pockets||0);
 /** The drink works from now on (also as a present, without paying). */
 export function give(a,id){if(!D[id]||has(a,id))return false;join(a);a.drinks.push(id);
  if(id==='pocket'){a.carry=RULES.GUNS+1;if(a.kept&&a.slots.length<a.carry&&!a.slots.includes(a.kept))a.slots.push(a.kept);a.kept=null}
@@ -202,7 +205,7 @@ function flop(a,k){const f=a.flop||={t:-9};if(G.time-f.t<.9&&G.time>=f.t)return;
  explode(p,r,RULES.HP(Math.max(1,Z.round))*(.35+.6*k),{a,def:null,color:0x4aa8ff,wave:true,mult:.6+k});
  burst({pos:p,kind:'ring',n:1,size:.5,size2:r*2,life:.35,colors:[0xbfe6ff],dir:V(0,1,0),glow:1.4});burst({pos:p,kind:'drop',n:Math.round(10+14*k),speed:5+4*k,size:.07,life:.7,colors:[0x6fc4ff,0x2f86e8,0xeaf7ff],dir:V(0,1,0),spread:.6,gravity:14,jitter:.5});
  playFn(v=>v.thump(.7*k+.25,115,.22).noise({type:'lowpass',f:2600,f2:300,t:.34,g:.4}).tone({f:240,f2:80,t:.16,g:.25}),{pos:p,vol:.9})}
-export function start(){clear();ups.clear();for(const a of team()){a.drinks=[];a.kept=null;a.selfUp=false;join(a)}
+export function start(){clear();ups.clear();for(const a of team()){a.drinks=[];a.pockets=0;a.kept=null;a.selfUp=false;join(a)}
  for(const p of Z.plan?.drinks||[]){if(!D[p.id])continue;const k=made.some(m=>m.id===p.id)?null:spare.get(p.id),m=k||machine(p.id,0);if(!k&&!spare.has(p.id))spare.set(p.id,m);
   m.g.position.set(p.x,p.y||0,p.z);m.g.rotation.y=p.ry||0;m.g.updateMatrixWorld(true);scene?.add(m.g);m.at=p;m.buy=0;m.power=0;m.ph=rand(9);m.look={x:0,y:0};
   m.mouth=V(0,.5,-.62).applyMatrix4(m.g.matrixWorld);const w=m.id==='buddy'?1.5:1.25;
@@ -212,9 +215,10 @@ function label(m,a){const d=D[m.id],solo=m.id==='buddy'&&alone(),icon=ICONS[m.id
  if(has(a,m.id))return{text:`You have ${d.name}`,icon,ok:false,why:'have'};
  if(m.id!=='buddy'&&!Z.power)return{text:`${d.name} needs power`,icon,ok:false,why:'power'};
  if(solo&&(ups.get(a)||0)>=ALONE_UPS)return{text:`${d.name} is sold out`,icon,ok:false,why:'have'};
- if((a.drinks?.length||0)>=RULES.DRINKS)return{text:'Four drinks are enough',icon,ok:false,why:'full'};
+ const n=a.drinks?.length||0;if(n>=holds(a)){const p=POCKETS[a.pockets||0];if(p&&Z.round>=LATE)return{text:`${n===4?'Fifth':'Sixth'} pocket for drinks`,cost:p,icon,pocket:true};return{text:`${['Four','Five','Six'][n-4]||n} drinks are enough`,icon,ok:false,why:'full'}}
  return{text:`${d.name}: ${solo?d.alone:d.short}`,cost,icon}}
 function buy(m,a){const l=label(m,a);if(!l||l.ok===false||a.down||!a.alive)return false;
+ if(l.pocket){a.pockets=(a.pockets||0)+1;m.buy=1;playFn(v=>{for(let i=0;i<4;i++)v.tone({type:'triangle',f:620+i*170,f2:640+i*170,t:.09,g:.2,delay:i*.07})},{pos:m.mouth});burst({pos:m.mouth,kind:'puff',n:8,size:.2,speed:1.6,life:.6,colors:[D[m.id].color,0xffffff]});bus.emit('z:buy',{a,what:'pocket',id:'pocket'+a.pockets,cost:l.cost});return true}
  m.buy=1;sips.push({a,id:m.id,t:0,m,from:m.mouth.clone(),can:null,did:false,paid:l.cost,gulp:0,spin:rand(6),v:V()});
  playFn(v=>{v.thump(.6,120,.12).sample('wood',{g:.5,rate:.8});for(let i=0;i<4;i++)v.tone({type:'triangle',f:900-i*90,f2:500,t:.05,g:.16-.025*i,delay:.07+i*.06}).noise({f:3200,t:.03,g:.12,delay:.07+i*.06})},{pos:m.mouth});
  burst({pos:m.mouth,kind:'puff',n:4,size:.18,speed:1.2,life:.5});bus.emit('z:buy',{a,what:'drink',id:m.id,cost:l.cost});return true}

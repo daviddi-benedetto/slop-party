@@ -23,6 +23,11 @@ const SWING={
 // The V knife: same idea, held closer, comes in from off screen and leaves off screen.
 const KNIFE=[{hit:[.1,.44],k:[key(0,[.42,-.3,-.36],[.5,.6,-.3],[.7,0,.7],lin),key(.12,[.27,-.0,-.4],[.35,.85,-.25],[.8,-.1,.6],out),key(.24,[.08,-.045,-.42],[-.22,.55,-.75],[.8,.6,.1],inn),key(.36,[-.14,-.13,-.4],[-.8,.05,-.55],[.6,.8,0],lin),key(.52,[-.24,-.2,-.37],[-.9,-.25,-.3],[.3,.9,-.3],out),key(.8,[-.44,-.42,-.34],[-.7,-.5,-.4],[.3,.9,-.3],inn)]},
  {hit:[.1,.44],k:[key(0,[-.42,-.28,-.36],[-.6,.5,-.3],[-.6,0,.7],lin),key(.12,[-.23,-.03,-.4],[-.75,.6,-.25],[-.7,-.3,.6],out),key(.24,[-.02,-.07,-.42],[-.05,.5,-.85],[-.85,.5,.1],inn),key(.36,[.17,-.11,-.4],[.65,.2,-.7],[-.6,.8,0],lin),key(.52,[.26,-.15,-.37],[.9,.1,-.35],[-.3,.9,-.3],out),key(.8,[.46,-.4,-.34],[.7,-.4,-.4],[-.3,.9,-.3],inn)]}];
+// V with a magic staff: the staff itself, its glowing end first. Over the top, or across from the left; both land at .3, where the rules land the blow.
+const STAFF={set:[{hit:[.12,.42],k:[key(.13,[.23,-.05,-.34],[.42,.88,-.2],[.4,.1,.9],out),key(.22,[.14,-.1,-.42],[.1,.62,-.78],[.2,.75,.6],inn),key(.32,[.05,-.17,-.5],[-.14,.03,-.99],[0,1,.03],lin),key(.5,[.03,-.19,-.47],[-.2,-.06,-.98],[0,1,-.06],out)]},
+ {hit:[.12,.44],k:[key(.13,[.02,-.12,-.34],[-.86,.42,-.28],[-.35,.6,.7],out),key(.22,[.07,-.14,-.42],[-.5,.28,-.82],[-.5,.8,.3],inn),key(.34,[.16,-.17,-.48],[.2,.08,-.98],[-.3,.95,0],lin),key(.52,[.24,-.19,-.44],[.55,0,-.83],[-.2,.97,0],out)]}]};
+/** A blade that met something hard: the picture stops there, flies back to where it was raised, then sinks into the hand. c = where in the swing it met, u = now. */
+function bounced(sw,u,c,a,b,p,q){const w=seg(u,c,1),up=sw.k[sw.k.length>4?1:0].t;swingPose(sw,lerp(c,Math.min(up,c),easeOut(seg(w,.07,.42))),a,b,p,q);const e=smooth(seg(w,.42,1));p.lerp(b.p,e);q.slerp(b.q,e)}
 const GUARD={slash:key(0,[.2,-.235,-.46],[-.93,.27,-.2],[-.15,-.2,.9]),slam:key(0,[.2,-.235,-.47],[-.93,.2,-.15],[0,.5,.8]),stab:key(0,[.22,-.23,-.46],[-.92,.3,-.2],[0,.4,.8])};   // held across the chest, below the ring: you see over it
 /** Pose at time u of a swing that starts at pose a and ends at pose b. */
 function swingPose(sw,u,a,b,p,q){let p0=a.p,q0=a.q,t0=0;
@@ -134,6 +139,10 @@ export class ViewModel{
   on('swing',e=>this.strike(e));
   on('reload',e=>{this.reT=e.time||e.a.weapon?.def?.reload||1.2;this.calm()});
   on('dry',()=>{this.krx.kick(-1.6);this.dy.kick(-.25);this.krz.kick(rand(-1,1))});
+  on('early',()=>{this.krx.kick(-.8);this.dy.kick(-.15);this.sq.kick(-.5)});                                           // too soon: the trigger is felt, half of the empty click
+  on('nodash',e=>{const x=this.local(e.a).x,s=Math.abs(x)>1?Math.sign(x):rand(-1,1)<0?-1:1;this.ix.kick(s*.22);this.ir.kick(s*1.6);this.dy.kick(-.22)});   // the body leans in, the legs do not come along
+  on('wade',e=>{if(e.on){this.dy.kick(-.55);this.dr.kick(-1)}});
+  on('impact',e=>{if(e.melee)this.clash(.75)});                                                                         // steel on stone
   on('land',e=>{const v=clamp(e.speed||4,0,22);this.dy.kick(-.17*v-.12);this.dr.kick(-.5*v);this.krz.kick(rand(-.12,.12)*v);if(v>9)this.sq.kick(-.1*v)});
   on('jump',e=>{const n=e.n||1;this.dy.kick(-.55);this.dr.kick(n>1?3.4:1.8);this.krz.kick(n>1?(n%2?-4.5:4.5):.8)});
   on('walljump',e=>{const s=e.a.wall?.side||1;this.ix.kick(s*.9);this.ir.kick(s*6);this.dy.kick(-.5)});
@@ -141,14 +150,20 @@ export class ViewModel{
   on('slam',()=>{this.dy.kick(-2.4);this.dr.kick(-7);this.sq.kick(-2)});on('pad',()=>{this.dy.kick(-1.7);this.dr.kick(4);this.sq.kick(-1.2)});
   on('slide',e=>{if(e.on){this.dy.kick(-.7);this.ir.kick(2.5)}});
   on('step',()=>{const d=wrapPi(2*(Math.PI/2-this.phase))/2;this.phase+=d*.5});                                        // lowest point of the bob falls on the footstep
-  on('spawn',()=>{this.ended=this.landed=false;for(const s of this.springs)s.set(0);this.swing=null;this.reU=-1;this.swapT=.075;this.old=null;this.yaw=this.me.yaw;this.pitch=this.me.pitch});
+  on('spawn',()=>{this.ended=this.landed=false;this.goo=null;for(const s of this.springs)s.set(0);this.swing=null;this.reU=-1;this.swapT=.075;this.old=null;this.yaw=this.me.yaw;this.pitch=this.me.pitch});
   bus.on('hit',e=>{if(e.v&&e.v===this.me){const f=clamp((e.dmg||10)/40,.25,1.4),l=e.dir?this.local(this.me,e.dir):_v.set(0,0,1);this.ix.kick(clamp(l.x,-1,1)*f);this.dy.kick(-.6*f);this.krz.kick(rand(-5,5)*f);this.krx.kick(3*f)}
-   else if(e.a&&e.a===this.me&&e.melee){this.sq.kick(-1.6);this.krz.kick(rand(-3,3));this.kz.kick(1.1);if(e.killed)this.kz.kick(.6)}});                    // the blade bites
-  bus.on('block',e=>{if(e.a===this.me){this.sb.kick(2.6);this.dy.kick(-.4);this.kz.kick(.7)}});
+   else if(e.a&&e.a===this.me&&e.melee){if(this.swing)this.swing.met=1;this.sq.kick(-1.6);this.krz.kick(rand(-3,3));this.kz.kick(1.1);if(e.killed)this.kz.kick(.6)}});                    // the blade bites
+  bus.on('block',e=>{if(e.a===this.me){this.sb.kick(2.6);this.dy.kick(-.4);this.kz.kick(.7);if(e.melee)this.krz.kick(rand(3,5))}
+   else if(e.by&&e.by===this.me&&(e.melee??(this.swing&&this.me.melee?.t>=.25&&e.a.pos.distanceTo(this.me.pos)<4.5)))this.clash(1)});   // your blade on somebody's shield
+  bus.on('stuck',e=>{if(e.v&&e.v===this.me){this.goo={t:0,d:Math.max(.2,e.fuse||1),b:0};this.dy.kick(-1.3);this.krz.kick(rand(-1,1)<0?-5:5);this.sq.kick(-1.5)}});
+  bus.on('explode',()=>{if(this.goo&&this.goo.t>this.goo.d-.12)this.goo=null});
+  bus.on('frozen',e=>{if(e.v&&e.v===this.me){for(const s of this.springs)s.v*=.2;this.dy.kick(-.6);this.sq.kick(1.6);this.krz.kick(-2.5)}});       // the hand goes stiff
+  bus.on('bump',e=>{if(!e.pos||e.a!==this.me&&e.v!==this.me)return;const k=clamp((e.speed||10)/18,.4,1.2)*(e.kind==='run'?.5:1),me=e.a===this.me;this.iz.kick((me?1.5:.8)*k);this.dy.kick(-.7*k);this.krz.kick(rand(-4,4)*k);this.sq.kick(-1.3*k)});
   bus.on('levelready',()=>{this.ended=false;this.warm()});for(const n of['menu','matchend'])bus.on(n,()=>{this.ended=true;this.root.visible=false})}
  local(a,v=a.vel){const s=Math.sin(a.yaw),c=Math.cos(a.yaw);return _v.set(v.x*c-v.z*s,v.y,v.x*s+v.z*c)}                    // world -> right, up, back
  calm(){this.idle=0;this.fidget=-1}
  shoot(e){this.calm();const d=e.def||this.def,g=this.gun;if(!g||this.lastShot===G.time)return;this.lastShot=G.time;this.fire=1;if(d?.cls==='melee')return;
+  this.sprint=0;                                                                                                       // out of a run the barrel is where you look in the same picture as the flash
   if(this.swapT<9&&this.swapT<.075)this.swapT=.075;                                                                    // never fire a gun that is still hidden
   if(d?.cls==='thrown'){this.throwT=0;this.throwD=clamp(60/(d.rpm||200)*.92,.16,.34);return}
   const K=g.kick,ads=this.me.ads||0,gap=60/(d?.rpm||400),share=clamp(gap/.13,.38,1),back=(.022+.034*K)*share*lerp(1,.62,ads)*clamp(.45+.55*g.S,.7,1),up=(6.5+8*K)*DEG*share*lerp(1,.3,ads);
@@ -161,7 +176,11 @@ export class ViewModel{
   const d=e.def,w=this.def,own=this.gun?.melee&&(d===w||!d||d.id===w?.id),sp=e.a.stats?.meleeSpeed||1;
   if(own){const set=SWING[this.gun.style]||SWING.slash,sw=set[this.combo++%set.length];this.from.p.copy(this.last.p);this.from.q.copy(this.last.q);
    this.swing={sw,t:0,d:clamp(e.a.melee?.dur||e.time||(w.melee?.time||.5)/sp,.2,1.4),knife:false,thud:sw.thud||0};this.fire=1}
+  else if(!own&&w?.cls==='staff'&&this.swapT>=.075){const sw=STAFF.set[this.kcombo++%STAFF.set.length];this.from.p.copy(this.last.p);this.from.q.copy(this.last.q);this.swing={sw,t:0,d:clamp(e.a.melee?.dur||e.time||.5/sp,.28,.7),knife:false};this.fire=1}   // no pocket knife for a wizard
   else this.swing={sw:KNIFE[this.kcombo++%KNIFE.length],t:0,d:clamp(e.a.melee?.dur||e.time||.5/sp,.28,.7),knife:true}}
+ /** The swing met a shield (n 1) or a wall (.75): it ends there and comes back at you. */
+ clash(n){const sw=this.swing;if(sw&&(sw.met||sw.stop!=null))return;if(sw){sw.met=1;sw.stop=clamp(this.me.melee?.t>=0?this.me.melee.t:sw.t/sw.d,.02,.6);sw.thud=0}
+  this.kz.kick(2.2*n);this.krx.kick(3.5*n);this.krz.kick((this.combo+this.kcombo&1?1:-1)*rand(4,6)*n);this.dy.kick(.5*n);this.sq.kick(-2.6*n)}
  /** The heavy catch: a dip with overshoot, muzzle drop, squash. */
  thunk(w){this.dy.kick(-2.1*w);this.dr.kick(-7*w);this.krz.kick(2.6*w);this.sq.kick(-3.6*w);this.kz.kick(.6*w)}
 
@@ -199,6 +218,7 @@ export class ViewModel{
   const wl=this.wall*free;x+=-.035*wl;y+=.014*Math.abs(wl);rz+=.32*wl;rY+=.06*wl;
   y+=.01*this.air*free;rx+=.045*this.air*free;x-=.012*this.crouch*free;y+=.008*this.crouch*free;rz+=.075*this.crouch*free;
   z+=this.kz.x;y+=this.ky.x*free*.6;rx+=this.krx.x;rY+=this.kry.x*lerp(1,.35,gunAds);rz+=this.krz.x*lerp(.5,.18,gunAds);
+  if(this.goo){const o=this.goo;o.t+=dt;if(o.t>o.d+.5)this.goo=null;else{const n=clamp(o.t/o.d,0,1);o.b-=dt;if(o.b<=0){o.b=lerp(.3,.07,n);this.krz.kick(rand(1.2,2.4)*(rand(-1,1)<0?-1:1)*(.6+n));this.dy.kick(-.22*(.5+n))}x+=Math.sin(t*83)*.003*n;y+=Math.sin(t*97+1)*.003*n}}   // goo on you: the hand shakes, faster and faster, as long as the fuse burns
   if(def.spinup||wp.spin>.02){const v=(wp.spin||0)*(def.spinup?1:.35)*lerp(1,.4,gunAds);x+=Math.sin(t*173)*.0011*v*free;y+=Math.sin(t*211+1)*.0013*v*free;rz+=Math.sin(t*157)*.006*v;z+=.008*v}   // motors shake the gun
 
   const low=e.zoomAim&&!e.melee&&e.h.ads!=='side';if(e.zoomAim&&!e.melee&&!low){const tall=def.cls==='staff'?1:0;y-=(.012+.02*tall)*ads;x+=(.01+.02*tall)*ads;rz-=(.05+.05*tall)*ads}                                                // no sights: the view zooms, the gun only makes room for the ring
@@ -237,7 +257,8 @@ export class ViewModel{
   if(e.melee){const gd=GUARD[e.style]||GUARD.slash;if(ads>0){B.p.lerp(gd.p,ads);B.q.slerp(gd.q,ads)}}else{B.p.lerp(_w.copy(e.ads).multiplyScalar(K),gunAds);B.q.slerp(_q.identity(),gunAds)}
   P.p.copy(B.p);P.q.copy(B.q);let swU=-1;
   if(sw){sw.t+=dt;if(a.melee?.t>=0&&a.melee.dur>0){sw.d=a.melee.dur;sw.t=Math.min(a.melee.t*sw.d,sw.d*.999)}   // the picture and the hit are the same moment
-   swU=sw.t/sw.d;if(!kn){if(swU<1){K=lerp(K,Math.max(K,.85*narrow(asp)),smooth(clamp(swU*6,0,1))*(1-smooth(seg(swU,.6,1))));swingPose(sw.sw,swU,this.from,B,P.p,P.q);const h=sw.sw.hit,f=bump(seg(swU,h[0],h[1]));str+=.1*f;const m=1-.8*bump(swU);x*=m;y*=m;rx*=m;rY*=m;rz*=m;
+   swU=sw.t/sw.d;if(!kn){if(swU<1){K=lerp(K,Math.max(K,.85*narrow(asp)),smooth(clamp(swU*6,0,1))*(1-smooth(seg(swU,.6,1))));if(sw.stop!=null)bounced(sw.sw,swU,sw.stop,this.from,B,P.p,P.q);else swingPose(sw.sw,swU,this.from,B,P.p,P.q);const h=sw.sw.hit,f=bump(seg(swU,h[0],h[1]));str+=.1*f;const m=lerp(1-.8*bump(swU),1,sw.stop!=null?seg(swU,sw.stop,sw.stop+.05):0);x*=m;y*=m;rx*=m;rY*=m;rz*=m;
+     if(!sw.met&&swU>=h[1]){sw.met=2;const s=sw.sw.k,D=_v.copy(s[s.length-1].p).sub(s[0].p);this.ix.kick(D.x*1.1);this.ir.kick(-D.x*4);this.dy.kick(D.y*2)}   // nothing there: its own weight pulls your arm along
      if(sw.thud&&swU>=sw.thud){sw.thud=0;this.dy.kick(.9);this.dr.kick(3.5);this.krz.kick(rand(-3,3));this.sq.kick(-2.4)}}}
    if(swU>=1){this.swing=null;swU=-1}}
   this.last.p.copy(P.p);this.last.q.copy(P.q);
@@ -257,7 +278,7 @@ export class ViewModel{
   try{(dropping?null:def)?.anim?.(e.g,s,dt)}catch(err){if(!e.bad){e.bad=1;console.error('anim '+def.id,err)}}
 
   // --- knife, shield, blade trail
-  this.knife.visible=!!kn&&swU>=0;if(this.knife.visible){swingPose(sw.sw,swU,sw.sw.k[0],sw.sw.k[sw.sw.k.length-1],_p,_q);this.knife.position.copy(_p);this.knife.position.z+=this.kz.x*.5;this.knife.quaternion.copy(_q);const f=bump(seg(swU,...sw.sw.hit));this.knife.scale.set(1.18,1.18,1.18*(1+.14*f))}
+  this.knife.visible=!!kn&&swU>=0;if(this.knife.visible){const ks=sw.sw.k;if(sw.stop!=null)bounced(sw.sw,swU,sw.stop,ks[0],ks[0],_p,_q);else swingPose(sw.sw,swU,ks[0],ks[ks.length-1],_p,_q);this.knife.position.copy(_p);this.knife.position.z+=this.kz.x*.5;this.knife.quaternion.copy(_q);const f=bump(seg(swU,...sw.sw.hit));this.knife.scale.set(1.18,1.18,1.18*(1+.14*f))}
   this.drawSwoosh(sw,swU,e,def);
   if(sh>.01){const sm=this.shieldFor(a.team),j=this.sb.x,o=a.shield?.on?easeOutBack(sh):sh;sm.visible=true;const n1=narrow(asp);sm.scale.setScalar(.88*n1);sm.position.set(lerp(-.4,-.215,o)*nx,lerp(-.44,-.175*(2-n1)**.5,o)+this.dy.x*.5+Math.min(0,y*.4),-.4+j*.35);sm.rotation.set(lerp(-1,.1,o)+j*1.6,lerp(1,.3,o)+rY*.4,lerp(.9,.12,o)+j*.8)}else if(this.shieldNow)this.shieldNow.visible=false;
 
@@ -273,7 +294,7 @@ export class ViewModel{
  ejectWorld(o=new V()){return toWorld(this,this.ej,o)}
  shieldFor(team){let m=this.shields.get(team);if(!m){m=this.dress(shared('shield'+team,()=>buildShield(team)));this.shields.set(team,m);this.root.add(m)}if(this.shieldNow&&this.shieldNow!==m)this.shieldNow.visible=false;return this.shieldNow=m}
  /** The arc of light a blade leaves: rebuilt from the swing curve itself, so it is smooth at any frame rate. */
- drawSwoosh(sw,u,e,def){const m=this.swoosh;if(!sw||u<0){m.visible=false;return}const h=sw.sw.hit,span=.17,fade=1-seg(u,h[1],h[1]+.14);if(u<h[0]||fade<=0||(!sw.knife&&e.style==='stab')){m.visible=false;return}m.visible=true;
+ drawSwoosh(sw,u,e,def){const m=this.swoosh;if(!sw||u<0){m.visible=false;return}const h=sw.sw.hit,span=.17,fade=sw.stop!=null?1-seg(u,sw.stop,sw.stop+.12):1-seg(u,h[1],h[1]+.14);if(sw.stop!=null)u=Math.min(u,sw.stop);if(u<h[0]||fade<=0||(!sw.knife&&e.style==='stab')){m.visible=false;return}m.visible=true;
   const n=this.N,ks=sw.sw.k,A=sw.knife?ks[0]:this.from,Bp=sw.knife?ks[ks.length-1]:this.B,tip=sw.knife?this.knife.userData.tip:e.tip,base=sw.knife?this.knife.userData.base:e.base,sc=sw.knife?1.18:Math.max(this.pose.scale.x,.01);this.sc.setHex(sw.knife?0xffffff:def.proj?.color??0xffffff);if(!sw.knife)this.sc.lerp(_white,.35);
   for(let i=0;i<n;i++){const v=clamp(Math.min(u,h[1])-i/(n-1)*span,h[0],1);swingPose(sw.sw,v,A,Bp,_p,_q);const o=i*6,al=(1-i/(n-1))**1.35*fade*.8;
    _w.copy(tip).multiplyScalar(sc).applyQuaternion(_q).add(_p);this.sPos[o]=_w.x;this.sPos[o+1]=_w.y;this.sPos[o+2]=Math.min(_w.z,-.08);_w.copy(base).multiplyScalar(sc).applyQuaternion(_q).add(_p);this.sPos[o+3]=_w.x;this.sPos[o+4]=_w.y;this.sPos[o+5]=Math.min(_w.z,-.08);

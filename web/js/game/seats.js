@@ -9,11 +9,13 @@ export const MAX=6;
 export const COLORS=[0xef4b3f,0x2f8bff,0xffc629,0x3fb950,0x9a5bd6,0xff8a2b];
 /** Columns and rows for n views. */
 export const grid=n=>n<2?[1,1]:n===2?[2,1]:n<5?[2,2]:[3,2];
+/** Two people called Mabel? The later one is Mabel 2, wherever a name is read: over heads, on the island, in the results. The saved look keeps its own name. */
+const only=s=>{const n=s.raw,k=seats.indexOf(s);if(!n||k<1)return n;const taken=m=>{for(let j=0;j<k;j++)if(seats[j].name===m)return true;return false};if(!taken(n))return n;const base=n.replace(/ \d$/,'');let q=2;while(taken(base+' '+q))q++;return base+' '+q};
 const pool=[];                                                          // seats are made once and used again: their cameras and guns stay warm
 function make(i){const camera=new PerspectiveCamera(75,16/9,.03,900);camera.rotation.order='YXZ';camera.name='eyes'+i;
  return{i,on:true,
   device:{kind:'any',pad:-1},                                           // kind: 'any' (alone at the screen) | 'kb' | 'pad'; pad = index in navigator.getGamepads()
-  name:'',char:null,look:null,team:COLORS[i],                           // who this person wants to be; the menu writes these, null = not chosen yet
+  raw:'',get name(){return only(this)},set name(v){this.raw=v||''},char:null,look:null,team:COLORS[i],                           // who this person wants to be; the menu writes these, null = not chosen yet
   actor:null,camera,rig:null,vm:null,                                   // during a match
   view:{x:0,y:0,w:1,h:1},                                               // share of the screen, from the top left
   el:null,                                                              // a <div> exactly over the view: HUD, cards and messages of this person go in here. CSS: --vw and --vh are 1% of the view, data-n = how many views
@@ -32,8 +34,13 @@ export function home(){const s=seats[0];G.seat=s;G.me=s.actor;G.camera=s.camera;
 export function join(device={kind:'pad',pad:-1},o={}){if(seats.length>=MAX)return null;const used=new Set(seats.map(s=>s.i));let i=0;while(used.has(i))i++;
  const s=pool[i]||=make(i);Object.assign(s,{on:true,device:{...device},actor:null,auto:false},o);const taken=new Set(seats.map(t=>t.team));if(taken.has(s.team))s.team=COLORS.find(c=>!taken.has(c))??s.team;
  seats.push(s);seats.sort((a,b)=>a.i-b.i);layout();bus.emit('join',{seat:s});return s}
-/** Somebody gets up. Seat 0 always stays. Emits 'leave'{seat}. */
-export function leave(s){const k=seats.indexOf(s);if(k<1)return false;seats.splice(k,1);s.on=false;s.actor=null;s.camera.removeFromParent();if(s.el)s.el.hidden=true;if(seats.length===1)seats[0].device={kind:'any',pad:-1};layout();bus.emit('leave',{seat:s});return true}
+/** Somebody gets up. Seat 0 always stays. Emits 'leave'{seat, first: what person 1 played with until now}. */
+export function leave(s){const k=seats.indexOf(s);if(k<1)return false;seats.splice(k,1);const first={...seats[0].device};if(s.actor)s.actor.lastPad=s.device.pad;s.on=false;s.actor=null;s.camera.removeFromParent();if(s.el)s.el.hidden=true;if(seats.length===1)seats[0].device={kind:'any',pad:-1};layout();bus.emit('leave',{seat:s,first});return true}
+/** Toys a newcomer may take over in a running match: bots that are not somebody's. Not in Zombies: there everybody is on the same side and nobody is spare. */
+export const free=()=>G.mode==='zombies'?[]:G.actors.filter(a=>a.bot&&!a.isMe&&!a.horde&&!seatOf(a));
+/** Sit down in the middle of a match. You get the toy you left, else the bot with the fewest knockouts, with everything it has. main.js puts eyes and a gun into the new seat on 'join'. */
+export function sitIn(device){const L=free();if(!L.length||seats.length>=MAX)return null;const a=L.find(b=>b.lastPad===device.pad)||L.reduce((p,q)=>q.kos<p.kos?q:p);
+ a.isMe=true;if(a._m)a._m.brain=null;if(G.phase!=='countdown')a.bot=null;a.stagger=0;return join(device,{actor:a,team:a.team})}
 let host=null;
 /** Where each view lies, and its box in the page. Call after somebody joined or left, and when the window changes. */
 export function layout(root=host){host=root||host;const n=seats.length,[c,r]=grid(n);seats.forEach((s,k)=>{Object.assign(s.view,{x:(k%c)/c,y:(k/c|0)/r,w:1/c,h:1/r});

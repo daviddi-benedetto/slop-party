@@ -1,8 +1,8 @@
 // The spring body of every toy: hips, belly, chest and head hang on each other with damped springs, so a hit or a sharp stop runs up the body and the head arrives last.
 // Plain numbers only (no three.js), nothing is allocated after the constructor. Angles in radians: x tips the head toward +Z (backwards), z tips it toward -X (its left).
-const {sin,cos,abs,min,max,sqrt,exp,hypot,random,PI,ceil}=Math,D2R=PI/180,cl=(v,a,b)=>v<a?a:v>b?b:v;
+const {sin,cos,abs,min,max,sqrt,exp,random,PI,ceil}=Math,hypot=(x,y)=>sqrt(x*x+y*y),D2R=PI/180,cl=(v,a,b)=>v<a?a:v>b?b:v;
 /** Live tuning (type WOB.hit=2 in the console): hit = strength of hits, move = starts, stops and turns, soft = belly, cheeks and hats, side = how much of a hit goes sideways, jelly = how the trunk buckles on landing and swings on turning, max = furthest bend in degrees. */
-export const WOB={hit:1,move:1,soft:1,side:.9,max:48,again:.22,jelly:1};if(typeof self!=='undefined')self.WOB=WOB;
+export const WOB={hit:1,move:1,soft:1,side:.9,max:48,again:.5,jelly:1};if(typeof self!=='undefined')self.WOB=WOB;
 // spring to the link below, how much the link above pulls back, friction inside the joint, friction against the air
 const K=[520,300,185,150],BACK=.3,C=[15,7,3.9,3.3],AIR=.9,H=[0,.17,.38,.26],HT=.81,W=[[.35,.8,1.1,1],[.12,.35,.85,2.1]],WM=[.12,.5,.9,1.25];
 /** How far (degrees, hips to head) a hit of so much damage folds a toy: 10 -> 14, 20 -> 24, 40 -> 35, 100 -> 44. */
@@ -18,9 +18,9 @@ export class Wobble{
  get bend(){let x=0,z=0;for(let i=1;i<4;i++){x+=H[i]*this.X[i];z+=H[i]*this.Z[i]}return hypot(x,z)/HT/D2R}
  /** Push every link along (x,z) so that the body leans `deg` degrees at its furthest. set 0 = body shot, 1 = head shot. */
  push(x,z,deg,set=0){const w=typeof set==='number'?W[set]:set,g=deg*(set===1?GAIN[1]:set===0?GAIN[0]:GAIN[2]);for(let i=0;i<4;i++){this.vx[i]+=z*g*w[i];this.vz[i]-=x*g*w[i]}}
- /** A hit from outside. (x,z) = where it pushes, in the toy's own frame. Pellets of one shot add up like one big hit; a burst on a body that still sways gives only a share, to the same side. */
+ /** A hit from outside. (x,z) = where it pushes, in the toy's own frame. Pellets of one shot add up like one big hit; a burst on a body that still sways gives only a share: to the same side at first, then it is shaken left and right. */
  hit(x,z,dmg,{head=false,scale=1}={}){const l=hypot(x,z);if(l<1e-3){x=0;z=1}else{x/=l;z/=l}const d=dmg*WOB.hit/sqrt(scale||1),b0=bendOf(this.D),now=this.fresh>0?bendOf(this.D+d)-b0:max(bendOf(this.D+d)-b0,WOB.again*bendOf(d));
-  if(!(this.fresh>0)&&this.D<4)this.side=random()<.5?-1:1;if(!(this.fresh>0))this.fresh=.045;this.D+=d;const s=WOB.side*this.side,n=1/sqrt(1+s*s),px=(x-z*s)*n,pz=(z+x*s)*n;this.push(px,pz,now,head?1:0);
+  if(!(this.fresh>0)){if(this.D<4)this.side=random()<.5?-1:1;else if(this.D>25)this.side=-this.side}if(!(this.fresh>0))this.fresh=.045;this.D+=d;const s=WOB.side*this.side,n=1/sqrt(1+s*s),px=(x-z*s)*n,pz=(z+x*s)*n;this.push(px,pz,now,head?1:0);
   this.drunk=min(1.2,this.drunk+now/40);this.stumble=min(1,this.stumble+now/34);this.quiet=.12;const k=now*D2R,v=this.v;v[BX]+=px*k*2.6;v[BZ]+=pz*k*2.6;v[JX]+=px*k*2.2;v[JY]+=k*1.6;v[HS]-=k*(head?7:3.5);v[TW]+=-this.side*k*5;v[TH]+=this.side*k*(head?9:3);for(let i=0;i<this.nj;i++){this.ux[i]+=pz*k*14;this.uz[i]-=px*k*14}this.hop(k*(head?5:2.4))}
  /** (Running alone never bends it far: every start or turn uses up a budget that refills in about a second, so a dodging rival stays fair to aim at.)
   The toy's own speed just changed by this much (m/s, own frame): what hangs on it keeps going the old way for a moment. */

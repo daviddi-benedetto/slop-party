@@ -25,7 +25,7 @@ function skin(geo,su=6,sv=3,up){const g=soft(geo),p=g.attributes.position,N=g.at
   for(let j=i;j<i+3;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j),lean=z+y*.45;a[j*2]=(up?(nx>nz?lean:x+.11):nx>ny&&nx>nz?y:x+.13)*su+.37;a[j*2+1]=(up?y:nx>ny&&nx>nz?z:z-y)*sv}}
  g.setAttribute('uv',new p.constructor(a,2));return g}
 export default {id:'PumpShotgun',name:'Shawty',desc:'Nine roaring pellets a blast\nbrutal up close',tier:2,cls:'shotgun',
- auto:false,aim:'sight',recoil:[6,.9],rpm:70,damage:15.5,head:1.4,pellets:9,spread:4.4,mag:MAG,reload:1.9,equip:.4,knock:2,range:36,falloff:[8,34,.42],
+ auto:false,shells:true,aim:'sight',recoil:[6,.9],rpm:70,damage:15.5,head:1.4,pellets:9,spread:4.4,mag:MAG,reload:1.9,equip:.4,knock:2,range:36,falloff:[8,34,.42],
  proj:{kind:'hitscan',color:0xffc659,radius:.035,length:1.2},
  hip:[.185,-.19,-.37],hipRot:[-.01,.19,.07],adsDist:.4,zoom:.88,kick:2.8,
  build(k){const {C,THREE,rbox,cylZ,cyl,ball,torus,lathe,extrude,tube,mesh,metal,mat,plastic,bake,group}=k,g=new THREE.Group(),S=new THREE.Group(),add=(...m)=>S.add(...m),bx=(w,h,d,r,s=1)=>rbox(w,h,d,r,s);

@@ -1,7 +1,10 @@
 // Third-person toys: every plush player you see. Each animal is melted down once into a few skinned meshes (3 to 5 draw calls instead of 30+), then moved
 // entirely by code: the spring body in wobble.js (hips, belly, chest, head), aim-driven paws, a floppy tumbling rag doll after a knockout. Nothing is allocated per frame.
-import * as THREE from 'three';import * as kit from '../kit.js';import {bus,clamp,damp,smooth,wrapPi,TAU} from '../util.js';import {G} from './state.js';import {WEAPONS} from '../weapons/index.js';import {Wobble} from './wobble.js';import {defSound,play} from '../audio.js';import {RACES,hexOf,sanitize,defaultOf} from '../characters/look.js';
-const {sin,cos,abs,min,max,sqrt,PI,exp,atan2,acos,hypot,random}=Math,mix=(a,b,t)=>a+(b-a)*t,V3=THREE.Vector3,Q4=THREE.Quaternion,GUN=1.35,FAR=12,SOFT=24,THIN=5900,REST=.285,DOLL=2.5;
+let fadeDt=-1;import * as THREE from 'three';import * as kit from '../kit.js';import {bus,clamp,smooth,wrapPi,TAU} from '../util.js';import {G} from './state.js';import {WEAPONS} from '../weapons/index.js';import {Wobble} from './wobble.js';import {defSound,play} from '../audio.js';import {RACES,hexOf,sanitize,defaultOf} from '../characters/look.js';
+const {sin,cos,abs,min,max,sqrt,PI,exp,atan2,acos,random}=Math,hypot=(x,y)=>sqrt(x*x+y*y),mix=(a,b,t)=>a+(b-a)*t,
+ // like damp() in util.js, but the powers for whole numbers are worked out once per picture, not once per toy and limb
+ FADE=new Float64Array(32),damp=(a,b,k,dt)=>{if(dt!==fadeDt){fadeDt=dt;for(let i=0;i<32;i++)FADE[i]=exp(-i*dt)}return b+(a-b)*(k<32&&k===(k|0)?FADE[k]:exp(-k*dt))},
+ V3=THREE.Vector3,Q4=THREE.Quaternion,GUN=1.35,FAR=12,SOFT=24,THIN=5900,REST=.285,DOLL=3;
 const v=new V3(),v2=new V3(),v3=new V3(),d3=new V3(),q=new Q4(),q2=new Q4(),qB=new Q4(),qAim=new Q4(),e=new THREE.Euler(0,0,0,'YXZ'),m4=new THREE.Matrix4(),DOWN=new V3(0,-1,0),XA=new V3(1,0,0),UP=new V3(0,1,0),WHITE=new THREE.Color(1,1,1);
 
 // ---- melting a toy down ------------------------------------------------------------------------------------------------
@@ -121,6 +124,10 @@ function stars(){if(!starMesh){const g=new THREE.Group(),y=kit.mat(kit.C.yellow,
 function knife(){if(!knifeTpl){const g=new THREE.Group(),C=kit.C,s=new THREE.Shape();s.moveTo(-.035,0);s.lineTo(-.04,.2);s.quadraticCurveTo(-.03,.31,.035,.34);s.lineTo(.04,0);s.closePath();g.add(kit.mesh(kit.extrude(s,.012,.01),kit.metal(0xdfe6ee),0,.03,0),kit.mesh(kit.rbox(.13,.035,.055,.016),kit.plastic(C.amber),0,.02,0),kit.mesh(kit.cap(.028,.09),kit.plastic(C.red),0,-.06,0));
   knifeTpl=collect(g,()=>0).map(b=>weld(b,0))}const m=new THREE.Mesh(knifeTpl[0],gunMat||=toyMat('solid',null,NOFLASH));m.castShadow=true;return m}
 
+/** How far the tail has to turn to lie flat along the body: up along the back if it points up, else down between the legs. */
+function foldOf(R){const A=R.A,g=A.whole.attributes,i=R.sk.bones.indexOf(R.p.tail);if(i<0)return 0;d3.setFromMatrixPosition(m4.copy(A.inv[i]).invert());v2.set(0,0,0);for(let j=0;j<g.position.count;j++)if(g.skinIndex.getX(j)===i)v2.add(v.fromBufferAttribute(g.position,j).sub(d3));return v2.z>0?atan2(v2.z,abs(v2.y))*(v2.y<0?1:-1):0}
+/** Height of the middle of the eyes over the neck joint. */
+function eyeY(R){const A=R.A,g=A.whole.attributes,B=R.sk.bones,i=B.indexOf(R.p.eyeOpen),M=A.inv[B.indexOf(R.p.head)];let y0=9,y1=-9;for(let j=0;j<g.position.count;j++)if(g.skinIndex.getX(j)===i){v.fromBufferAttribute(g.position,j).applyMatrix4(M);y0=min(y0,v.y);y1=max(y1,v.y)}return y0<y1?(y0+y1)/2:.27}
 /** A living copy of an animal: skeleton, skin, and the gun in its paws. */
 class Rig{
  constructor(A){this.A=A;this.flash={value:0};this.root=A.root.clone(true);const bones=[];this.p={};this.root.traverse(o=>{if(o.userData.bone!==undefined)bones[o.userData.bone]=o;for(const k of o.userData.part||[])this.p[k]=o});
@@ -160,11 +167,12 @@ const slim=(h,t,k)=>{const f=h-.075;return{rb:[t,k,.11,.11,.07,.07,.07,.07],at:[
 /** The rag doll of an animal: short legs with knees, a round tummy, arms, and a head as big as the rest. */
 const plush=(h,t,k)=>{const f=h-.075;return{rb:[t,k,.14,.14,.085,.085,.08,.08],at:[[0,h,0],[0,h+.78,0],[-.25,h+.35,0],[.25,h+.35,0],[-.39,h+.1,-.06],[.39,h+.1,-.06],[-.12,.075,0],[.12,.075,0]],hip:h,up:.78,fold:h+.1,star:.2+k,
  st:[[HIP,HEAD,.56,1],[HIP,HEAD,.795,-1],[HEAD,SL,.42,1],[HEAD,SR,.42,1],[HEAD,SL,.54,-1],[HEAD,SR,.54,-1],[HIP,SL,.37,1],[HIP,SR,.37,1],[HIP,SL,.45,-1],[HIP,SR,.45,-1],[SL,SR,.45,1],[SL,SR,.52,-1],[SL,PL,.31,-1],[SR,PR,.31,-1],[SL,PL,.2,1],[SR,PR,.2,1],[HIP,PL,.36,1],[HIP,PR,.36,1],[HEAD,PL,.46,1],[HEAD,PR,.46,1],[PL,PR,.34,1],[HIP,FL,f*1.04,-1],[HIP,FR,f*1.04,-1],[HIP,FL,f*.55,1],[HIP,FR,f*.55,1],[HEAD,FL,.72,1],[HEAD,FR,.72,1],[FL,FR,.2,1],[FL,FR,.6,-1],[SL,FR,.48,1],[SR,FL,.48,1]]}};
+const HANG=['earL','earR','tail'];let combat=null;      // combat.js, for its black holes; there once a level is ready
 const hitN=new V3(),hitP=new V3();
 const cast=(o,d,l)=>{const h=G.world?.ray?.(o,d,l,true);if(!h)return false;hitN.copy(h.normal);hitP.copy(h.point);if(hitN.dot(d)>0)hitN.negate();return true};
 class Doll{
  constructor(){this.x=[];this.v=[];this.o=[];for(let i=0;i<NB;i++){this.x.push(new V3());this.v.push(new V3());this.o.push(new V3())}this.on=false;this.star=stars();this.star.visible=false;this.gp=new V3();this.gv=new V3();this.gw=new V3();this.mid=new V3();this.pv=new V3();this.sn=new V3(0,1,0);this.sq=0;this.sv=0}
- start(rig,a,push,spin,scene){this.rig=rig;const K=this.K=rig.A.shape;this.a=a;this.on=true;this.t=0;this.s=a.scale||1;this.floor=a.pos.y;this.sq=0;this.sv=3;this.bumps=0;this.sqk=-1;this.n=0;this.pv.copy(push);rig.w.drunk=0;rig.w.dizzy=0;const r=rig.root;scene?.add(this.star);
+ start(rig,a,push,spin,scene){this.rig=rig;const K=this.K=rig.A.shape;this.a=a;this.on=true;this.t=0;this.s=a.scale||1;this.floor=a.pos.y;this.sq=0;this.sv=3;this.bumps=0;this.sqk=-1;this.n=0;this.still=0;this.twitch=false;this.flat=0;this.pulled=0;this.cheek=0;this.side=random()<.5?-1:1;this.pv.copy(push);rig.w.drunk=0;rig.w.dizzy=0;const r=rig.root;scene?.add(this.star);
   q.copy(r.quaternion);for(let i=0;i<NB;i++){this.x[i].set(...K.at[i]).multiplyScalar(this.s).applyQuaternion(q).add(r.position);this.v[i].copy(push)}
   // tip it over in the direction it was thrown: the head end gets more, the feet less, plus a bit of twist
   v.crossVectors(UP,push).normalize();if(!v.lengthSq())v.set(1,0,0);v.multiplyScalar(spin);v2.set(0,(random()-.5)*7,0).add(v);v3.copy(this.x[HIP]).lerp(this.x[HEAD],.4);for(let i=0;i<NB;i++){d3.copy(this.x[i]).sub(v3);this.v[i].add(v.crossVectors(v2,d3))}
@@ -173,7 +181,9 @@ class Doll{
   const g=rig.gun;this.gunOn=!!rig.gunT&&!!scene;if(this.gunOn){g.updateWorldMatrix(true,false);g.matrixWorld.decompose(this.gp,q2,v);if(!rig.root.visible||!isFinite(this.gp.x)||this.gp.distanceTo(r.position)>4)this.gp.copy(this.x[SR]);scene.add(g);g.position.copy(this.gp);g.quaternion.copy(q2);g.scale.setScalar(this.s);this.gv.copy(push).multiplyScalar(.7).add(v.set(random()*3-1.5,3.5,random()*3-1.5));this.gw.set(random()*12-6,random()*12-6,random()*12-6)}
   rig.root.visible=true;rig.knife.visible=false;rig.face('ko');rig.mouth('oh');rig.p.hips.position.y=rig.rest.hips.y;rig.p.hips.rotation.set(0,0,0);for(const k of['legL','legR'])rig.p[k].scale.setScalar(1);rig.p.head.rotation.set(0,0,0);rig.p.hips.position.x=rig.rest.hips.x;rig.p.hips.position.z=rig.rest.hips.z;this.pose(0)}
  /** Shove it (explosions keep juggling it). */
- shove(p,r,power){for(let i=0;i<NB;i++){d3.copy(this.x[i]).sub(p);const l=d3.length();if(l<r){d3.y+=.5;this.v[i].addScaledVector(d3.normalize(),power*(1-l/r))}}}
+ shove(p,r,power){this.still=0;for(let i=0;i<NB;i++){d3.copy(this.x[i]).sub(p);const l=d3.length();if(l<r){d3.y=max(d3.y,l*.2)+.5;this.v[i].addScaledVector(d3.normalize(),power*(1-l/r))}}}
+ /** A black hole near by: it is dragged in on a spiral, and the final blast throws it out again. */
+ drag(dt){const L=combat?.projectiles;if(L)for(let i=0;i<L.length;i++){const p=L[i];if(!p.alive||!(p.hole>0))continue;const far=max(7,p.pull||0),l=d3.subVectors(p.pos,this.x[HIP]).length();if(l>far)continue;this.still=0;this.pulled=.1;const g=(30+24*(1-l/far))*dt;for(let j=0;j<NB;j++){d3.subVectors(p.pos,this.x[j]);const m=d3.length()||1;d3.multiplyScalar(g*min(1,m*2)/m);this.v[j].add(d3);this.v[j].x+=d3.z*.35;this.v[j].z-=d3.x*.35;this.v[j].y+=9*dt;this.v[j].multiplyScalar(exp(-1.6*dt))}}}
  step(h){const {x,v:V,o,s}=this,{rb:RB,st:STICK,up:UPL}=this.K,grav=15.5*h,k=exp(-.25*h);let slam=0;this.odd=this.odd?0:1;
   // stuffing wants to be straight again: a weak push between hip and head, so it unfolds with a bounce
   d3.subVectors(x[HEAD],x[HIP]);{const l=d3.length()||1e-4,f=clamp((UPL*s-l)*95-(v.subVectors(V[HEAD],V[HIP]).dot(d3)/l)*1.6,-30,30)*h/l;V[HEAD].addScaledVector(d3,f);V[HIP].addScaledVector(d3,-f*.6)}
@@ -183,8 +193,8 @@ class Doll{
    if(l>1e-3){d3.multiplyScalar(1/l);if(cast(o[i],d3,l+r)){const g=v.subVectors(x[i],hitP).dot(hitN);if(g<r){x[i].addScaledVector(hitN,r-g);hit=1;v2.copy(hitN)}}}
    if(G.world){if(i<4||hit||(i+this.odd&1)){v.copy(x[i]);v.y+=r*.5;if(cast(v,DOWN,r*1.5)&&hitN.y>.3){const g=hitP.y+r-x[i].y;if(g>0){x[i].y+=g;hit=1;v2.copy(hitN)}}}}else if(x[i].y<this.floor+r){x[i].y=this.floor+r;hit=1;v2.copy(UP)}
    V[i].subVectors(x[i],o[i]).multiplyScalar(1/h);
-   if(hit){const vn=v3.dot(v2),un=V[i].dot(v2);V[i].addScaledVector(v2,-un);V[i].multiplyScalar(exp(-(i<2?3.2:5.5)*(this.t<1.2?1:2.2)*h));if(vn<-1.6){V[i].addScaledVector(v2,-vn*(i<2?.55:.4));if(i<4&&-vn>slam){slam=-vn;this.sn.copy(v2)}}}}
-  if(slam>2&&this.t-this.sqk>.13){this.sqk=this.t;
+   if(hit){const vn=v3.dot(v2),un=V[i].dot(v2);V[i].addScaledVector(v2,-un);V[i].multiplyScalar(exp(-(i<2?3.2:5.5)*(this.pulled>0?.3:this.t<1.1?1:this.t<1.7?5.5:10)*h));if(i<2)this.flat=.12;if(vn<-1.6){V[i].addScaledVector(v2,-vn*(i<2?.55:.4));if(i<4&&-vn>slam){slam=-vn;this.sn.copy(v2)}}}}
+  if(slam>2&&this.n<4&&this.t-this.sqk>.13){this.sqk=this.t;
    // the whole toy bounces, not just the ball that touched: up from the floor, and it keeps rolling the way it was thrown
    const up=min(6.5,slam*(.62-.07*min(5,this.n))),sp=(random()-.5)*4;v3.copy(x[HIP]).lerp(x[HEAD],.5);v2.crossVectors(this.sn,V[HIP]).setY(0);const l=v2.length();l>.3?v2.multiplyScalar(min(5,l*.9+1.5)/l):v2.set(sp,0,-sp);v2.y=sp;
    for(let i=0;i<NB;i++){const u=V[i].dot(this.sn);if(u<up)V[i].addScaledVector(this.sn,(up-u)*.85);d3.copy(x[i]).sub(v3);V[i].add(v.crossVectors(v2,d3))}
@@ -196,13 +206,16 @@ class Doll{
   // what hangs on it goes on flying when the body stops
   if(dt>0){v.copy(this.v[HIP]).lerp(this.v[HEAD],.4);v2.copy(v).sub(this.pv).applyQuaternion(q);this.pv.copy(v);W.shift(v2.x*.8,v2.y*.8,v2.z*.8);W.update(dt,this.v[HIP].y)}W.soft(b,rest);
   // the trunk folds between hip and head: chest first, then the neck, then the head lolls after both
-  loc(HEAD,v);const uy=max(.12,v.y-K.fold),fx=clamp(atan2(v.z,uy),-1.25,1.25),fz=clamp(-atan2(v.x,uy),-1.1,1.1);W.chest(b.chest,fx*.62,W.twist*.6,fz*.62);b.head.rotation.set(fx*.55+W.rx(3)*1.2,W.headTwist,fz*.55+W.rz(3)*1.2);const cy=1+W.crown,cx=1/sqrt(cy);b.head.scale.set(cx,cy,cx);b.head.position.y=rest.head.y+W.neck*.6;
+  loc(HEAD,v);const uy=max(.12,v.y-K.fold),fx=clamp(atan2(v.z,uy),-1.25,1.25),fz=clamp(-atan2(v.x,uy),-1.1,1.1);W.chest(b.chest,fx*.62,W.twist*.6,fz*.62);v2.copy(DOWN).applyQuaternion(q);const lying=this.flat>0,back=lying?max(0,v2.z):0;this.cheek=damp(this.cheek,lying?max(0,-v2.z)*this.side*1.15:0,lying?11:4,dt);b.head.rotation.set(fx*.55+W.rx(3)*1.2,W.headTwist+this.cheek,fz*.55+W.rz(3)*1.2);      // face down it turns its head and lies on a cheek
+  const cy=1+W.crown,cx=1/sqrt(cy);b.head.scale.set(cx,cy,cx);b.head.position.y=rest.head.y+W.neck*.6;
   qB.copy(b.chest.quaternion).invert();const paw=(i,k)=>{loc(i,v).y-=rest.hips.y;v.sub(b.chest.position).applyQuaternion(qB);rig.arm(k,v)};paw(PL,'armL');paw(PR,'armR');for(const k of['legL','legR']){const R=rest[k];loc(k==='legL'?FL:FR,v);v.x-=R.x;v.y-=R.y;v.z-=R.z;b[k].position.set(R.x,R.y,R.z);const l=v.length();b[k].quaternion.setFromUnitVectors(DOWN,v.normalize());
    // a foot that comes closer than the leg is long bends the knee
    if(rig.A.legs){const L=R.y,A=L*.5,B=L*.5-.075,d=clamp(l,.14,A+B),th=acos(clamp((A*A+d*d-B*B)/(2*A*d),-1,1)),kn=acos(clamp((A*A+B*B-d*d)/(2*A*B),-1,1))-PI;b[k].quaternion.multiply(q2.setFromAxisAngle(XA,th));const c=k==='legL'?'L':'R';b['knee'+c].rotation.x=kn;b['foot'+c].rotation.x=-.4+.08*kn}}
-  if(dt>0){v.copy(this.v[HEAD]).applyQuaternion(q);const w=clamp(v.length()*.09,0,.8);for(const k of['earL','earR','tail'])if(b[k])b[k].rotation.x=damp(b[k].rotation.x,rest[k].r.x+w*(v.z>0?-1:1)+W.rx(3),12,dt)}
+  if(dt>0){v.copy(this.v[HEAD]).applyQuaternion(q);const m=lying?.35:1.2,w=clamp(clamp(v.length()*.09,0,.8)*(v.z>0?-1:1)+W.rx(3),-m,m),fold=back>0?rig.A.fold??=foldOf(rig):0;for(let i=0;i<3;i++){const k=HANG[i];if(b[k])b[k].rotation.x=damp(b[k].rotation.x,rest[k].r.x+w+(i>1?back*fold:0),12,dt)}}      // on the floor ears and tail stay close to the body, on its back it lies on its tail
   this.mid.copy(x[HIP]).lerp(x[HEAD],.45);const S=this.star,p=smooth((this.t-.3)/.2)*(1-end);S.visible=p>.01;S.position.copy(x[HEAD]);S.position.y+=(K.star+.03*sin(this.t*6))*s;S.rotation.set(.12*sin(this.t*3),-this.t*5.5,.12*cos(this.t*3));S.scale.setScalar(max(.001,p*s))}
- update(dt){if(!this.on)return;this.t+=dt;const n=dt>.03?3:dt>.0175?2:1;for(let i=0;i<n;i++)this.step(dt/n);this.sv+=(-this.sq*340-this.sv*13)*dt;this.sq+=this.sv*dt;this.pose(dt);
+ update(dt){if(!this.on)return;this.t+=dt;const n=dt>.03?3:dt>.0175?2:1;this.flat-=dt;this.pulled-=dt;this.drag(dt);if(this.still<.3||!this.twitch){for(let i=0;i<n;i++)this.step(dt/n);let m=0;for(let i=0;i<NB;i++)m=max(m,this.v[i].lengthSq());this.still=m<.12&&this.t>.6?this.still+dt:0;
+   if(this.still>.25&&!this.twitch){this.twitch=true;this.still=0;this.v[random()<.5?FL:FR].y+=2.6;this.v[HEAD].y+=.6}}      // it lies still, one last kick of a leg, then nothing moves any more (and costs nothing)
+  this.sv+=(-this.sq*340-this.sv*13)*dt;this.sq+=this.sv*dt;this.pose(dt);
   if(this.gunOn){const g=this.rig.gun,l=this.gv.length()*dt;this.gv.y-=15.5*dt;if(l>1e-4&&cast(this.gp,d3.copy(this.gv).normalize(),l+.09*this.s)){this.gp.copy(hitP).addScaledVector(hitN,.09*this.s);const vn=this.gv.dot(hitN);this.gv.addScaledVector(hitN,-vn*1.4).multiplyScalar(.62);this.gw.multiplyScalar(-.45)}else if(!G.world&&this.gp.y<this.floor+.1){this.gp.y=this.floor+.1;this.gv.multiplyScalar(.5);this.gv.y=abs(this.gv.y);this.gw.multiplyScalar(.5)}else this.gp.addScaledVector(this.gv,dt);
    g.position.copy(this.gp);const w=this.gw.length();if(w>.05)g.quaternion.premultiply(q.setFromAxisAngle(d3.copy(this.gw).multiplyScalar(1/w),w*dt));g.scale.setScalar(this.s*(1-smooth((this.t-DOLL+.15)/.15)))}
   if(this.t>=DOLL||this.x[HIP].y<(G.level?.killY??-60)-6)this.pop()}
@@ -231,14 +244,19 @@ export class Puppet{
  tagAt(out){const a=this.a,s=a.scale||1;return this.doll.on?out.copy(this.doll.mid).setY(this.doll.mid.y+.75*s):out.set(a.pos.x,a.pos.y+a.height+.32*s,a.pos.z)}
 /** Live tip of the barrel. Two pistols take turns: next = the one about to fire, otherwise the one that fired last. */
  muzzleWorld(out,next=false){const R=this.rig,T=R?.gunT;if(!T||!R.root.visible){const a=this.a;return out.set(a.pos.x-sin(a.yaw)*.6,a.pos.y+a.height*.6,a.pos.z-cos(a.yaw)*.6)}const n=this.a.weapon?.shots||0;return out.copy(T.muzzle2&&(next?n%2===1:n>0&&n%2===0)?T.muzzle2:T.muzzle).applyMatrix4(R.gun.matrixWorld)}
- reset(){const a=this.a;this.sx.fill(0);this.sv.fill(0);this.sx[SC]=a.scale||1;this.yaw=a.yaw;this.off=0;this.pv.copy(a.vel);this.ac.set(0,0,0);this.air=this.run=this.cr=this.sl=this.wr=0;this.flipT=9;this.sw=null;this.hurt=0;this.joy=0;this.dn=0;this.shut=0;if(this.rig){this.rig.flash.value=0;this.rig.w.reset();this.rig.face('open')}}
+ reset(){const a=this.a;a.headAt?.set(0,0,0);this.lookY=this.lookP=0;this.lookT=0;this.goo=0;this.thrown=this.blown=0;this.eye=null;this.sx.fill(0);this.sv.fill(0);this.sx[SC]=a.scale||1;this.yaw=a.yaw;this.off=0;this.pv.copy(a.vel);this.ac.set(0,0,0);this.air=this.run=this.cr=this.sl=this.wr=0;this.flipT=9;this.sw=null;this.hurt=0;this.joy=0;this.dn=0;this.shut=0;if(this.rig){this.rig.flash.value=0;this.rig.w.reset();this.rig.face('open')}}
+ /** Who matters right now: whoever hit me a moment ago, at the end the winner, else the nearest toy in front of me. */
+ whom(over){const a=this.a,L=G.actors,b=a.lastHitBy;if(!over&&b&&b!==a&&b.alive&&b.pos&&G.time-(a.lastHitT??-9)<1.5)return b;const x=-sin(a.yaw),z=-cos(a.yaw);let best=81,o=null;
+  for(let i=0;i<L.length;i++){const b=L[i];if(b===a||!b.alive)continue;if(over){if(b.puppet?.won||G.match?.leader===b)return b;continue}const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d=dx*dx+dz*dz;if(d<best&&d>.01&&dx*x+dz*z>.2*sqrt(d)&&abs(b.pos.y-a.pos.y)<6){best=d;o=b}}return o}
+ /** Somebody ran into it (kind 'slide' | 'dash' | 'stomp'), or something burst on it. (x,z) = where it pushes, power like damage. */
+ bump(x,z,power,down){const R=this.rig;if(!R||!this.a.alive)return;const c=cos(this.yaw+this.off),n=sin(this.yaw+this.off);R.w.hit(x*c-z*n,x*n+z*c,power,{scale:this.a.scale||1});this.hurt=max(this.hurt,.25);this.sv[SQ]-=down?6:2.4;this.sv[LX]-=1.6;this.sv[LY]+=3;this.sv[AY]+=2}
  spring(i,to,k,c,dt){const s=this.sv,x=this.sx;s[i]+=((to-x[i])*k-s[i]*c)*dt;return x[i]+=s[i]*dt}
  /** Back in play. If the rag doll is still lying around, it keeps its body and we wear the spare. */
  spawn(){if(this.doll.on&&this.doll.rig===this.rig){this.rig=this.rigs[this.rig===this.rigs[0]?1:0];this.parts=this.rig.p}this.reset();this.was=true;this.spawnT=0;this.sv[SQ]=5}
  /** Knocked out: this body becomes the rag doll. */
  knock(ev){if(!this.rig)return;this.was=false;const a=this.a,D=this.doll;if(D.on)D.pop();const R=this.rig;if(!R.root.visible){R.root.position.copy(a.pos);R.root.rotation.set(0,a.yaw,0);R.root.scale.setScalar(a.scale||1);R.setGun(a.weapon?.def)}
   const def=ev?.def,k=def?.knock??.6,dir=v3.set(0,0,0);if(ev?.dir)dir.copy(ev.dir);dir.y=0;if(dir.lengthSq()<.01)dir.copy(a.vel).setY(0);if(dir.lengthSq()<.01)dir.set(sin(a.yaw),0,cos(a.yaw));dir.normalize();
-  const big=ev?.kind==='explode'||def?.proj?.explode?1:0,push=v2.copy(a.vel).multiplyScalar(.55);if(push.length()>9)push.setLength(9);const F=ev?.force??7+k*2+big*5;push.addScaledVector(dir,1.8+F*.6);push.y=max(push.y,0)*.5+3.3+F*.17+big*2.2;const P=new V3().copy(push),low=(ev?.pos?.y??9)<a.pos.y+a.height*.4;
+  const big=ev?.kind==='explode'||def?.proj?.explode?1:0,push=v2.copy(a.vel).multiplyScalar(.55);if(push.length()>9)push.setLength(9);const F=(ev?.force??7+k*2+big*5)+clamp(((ev?.dmg||0)-30)*.09,0,8);push.addScaledVector(dir,1.8+F*.6);push.y=max(push.y,0)*.5+3.3+F*.17+big*2.2;const P=new V3().copy(push),low=(ev?.pos?.y??9)<a.pos.y+a.height*.4;
   D.start(R,a,P,(low?-7:6)+(ev?.head?5:0)*(low?0:1)+k*1.2,this.scene);this.center.copy(D.mid)}
  hit(ev){const a=this.a,s=min(1.6,.35+(ev.dmg||10)/45)*(ev.melee?1.3:1),R=this.rig;if(!R)return;if(ev.kind==='burn'||ev.kind==='poison'){R.flash.value=max(R.flash.value,.1);R.w.nudge(random()-.5,random()-.5,.8);return}R.flash.value=max(R.flash.value,min(.6,.2+s*.22));                    // bright, but you still see who it is
   this.hurt=.16+s*.08;if(!ev.dir)return;const c=cos(this.yaw+this.off),n=sin(this.yaw+this.off),x=ev.dir.x*c-ev.dir.z*n,z=ev.dir.x*n+ev.dir.z*c;
@@ -251,7 +269,7 @@ export class Puppet{
  update(dt){const a=this.a,D=this.doll;if(this.key!==a.char+a.team||this.look!==a.look){D.pop(true);this.build()}if(!this.rig)return;this.root.visible=true;for(const r of this.rigs)r.moved=true;D.update(dt);      // with several views engine.js hides this root while its owner's view is drawn
   if(!a.alive){if(this.was)this.knock(null);if(!D.on)this.rig.root.visible=false;this.center.copy(D.mid);return}
   if(!this.was)this.spawn();const R=this.rig,r=R.root;this.center.set(a.pos.x,a.pos.y+.62*a.height,a.pos.z);
-  if(a===G.me&&!this.force&&G.seats.length<2&&(G.phase!=='over'||!G.rig?.third)){r.visible=false;return}r.visible=true;if(!(dt>0))return;      // alone: no body in your own eyes, not even for the one picture between the death camera and your new life
+  if(a===G.me&&!this.force&&G.seats.length<2&&(G.phase!=='over'||!G.rig?.third)){r.visible=false;a.headAt?.set(0,0,0);return}r.visible=true;if(!(dt>0))return;      // alone: no body in your own eyes, not even for the one picture between the death camera and your new life
   const far=seenFrom(a);R.lod(far>(R.lv>1?SOFT-2:SOFT)?2:far>(R.far?FAR-2:FAR)?1:0);this.pose(dt,R,far)}
 
  pose(dt,R,far){const a=this.a,p=R.p,rest=R.rest,sx=this.sx,t=this.t+=dt,def=a.weapon?.def,over=G.phase==='over'&&G.actors.includes(a),win=over&&(this.won||G.match?.leader===a),st=a.status||{};
@@ -260,58 +278,70 @@ export class Puppet{
   this.air=damp(this.air,ground||wall?0:1,ground?22:11,dt);this.sl=damp(this.sl,slide?1:0,13,dt);this.cr=damp(this.cr,a.crouch&&!slide?1:0,13,dt);const wl=wall?0:a.wall?.lean||0;this.wr=damp(this.wr,wall?1:min(.6,abs(wl)*.6),11,dt);if(wall)this.wall=a.wall.side||1;else if(abs(wl)>.05)this.wall=Math.sign(wl);this.stg=damp(this.stg||0,a.stagger>0?1:0,a.stagger>0?25:7,dt);this.slm=damp(this.slm||0,a.slam?1:0,16,dt);const {stg,slm}=this;
   // down and waiting for help (Zombies): it lies back on one hip, propped up, one knee bent, sways, and between shots waves with the gun. a.low 0..1 comes from downs.js, help 0..1 = a friend is pulling it up
   const D=a.down,help=clamp(D?.help??D?.k??0,0,1),dn=this.dn=a.low>0?a.low:damp(this.dn,D?1-smooth(help)*.4:0,D?9:6,dt),wv=dn>.05?smooth(sin(t*1.9+this.seed)*2.2-.9)*(1-clamp(help*4,0,1))*(a.weapon?.fireT>0||a.intent?.fireHeld?0:1)*dn:0;this.run=damp(this.run,(ground&&!slide||wall)&&mv?min(h/10,1.35):0,14,dt);const {air,sl,wr,run}=this,cr=this.cr*(1-dn);
+  if(a.knocked>0&&!ground&&h+abs(a.vel.y)>6)this.thrown=1;else if(ground||wall||D)this.thrown=0;const blown=this.blown=damp(this.blown||0,this.thrown||0,this.thrown?12:9,dt);      // thrown by a blast or a bump: arms and legs fly about until it lands
   // legs point where it runs, chest where it aims; standing still the feet stay put until the twist gets too big
   let ang=mv?atan2(rt,fw):0,dir=1;if(abs(ang)>1.95){ang-=Math.sign(ang)*PI;dir=-1}const dy=wrapPi(a.yaw-this.yaw);this.yaw=a.yaw;
-  if(mv||!ground||a.alive&&abs(dy)>1)this.off=damp(this.off,slide?wrapPi(atan2(-vx,-vz)-a.yaw)*.8:-ang*.8,slide?10:13,dt),this.turn=0;else{this.off=clamp(this.off-dy,-1,1);if(abs(this.off)>.75)this.turn=1;if(this.turn){this.off=damp(this.off,0,9,dt);if(abs(this.off)<.06)this.turn=0}}
+  if(mv||!ground||a.alive&&abs(dy)>1)this.off=damp(this.off,slide?wrapPi(atan2(-vx,-vz)-a.yaw)*.8:-ang*(man?.95:.8),slide?10:13,dt),this.turn=0;else{this.off=clamp(this.off-dy,-1,1);if(abs(this.off)>.75)this.turn=1;if(this.turn){this.off=damp(this.off,0,9,dt);if(abs(this.off)<.06)this.turn=0}}
   const off=this.off,yaw=a.yaw+off,cr2=cos(yaw),sr2=sin(yaw);
   // every change of speed runs through the springs of the body: it leans into the run, belly, cheeks and head keep going the old way
   const w=R.w;v.copy(a.vel).sub(this.pv);{const x=v.x*cr2-v.z*sr2,z=v.x*sr2+v.z*cr2,y=ground&&this.gr&&abs(v.y)<2?0:v.y;w.shift(x,y,z);this.sv[EX]-=clamp(y,-12,12)*.55+clamp(z,-9,9)*.35;this.sv[EZ]+=clamp(x,-9,9)*.35;this.sv[TX]+=clamp(y,-12,12)*.4;if(R.A.wild){const k=1-min(.8,abs(this.sx[EX])*1.2);this.sv[EX]-=(clamp(z,-9,9)*.5+clamp(y,-12,12)*.25)*k;this.sv[EZ]+=clamp(x,-9,9)*.4*k;this.sv[TX]-=clamp(z,-9,9)*.45;this.sv[TZ]-=clamp(x,-9,9)*.5+clamp(dy,-.3,.3)*2.5}this.gr=ground}w.turn(clamp(dy,-.5,.5));const ill=a.hp/(a.maxHp||100);w.dizzy=damp(w.dizzy,D?.85:ill<.35&&!over?1-ill*1.6:0,2.2,dt);
   v.multiplyScalar(1/dt);this.pv.copy(a.vel);const al=v.length();if(al>90)v.multiplyScalar(90/al);this.ac.lerp(v,1-exp(-9*dt));const gx=this.ac.x*cr2-this.ac.z*sr2,gz=this.ac.x*sr2+this.ac.z*cr2;
   // --- run cycle: a bounding scuttle
-  const step=run*(1-sl),stu=w.stumble*(1-air)*(1-sl),cyc=(1.5+h*.17)/big;this.ph+=(step>.03?cyc*dir:this.turn?2.4:0)*dt*TAU;const ph=this.ph,s1=sin(ph),c1=cos(ph),amp=min(1,step*1.1)+(this.turn?.25:0),bob=(1-abs(c1))*(man?.09:.13)*amp;w.update(dt,a.vel.y,cos(ph*2)*amp*(1-air));
+  const step=run*(1-sl),stu=w.stumble*(1-air)*(1-sl),amp=min(1,step*(man?1.6:1.1))+(this.turn?.25:0),
+   // people: a foot stands for `du` of the cycle and `A` far to both sides; the beat follows from the speed, so a standing foot stays where it is on the floor
+   du=mix(.5,man<.6?.27:.32,min(1,step*1.2)),A=.47*amp*man/.73*(1-cr*.12)*(1+max(0,run-1)*.5),cyc=man?clamp(h*du/(2*max(.12,A)*max(.3,sx[SC])),1.2/big,4.6/big):(1.5+h*.17)/big;this.ph+=(step>.03?cyc*dir:this.turn?2.4:0)*dt*TAU;const ph=this.ph,s1=sin(ph),c1=cos(ph),bob=(1-abs(c1))*(man?.09:.13)*amp;w.update(dt,a.vel.y,cos(ph*2)*amp*(1-air));
   const idle=(1-min(1,step*3))*(1-air)*(1-sl),br=sin(t*2.3+this.seed),fz=st.frost>.02?sin(t*61)*.03*min(1,st.frost):0;
   // --- springs
   const vy=clamp(a.vel.y,-22,14),sq=this.spring(SQ,air*clamp(abs(vy)*.013,0,.17)+(dash?.12:0)-(over&&!win?.06:0),300,11,dt),rx=this.spring(RX,0,150,13,dt),rz=this.spring(RZ,0,150,13,dt),hx=this.spring(HX,0,190,12,dt),hz=this.spring(HZ,0,190,12,dt),kz=this.spring(KZ,0,320,21,dt),kp=this.spring(KP,0,260,19,dt),sc=this.spring(SC,a.scale||1,170,13,dt);
   // --- whole toy: tilt, squash, somersault
   let tx=clamp(-gz*-.0042,-.3,.3)-step*(.15+min(.1,h*.006))*dir*(1-wr*.4)+sl*.52-(dash?.3*(fw>=-1?1:-1):0),tz=clamp(-gx*.0062,-.42,.42)+wr*.42*this.wall;tx-=air*clamp(-vy*.012,-.1,.16)*(1-slm)+(a.jet?.22:0);tx+=slm*.3+stg*.22+dn*1.02;tz+=dn*(.26+.06*sin(t*1.3+this.seed)+wv*.12);if(man)tx+=sl*.06;if(run>1)tx-=(run-1)*.35*dir*(1-sl);
   if(sl>.05&&a.groundNormal){const n=a.groundNormal,nx=n.x*cr2-n.z*sr2,nz=n.x*sr2+n.z*cr2;tx+=sl*atan2(nz,max(.3,n.y));tz-=sl*atan2(nx,max(.3,n.y))}
+  if(blown>.02){tx+=blown*clamp((vx*sr2+vz*cr2)*.05,-.55,.55);tz-=blown*clamp((vx*cr2-vz*sr2)*.05,-.55,.55)}
   let fx=0,fzr=0;this.flipT+=dt/.44;const flip=this.flipT<1;if(flip){const f=smooth(this.flipT)*TAU*(fw<-1?-1:1);this.flipAx?fzr=-f*(rt<0?-1:1):fx=-f}
-  let hop=0;if(win){const w=t*7.5;hop=abs(sin(w))*.3;this.sx[SQ]+=(cos(w*2)*-.05)*dt*8;const n=Math.floor(w/PI);if(n!==this.beat){this.beat=n;this.sv[SQ]-=3;R.w.shift(n&1?2.4:-2.4,5,0);R.w.hop(1.2)}}
+  let hop=0,spin=0,pump=0,wide=0;if(win){const w=t*7.5,n=Math.floor(w/PI),u=w/PI-n;pump=sin(w);hop=abs(pump)*.3;if(n%4===3){spin=TAU*smooth(u)*(n&4?1:-1);wide=sin(PI*u);hop*=1.6}      // the cheer: a fist per hop, and every fourth hop a full turn with the arms out
+   this.sx[SQ]+=(cos(w*2)*-.05)*dt*8;if(n!==this.beat){this.beat=n;this.sv[SQ]-=3;R.w.shift(n&1?2.4:-2.4,5,0);R.w.hop(1.2);if(n%4===3)R.w.turn(n&4?.3:-.3)}}
+  const sad=over&&!win&&!D,clap=sad&&this.seed%2<1,slump=sad&&!clap;
   const pop=this.spawnT<1?(this.spawnT+=dt/.32,1-exp(-6*this.spawnT)*cos(this.spawnT*9)):1,ky=clamp(1+(man&&sq<0?sq*.5:sq)+br*.006*idle-(man?.015:.05)*amp*abs(c1)*abs(c1),.55,1.42),kx=1/sqrt(ky),S=max(.05,sc)*max(.05,pop),r=R.root;
-  r.scale.set(S*kx,S*ky,S*kx);r.rotation.set(tx+rx*.55+fx+w.rx(0),yaw,tz+rz*.55+fzr+w.rz(0));r.position.copy(a.pos);if(flip){v.set(0,.78*S,0);r.position.y+=v.y;r.position.sub(v.applyQuaternion(r.quaternion))}r.position.y+=hop*S;if(dn>.01){r.position.x-=sin(a.yaw)*.42*dn*S;r.position.z-=cos(a.yaw)*.42*dn*S}      // lying: the middle of the body stays where the toy is
+  r.scale.set(S*kx,S*ky,S*kx);r.rotation.set(tx+rx*.55+fx+w.rx(0),yaw+spin,tz+rz*.55+fzr+w.rz(0));r.position.copy(a.pos);if(flip){v.set(0,.78*S,0);r.position.y+=v.y;r.position.sub(v.applyQuaternion(r.quaternion))}r.position.y+=hop*S;if(dn>.01){r.position.x-=sin(a.yaw)*.42*dn*S;r.position.z-=cos(a.yaw)*.42*dn*S}      // lying: the middle of the body stays where the toy is
   if(fz)r.position.x+=fz;
   // --- hips and chest
-  const H=HOLD[def?.cls]||HOLD.pistol,sw=this.sw,gunless=!def,low=man?(cr*.35+sl*.43+dn*.44+amp*(.045+cr*-.03)*(1-sl)+clamp(-sq,0,.32)*.6+(.006+br*.004)*idle)*man/.73:cr*.21+sl*.17+dn*.3,pitch=clamp(a.pitch,-1.35,1.35),armed=gunless||win?0:1;
+  const H=HOLD[def?.cls]||HOLD.pistol,sw=this.sw,gunless=!def,low=man?(cr*.35+sl*.43+dn*.44+amp*(.045+cr*-.03)*(1-sl)+clamp(-sq,0,.32)*.6+(.006+br*.004)*idle)*man/.73:cr*.21+sl*.17+dn*.3,pitch=clamp(a.pitch,-1.35,1.35),armed=gunless||win||clap?0:1;
   let tw=H.twist*armed*(1-sl*.3),swg=0,sp=0;if(sw){const mt=a.melee?.t??-1;sw.t=mt>sw.t?mt:sw.t+dt/sw.d;if(sw.t>=1){this.sw=null}else swg=1}
   if(swg){const u=sw.t,k=sin(min(1,u*1.15)*PI);tw+=(sw.style==='slam'?0:sw.style==='stab'?-.7:sw.style==='knife'?-1.05:1.15*(sw.alt?1:-1)*cos(smooth(u*1.4)*PI))*k;sp=sw.style==='slam'?(.42-1.05*smooth((u-.26)/.24))*smooth(u/.15)*(1-smooth((u-.65)/.35)):-.24*k;if(sw.style==='slam'&&u>.45&&!sw.hit){sw.hit=1;this.sv[SQ]-=4.5}}
-  const hp=p.hips;hp.position.y=rest.hips.y+bob-low+air*.02;hp.position.x=rest.hips.x-w.Z[1]*.16;hp.position.z=rest.hips.z+w.X[1]*.16;hp.rotation.set(0,clamp(-off,-1.2,1.2)*.92+tw+s1*.13*amp,-s1*.1*amp);const by=clamp(pitch*.24,-.3,.3)-cr*.3+(over&&!win?-.18:0)+(a.shield?.on?-.12:0)-dn*(.12+.05*sin(t*1.7));p.body.rotation.set((by+sp)*.6+rx*.6+abs(c1)*.05*amp+w.rx(1),0,rz*.6+sin(t*1.1+this.seed)*.018*idle+w.rz(1));w.chest(p.chest,(by+sp)*.4+w.rx(2),w.twist,w.rz(2)+s1*.05*amp);const bs=1+br*.012*idle;const bq=1-cr*.14;p.body.scale.set(bs*(1+cr*.05),bq,bs*(1+cr*.05));{const y=1+w.crown,x=1/sqrt(y)/(1+cr*.05);p.head.scale.set(x,y/bq,x)}p.head.position.y=rest.head.y+w.neck*.6;
+  const hp=p.hips;hp.position.y=rest.hips.y+bob-low+air*.02;hp.position.x=rest.hips.x-w.Z[1]*.16;hp.position.z=rest.hips.z+w.X[1]*.16;hp.rotation.set(0,clamp(-off,-1.4,1.4)*.92+tw+s1*.13*amp,-s1*.1*amp);const by=clamp(pitch*.24,-.3,.3)-cr*.3+(over&&!win?clap?-.06:-.2:0)+(a.shield?.on?-.12:0)-dn*(.12+.05*sin(t*1.7));p.body.rotation.set((by+sp)*.6+rx*.6+abs(c1)*.05*amp+w.rx(1),0,rz*.6+sin(t*1.1+this.seed)*.018*idle+w.rz(1));w.chest(p.chest,(by+sp)*.4+w.rx(2),w.twist,w.rz(2)+s1*.05*amp);const bs=1+br*.012*idle;const bq=1-cr*.14;p.body.scale.set(bs*(1+cr*.05),bq,bs*(1+cr*.05));{const y=1+w.crown,x=1/sqrt(y)/(1+cr*.05);p.head.scale.set(x,y/bq,x)}p.head.position.y=rest.head.y+w.neck*.6;
   // --- legs
-  if(man){const u0=ph/TAU-.25,A=.47*amp*man/.73*(1-cr*.25),A1=man*.5,A2=man*.5-.1,cl=cos(r.rotation.x-fx),sl_=sin(r.rotation.x-fx),hy=man+hp.position.y-rest.hips.y,far2=A1+A2-.0005;
+  if(man){const u0=ph/TAU-.5+du*.5,A1=man*.5,A2=man*.5-.1,cl=cos(r.rotation.x-fx),sl_=sin(r.rotation.x-fx),hy=man+hp.position.y-rest.hips.y,far2=A1+A2-.0005;
    for(let i=0;i<2;i++){const s=i?1:-1,o=i?p.legR:p.legL,R0=i?rest.legR:rest.legL,u=((u0+(i?0:.5))%1+1)%1;let z,y=0,f,roll=s*(.02+air*.1+sl*.07+cr*.13+dn*.12),px=0;
-    // first half of a step: the foot stands and the body passes over it. Second half: heel up behind, knee through, reach out
-    if(u<.5){z=A*(4*u-1);f=u<.1?.32*(1-u*10):u>.34?(u-.34)*-5.2:0}else{const q=(u-.5)*2;z=A*(1-2*smooth(q));y=.36*sin(PI*q**.72);f=mix(-.83,.32,smooth(q))-.5*sin(PI*q)}y*=amp;f*=amp;
+    // first part of a step: the foot stands and the body passes over it, lowest in the middle. The rest: heel up behind, knee through, reach out
+    if(u<du){const g=u/du*.5;z=A*(4*g-1);f=g<.1?.32*(1-g*10):g>.4?(g-.4)*-8.3:0}else{const q=(u-du)/(1-du);z=A*(1-2*smooth(q));y=.36*sin(PI*q**.72);f=mix(-.83,.32,smooth(q))-.5*sin(PI*q)}y*=amp*(1-cr*.4);f*=amp;
     z+=cr*(i?.15:-.11)*(1-amp*.6);if(stu>.02){const k=t*17+i*PI;z+=sin(k)*.2*stu;y+=max(0,cos(k))*.12*stu;roll+=s*.12*stu;px=-w.Z[2]*.1*stu}
     if(sl>.01){z=mix(z,i?-.66:-.2,sl);y=mix(y,i?.03:0,sl);f=mix(f,i?.75:.1,sl)}if(dn>.01){z=mix(z,i?-.44:-.1,dn);y=mix(y,0,dn);f=mix(f,i?.5:.05,dn)}if(win)y+=.02;
     // the floor is level even when the body leans: turn the spot into the body's frame, then hip, knee and ankle bend so that the foot gets there
     y+=.1+.13*sin(max(0,-f));const ty=(y*cl+z*sl_)/ky-hy,tz2=-y*sl_+z*cl-(R0.z+w.X[1]*.16),d=clamp(hypot(ty,tz2),.15,far2);let th=atan2(-tz2,-ty)+acos(clamp((A1*A1+d*d-A2*A2)/(2*A1*d),-1,1)),kn=acos(clamp((A1*A1+A2*A2-d*d)/(2*A1*A2),-1,1))-PI,ft=f-(r.rotation.x-fx)-th-kn;
-    const fly=max(air,win?min(1,hop*4):0)*(1-dn);if(fly>.01){const k=vy<-7?1:0,fl=sin(t*(k?19:9)+i*PI)*(k?.45:.12),up=smooth(vy*.25+.5);th=mix(th,mix(i?.75:.2,i?1.15:-.15,up)+fl,fly);kn=mix(kn,mix(i?-.95:-.6,i?-1.45:-.75,up)-abs(fl)*.5,fly);ft=mix(ft,-.35,fly)}
+    const fly=max(air,win?min(1,hop*4):0)*(1-dn);if(fly>.01){const k=vy<-7||blown>.3?1:0,fl=sin(t*(k?19:9)+i*PI)*(k?.45:.12),up=smooth(vy*.25+.5);th=mix(th,mix(i?.75:.2,i?1.15:-.15,up)+fl,fly);kn=mix(kn,mix(i?-.95:-.6,i?-1.45:-.75,up)-abs(fl)*.5,fly);ft=mix(ft,-.35,fly)}
     if(flip){const k=sin(PI*min(1,this.flipT*1.1));th=mix(th,1.95,k);kn=mix(kn,-2.05,k)}if(slm>.02){th=mix(th,1.25,slm);kn=mix(kn,-.35,slm);ft=mix(ft,.4,slm)}
     o.position.set(R0.x+hp.position.x-rest.hips.x+px,hy,R0.z+w.X[1]*.16);o.rotation.set(0,clamp(-off*.1,-.2,.2),roll);R.leg(i,th,kn,clamp(ft,-1.2,1.6))}}
   else for(let i=0;i<2;i++){const s=i?1:-1,o=i?p.legR:p.legL,R0=i?rest.legR:rest.legL,sn=s*s1,lift=max(0,s*c1*dir);let x=sn*1.02*min(1,.48/R0.y)*amp,y=lift*.09*amp,z=0,l=1-low*.65/R0.y-lift*.1*amp;
    x=x*(1-air)+air*(vy>0?(i?.75:-.55):(i?.35:-.25)+sin(t*(vy<-7?21:15)+i*PI)*(vy<-7?.5:.34));x=x*(1-sl)+sl*(i?1.12:.78);z=s*(.05+air*.16+sl*.12+cr*.16);if(flip){x=1.25;l=.8}if(slm>.02){x+=(1.35-x)*slm;l+=(.9-l)*slm}if(win)x+=sin(t*7.5+i*PI)*.35;let px=0,pz=0;if(stu>.02){const u=t*17+i*PI,k=max(0,cos(u))*stu;x+=sin(u)*.55*stu;z+=s*.2*stu;y+=k*.1;l-=k*.12;px=-w.Z[2]*.1*stu;pz=w.X[2]*.1*stu}
    o.position.set(R0.x*(1-amp*.12)+px,R0.y+bob+y-low*.62,R0.z+pz);o.rotation.set(x,clamp(-off*.1,-.2,.2),z);o.scale.set(1,max(.55,l),1)}
   // --- head: looks where it aims, stays level, reacts late
-  const near=far<SOFT,look=idle*sin(t*.63+this.seed*3)*max(0,sin(t*.37+this.seed))*.35;e.set(clamp(pitch*.72,-.6,.62)-(by+sp)*.6-(tx-sl*.1)*.7+hx*.9-abs(c1)*.05*amp+(a.ads||0)*-.06+(over&&!win?-.3:0)+(win?.2:0)+dn*(.1+.12*sin(t*1.3))+w.rx(3),clamp(-off,-1.2,1.2)*.08-tw*.95+look-s1*.1*amp+w.headTwist,hz*.9+w.rz(3)-tz*.55+s1*.05*amp+(a.ads||0)*-.13*armed+(win?sin(t*7.5)*.2:0),'YXZ');p.head.rotation.copy(e);
+  const near=far<SOFT;let look=idle*sin(t*.63+this.seed*3)*max(0,sin(t*.37+this.seed))*.35,lookP=0,eyeX=look,eyeUp=0;
+  if(near){if((this.lookT-=dt)<0){this.lookT=.3;this.eye=win?null:this.whom(over)}const B=this.eye;let y=0,u=0;if(B){const dx=B.pos.x-a.pos.x,dz=B.pos.z-a.pos.z;y=wrapPi(atan2(-dx,-dz)-a.yaw);u=clamp(atan2(B.pos.y+(B.eye||1.5)-a.pos.y-(a.eye||1.5),hypot(dx,dz))-pitch,-.5,.5)}
+   const free=B&&idle>.5&&!swg&&!(a.weapon?.fireT>0)&&!(a.ads>.3)&&!slump&&!D?1:0;this.lookK=damp(this.lookK||0,free,6,dt);this.lookY=damp(this.lookY,clamp(y,-.6,.6)*free,7,dt);this.lookP=damp(this.lookP,clamp(u,-.35,.35)*free,7,dt);look=look*(1-this.lookK)+this.lookY;lookP=this.lookP;if(B){eyeX=abs(y)<2.4?clamp((y-this.lookY)*1.5,-1,1):0;eyeUp=clamp((u-lookP)*2,-1,1)}else eyeX=clamp(eyeX*3,-1,1)}
+  e.set(clamp(pitch*.72,-.6,.62)+lookP-(by+sp)*.6-(tx-sl*.1)*.7+hx*.9-abs(c1)*.05*amp+(a.ads||0)*-.06+(over&&!win?clap?.05:-.34:0)+(win?.2:0)+dn*(.1+.12*sin(t*1.3))+w.rx(3),clamp(-off,-1.4,1.4)*.08-tw*.95+look-s1*.1*amp+w.headTwist,hz*.9+w.rz(3)-tz*.55+s1*.05*amp+(a.ads||0)*-.13*armed+(win?sin(t*7.5)*.2:0),'YXZ');p.head.rotation.copy(e);
+  // where the head is drawn, for the shots of others (physics.js): how far the middle of the eyes is from the straight column over the feet
+  {const H=a.headAt||=new V3(),s=a.scale||1;v.set(0,R.A.eyeY??=eyeY(R),0);for(let o=p.head;o&&o!==this.root;o=o.parent)v.multiply(o.scale).applyQuaternion(o.quaternion).add(o.position);H.set(v.x-a.pos.x,v.y-a.pos.y-min(a.height,(a.eye||1.5)+.23*s)+.17*s,v.z-a.pos.z)}
   // --- the gun: always along the aim, whatever the body does
-  qB.copy(r.quaternion).multiply(hp.quaternion).multiply(p.body.quaternion).multiply(p.chest.quaternion).invert();e.set(pitch,a.yaw,0,'YXZ');qAim.setFromEuler(e);q.copy(qB).multiply(qAim);if(flip)q.slerp(q2.identity(),.7);const rl=a.weapon?.reload??-1,eq=clamp(a.weapon?.equip??1,0,1);
+  qB.copy(r.quaternion).multiply(hp.quaternion).multiply(p.body.quaternion).multiply(p.chest.quaternion).invert();e.set(pitch,a.yaw+spin,0,'YXZ');qAim.setFromEuler(e);q.copy(qB).multiply(qAim);if(flip)q.slerp(q2.identity(),.7);const rl=a.weapon?.reload??-1,eq=clamp(a.weapon?.equip??1,0,1);
   let gx2=H.at[0],gy=H.at[1],gz2=H.at[2],up=H.up,gyaw=0,roll=0,la=H.sup;const sway=s1*.02*amp;gy+=(a.ads||0)*.06*(H.up?0:1)+abs(c1)*.03*amp+br*.006;gx2+=sway;gz2+=kz*.05*GUN-R.A.push;up+=kp*.055;
   if(a.sprint&&step>.8&&!H.up&&!(a.weapon?.fireT>0)){up-=.28;gyaw=.35;gx2-=.02}
   if(rl>=0&&rl<=1){const u=clamp((rl-.12)/.7,0,1),k=sin(u*PI);gy+=k*.42;gz2-=k*.14;gx2+=k*.1;roll=smooth(u)*TAU;up+=k*.5-(rl<.12?rl*3:0)-(u>=1?(1-rl)*1.6:0)}
   if(dn>.02){up+=wv*1.25;gy+=wv*.42-dn*.05;gz2+=wv*.1;gyaw+=wv*sin(t*12)*.45;roll+=dn*.22*(1-wv)}
+  if(slump&&!H.up){up-=.8;gy-=.06}
   if(eq<1){up-=(1-eq)*1.3;gy-=(1-eq)*.12}
   if(a.shield?.on){gx2+=.08;gy-=.1;up+=.7*(H.up?0:1)}
   if(swg&&sw.style!=='knife'){const u=sw.t,w=smooth(u/.22)*(1-smooth((u-.7)/.3)),f=sw.style==='slam'?smooth((u-.26)/.26):smooth((u-.12)/.36);if(sw.style==='slam'){up+=w*(1.35-f*2.75);gy+=w*(.45-f*.55);gz2-=w*f*.14}else if(sw.style==='stab'){up-=w*1.05;gz2+=w*(.2-f*.5);gx2-=w*.1}else{const s=sw.alt?1:-1;up-=w*.95;gyaw+=w*s*(1.5-f*3);roll+=w*s*1.2;gx2+=w*s*(-.12+f*.05)-(w*.12);gz2-=w*.1;gy+=w*.08}}
-  v.set(gx2,gy,gz2).applyQuaternion(q);v.y+=.29;if(pitch<0)v.z-=min(.12,-pitch*.12);const hand=p.hand;if(win){v.set(.34,.62,-.12)}hand.position.copy(v);q.multiply(q2.setFromEuler(e.set(up,gyaw,roll,'YXZ')));hand.quaternion.copy(q);R.gun.scale.setScalar(armed||win?max(.01,smooth(eq*2.2)):.01);R.gun.visible=!gunless;
+  v.set(gx2,gy,gz2).applyQuaternion(q);v.y+=.29;if(pitch<0)v.z-=min(.12,-pitch*.12);const hand=p.hand;if(win)v.set(.34+wide*.12,.56-.2*pump-wide*.12,-.12-.1*max(0,-pump));hand.position.copy(v);q.multiply(q2.setFromEuler(e.set(up,gyaw,roll,'YXZ')));hand.quaternion.copy(q);R.gun.scale.setScalar(armed||win?max(.01,smooth(eq*2.2)):.01);R.gun.visible=!gunless;
   if(R.gunT!==(def?guns.get(def.id):null)||def&&!R.gunT)R.setGun(def);
   // --- paws: on the weapon, or doing what the body does
   let lx,ly,lz,ax,ay,az;v.set(0,-.03,.015).applyQuaternion(q).add(hand.position);ax=v.x;ay=v.y;az=v.z;
@@ -320,7 +350,8 @@ export class Puppet{
   if(gunless){ax=.4;ay=.13+abs(back)*.35;az=-.12-back}
   if(!ground&&!wall&&(la<=0||gunless)){const f=air*.9;lx+=(-.5-lx)*f;ly+=(.48+sin(t*17)*.07-ly)*f;lz+=(-.05-lz)*f}
   if(sl>.1&&la<.21){lx+=(-.42-lx)*sl;ly+=(.42-ly)*sl;lz+=(.18-lz)*sl}if(wr>.1&&la<.21){lx+=(-.5-lx)*wr;ly+=(.4-ly)*wr;lz+=(-.02-lz)*wr}
-  const fl=max(slm,stg*.8,min(.85,stu*1.3));if(fl>.05&&la<.21){lx+=(-.48-lx)*fl;ly+=(.6+sin(t*22)*.05-ly)*fl;lz+=(-.02-lz)*fl}if(a.shield?.on){lx=-.1;ly=.4;lz=-.42}if(win){lx=-.42;ly=.66;lz=-.06;ax=.36;ay=.64;az=-.1}
+  const fl=max(slm,stg*.8,min(.85,stu*1.3),blown);if(fl>.05&&la<.21){lx+=(-.48-lx)*fl;ly+=(.6+sin(t*22)*.05-ly)*fl;lz+=(-.02-lz)*fl}if(a.shield?.on){lx=-.1;ly=.4;lz=-.42}if(win){lx=-.42-wide*.12;ly=.58+.2*pump-wide*.12;lz=-.06-.1*max(0,pump);ax=.36+wide*.12;ay=.58-.2*pump-wide*.12;az=-.1-.1*max(0,-pump)}
+  if(clap){const c=.5+.5*cos(t*13.8);lx=-.04-.16*c;ax=-lx;ly=ay=.27+.03*c;lz=az=-.4}else if(slump){lx=-.36;ly=.06;lz=.17*sin(t*1.9+this.seed)}      // losers: some clap for the winner, some hang their arms
   const kn=swg&&sw.style==='knife';R.knife.visible=!!kn;if(kn){const u=sw.t,f=smooth((u-.06)/.28),w=1-smooth((u-.65)/.35);lx=-.52+f*.66*w;ly=.42-f*.08;lz=-.08-sin(min(1,f*1.1)*PI*.6)*.62*w}
   const K=kn||swg?1500:520,Cc=kn||swg?62:32;v.set(this.spring(LX,lx,K,Cc,dt),this.spring(LY,ly,K,Cc,dt),this.spring(LZ,lz,K,Cc,dt));R.arm('armL',v);v.set(this.spring(AX,ax,900,48,dt),this.spring(AY,ay,900,48,dt),this.spring(AZ,az,900,48,dt));R.arm('armR',v);
   // --- soft bits, face, flash
@@ -328,16 +359,20 @@ export class Puppet{
    const fl=R.A.flop,wg=R.A.wag,sw_=x=>x/(1+abs(x)*.55);if(p.earL)p.earL.rotation.set(rest.earL.r.x+sw_(ex*1.15*fl),rest.earL.r.y,rest.earL.r.z+sw_(ez*.6*fl)+(sin(t*.9+this.seed)>.97?.25*sin(t*40):0));if(p.earR)p.earR.rotation.set(rest.earR.r.x+sw_(ex*1.05*fl),rest.earR.r.y,rest.earR.r.z+sw_(ez*.7*fl));if(p.tail)p.tail.rotation.set(rest.tail.r.x+sw_(tX*.7*wg),rest.tail.r.y+sw_(tZ*.8*wg),rest.tail.r.z+tZ*.2);
    w.soft(p,rest);
    if((this.blink-=dt)<0){this.shut=.11;this.blink=random()<.2?.22:1.6+random()*3.6}}
-  this.shut-=dt;this.hurt-=dt;this.joy-=dt;const glad=win||this.joy>0&&!D;R.face(this.hurt>0||this.shut>0&&!glad||D&&sin(t*1.1)>.6&&!wv?'shut':glad?'happy':'open');R.mouth(this.hurt>0||D?'oh':glad?'grin':'calm');if(p.eyeOpen&&R.f==='open')p.eyeOpen.scale.set(1,vy<-9?1.12:1,1);R.flash.value=R.flash.value>.02?R.flash.value*exp(-13*dt):0}
+  this.shut-=dt;this.hurt-=dt;this.joy-=dt;const glad=win||this.joy>0&&!D;R.face(this.hurt>0||this.shut>0&&!glad||D&&sin(t*1.1)>.6&&!wv?'shut':glad?'happy':'open');this.goo-=dt;R.mouth(this.hurt>0||D||this.goo>0||(vy<-9||blown>.5)&&!ground?'oh':glad||def?.cls==='heavy'&&a.weapon?.fireT>0?'grin':'calm');
+  if(p.eyeOpen&&near){const b=rest.eyeOpen,X=this.eyeX=damp(this.eyeX||0,eyeX,16,dt),Y=this.eyeU=damp(this.eyeU||0,eyeUp,16,dt);p.eyeOpen.position.x=b.x-X*.012;p.eyeOpen.position.y=b.y+Y*.006;if(R.f==='open')p.eyeOpen.scale.set(1,vy<-9||this.goo>0||blown>.5?1.12:1,1)}R.flash.value=R.flash.value>.02?R.flash.value*exp(-13*dt):0}
  dispose(){this.doll.pop(true);for(const r of this.rigs||[])r.free();this.root.removeFromParent();this.rigs=null;this.rig=null}
 }
 // ---- the game talks, the toys listen ---------------------------------------------------------------------------------------
 const on=(n,f)=>bus.on(n,ev=>{if(ev)f(ev)}),pu=a=>a?.puppet instanceof Puppet?a.puppet:null;
 on('shot',ev=>pu(ev.a)?.shot(ev.def));on('hit',ev=>{if(!ev.killed)pu(ev.v)?.hit(ev)});on('ko',ev=>{const p=pu(ev.v);if(p&&p.was!==false)p.knock(ev)});on('spawn',ev=>pu(ev.a)?.spawn());on('land',ev=>pu(ev.a)?.land(ev.speed||0));on('jump',ev=>pu(ev.a)?.jump(ev.n||1));on('walljump',ev=>pu(ev.a)?.jump(3));on('pad',ev=>{const p=pu(ev.a);if(p)p.sv[SQ]+=6});
+// what other toys, ice, steam and goo do to it
+on('bump',ev=>{const p=pu(ev.v),q=pu(ev.a);if(p&&ev.a?.pos){const dx=ev.v.pos.x-ev.a.pos.x,dz=ev.v.pos.z-ev.a.pos.z,l=hypot(dx,dz)||1;p.bump(dx/l,dz/l,clamp(12+(ev.speed||8)*1.4,14,40),ev.kind==='stomp')}if(q&&q.rig){q.sv[SQ]+=ev.kind==='stomp'?5:-2;q.joy=max(q.joy,.6)}});
+on('stuck',ev=>{const p=pu(ev.v);if(p){p.goo=ev.fuse||1;p.sv[SQ]+=2.5}});on('frozen',ev=>{const p=pu(ev.v);if(p){p.hurt=.3;p.sv[SQ]-=3;p.sv[LY]+=2}});on('react',ev=>{const p=pu(ev.v);if(!p)return;const b=ev.by?.pos,x=b?ev.v.pos.x-b.x:random()-.5,z=b?ev.v.pos.z-b.z:random()-.5,l=hypot(x,z)||1;p.bump(x/l,z/l,ev.kind==='shatter'?30:16);if(ev.kind==='steam')p.sv[SQ]+=6});
 // two happy arches for whoever just knocked somebody out, or was helped back up
 on('ko',ev=>{const p=ev.a!==ev.v&&pu(ev.a);if(p&&p.was!==false){p.joy=1.5;p.sv[SQ]+=1.6}});on('z:up',ev=>{const p=pu(ev.a);if(p){p.joy=1.8;p.sv[SQ]+=5}});
 on('dash',ev=>{const p=pu(ev.a);if(p){p.sv[SQ]+=3;p.sv[HX]+=4}});on('vault',ev=>{const p=pu(ev.a);if(p){p.sv[SQ]+=4;p.sv[RX]-=4}});on('slam',ev=>pu(ev.a)?.land(16));on('swing',ev=>pu(ev.a)?.swing(ev.def));on('block',ev=>{const p=pu(ev.a);if(p){p.sv[RX]+=3.5;p.sv[SQ]-=2}});on('card',ev=>{const p=pu(ev.a);if(p)p.sv[SQ]+=4});on('heal',ev=>{const p=pu(ev.a);if(p&&(ev.amount||0)>9)p.sv[SQ]+=2});
-on('matchend',ev=>{for(const a of G.actors){const p=pu(a);if(p)p.won=a===ev.winner}});on('levelready',()=>{warm();for(const a of G.actors){const p=pu(a);if(p)p.won=false}});
+on('matchend',ev=>{for(const a of G.actors){const p=pu(a);if(p)p.won=a===ev.winner}});on('levelready',()=>{if(!combat)import('./combat.js').then(m=>combat=m).catch(()=>{});warm();for(const a of G.actors){const p=pu(a);if(p)p.won=false}});
 on('explode',ev=>{for(const a of G.actors){const p=pu(a);if(p?.doll.on&&p.doll.t>.05&&ev.pos)p.doll.shove(ev.pos,(ev.r||2)*1.6,11)}});
 /** Sew one toy ahead of time, then let the page breathe: the puppet itself is ready in an instant afterwards. gentle = in the middle of a fight: one slice per picture. */
 export async function knit({char,team,look}={},gentle){const n=animals.made,nap=t=>new Promise(f=>setTimeout(f,t));try{const g=sewing(char,team,look);let r;for(;;){r=g.next();if(r.done)break;if(gentle)await nap(24)}const A=r.value;if(!A)return;A.parts[0].far;if(gentle)await nap(24);A.whole;if(animals.made===n)return}catch(e){console.error('knit '+char,e)}await nap(0)}

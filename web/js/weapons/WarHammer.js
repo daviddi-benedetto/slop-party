@@ -29,9 +29,9 @@ const bonk=v=>v.thump(1,92,.3).noise({type:'lowpass',f:2600,f2:240,t:.11,g:.6}).
  .tone({f:1043,f2:1030,t:.75,g:.1}).tone({f:1716,t:.5,g:.06}).tone({f:2790,t:.26,g:.045}).noise({f:3800,f2:900,q:2,t:.05,g:.3,delay:.05}).noise({type:'lowpass',f:420,f2:90,t:.42,g:.3,delay:.04,a:.02});
 bus.on('explode',e=>{if(e.def?.id!=='WarHammer')return;const n=performance.now();if(n-rang<70)return;rang=n;playFn(bonk,{pos:e.a?.isMe?null:e.pos,vol:.85})});
 
-export default {id:'WarHammer',name:'War Hammer',desc:'Massive overhead BONK\nsends enemies flying',tier:3,cls:'melee',
- auto:false,aim:'zoom',recoil:[0,0],rpm:83,damage:150,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:3,range:2.5,move:1.1,
- proj:{kind:'melee',color:0xffb52e,explode:2.4},melee:{reach:2.5,arc:80,time:0.72,style:'slam'},
+export default {id:'WarHammer',name:'War Hammer',desc:'Massive overhead BONK\naim to parry',tier:3,cls:'melee',
+ auto:false,aim:'zoom',recoil:[0,0],rpm:88,damage:150,head:1,mag:1,reload:1,equip:.3,spread:0,pellets:1,knock:3,range:2.5,move:1.1,
+ proj:{kind:'melee',color:0xffb52e,explode:2.4},melee:{reach:2.5,arc:80,time:0.68,style:'slam'},
  hip:[.4,-.315,-.45],hipRot:[.82,.2,-.86],adsDist:.4,zoom:.86,kick:2.6,
  build(k){const {C,THREE,rbox,cyl,ball,torus,extrude,lathe,mesh,matte,mat,bake}=k,T=paint(k),g=new THREE.Group(),s=new THREE.Group(),DK=0x1b1e27,LT=0x8c94a6;
   const iron=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.55,bumpMap:T.dents,bumpScale:1.7}),brass=mat(0xf0ac38,{rough:.27,metal:.78}),wood=new THREE.MeshStandardMaterial({map:T.wood,roughness:.5}),

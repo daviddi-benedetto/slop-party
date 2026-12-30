@@ -19,6 +19,6 @@ S.zp4={url:'auto=Castle&mode=zombies&bots=0&players=4',q:'medium',steps:[hud('z4
 S.play={url:'auto=Castle&mode=practice&bots=3',steps:[hud('pg-start','',1),hud('pg-play','',5),hud('pg-play2','',5)]};
 const W=['PewPistol','PopcornSMG','AssaultRifle','PumpShotgun','Longshot','RocketLauncher','Minigun','StormStaff','LaserKatana','Vortex','Flamethrower','GumballCannon'];
 S.guns={url:'auto=NeonYard&mode=practice&bots=4',steps:W.flatMap(w=>[hud('gun-'+w,`const a=G.me;C2.giveWeapon(a,'${w}');a.weapon.equip=1`,1.6)])};
-const post=o=>fetch('http://127.0.0.1:8123/',{method:'POST',body:JSON.stringify(o)}).then(r=>r.json()).catch(e=>({error:String(e)}));
+const post=o=>fetch('http://127.0.0.1:8123/',{method:'POST',body:JSON.stringify({max:290,...o})}).then(r=>r.json()).catch(e=>({error:String(e)}));
 const Q=Object.entries(S).filter(([k])=>!only||only.includes(k)),N=+process.env.N||2;await Promise.all([...Array(N)].map(async()=>{for(let x;x=Q.shift();){const[k,s]=x;const names=s.steps.map(x=>x[0]);const r=await post({url:`index.html?${s.url}&quality=${s.q||'high'}`,w:s.w||960,h:s.h||540,timeout:150000,steps:[{js:prep(s)},...s.steps.flatMap(([n,js])=>[{js},{shot:dir+n+'.jpg'}])]});
  fs.appendFileSync(dir+'reel.txt',`\n## ${k}: ${s.url}\n`+(r.error?'ERROR '+r.error+'\n':'')+(r.res||[]).slice(1).map((x,i)=>names[i]+'.jpg  '+JSON.stringify(x)).join('\n')+'\nlogs: '+JSON.stringify(r.logs||[]).slice(0,900)+'\n');console.log(k,r.error||'ok',new Date().toISOString().slice(11,19))}}));

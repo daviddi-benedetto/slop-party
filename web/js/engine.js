@@ -91,7 +91,8 @@ class LensEffect extends Effect{constructor(){super('Lens',`uniform float uBlur,
   void mainImage(const in vec4 i,const in vec2 uv,out vec4 o){vec3 c=i.rgb;vec2 q=uv-.5;float n=ign(gl_FragCoord.xy),e=dot(q,q);
    if(uSharp>0.){vec3 a=texture2D(inputBuffer,uv+vec2(texelSize.x,0.)).rgb,b=texture2D(inputBuffer,uv-vec2(texelSize.x,0.)).rgb,d=texture2D(inputBuffer,uv+vec2(0.,texelSize.y)).rgb,f=texture2D(inputBuffer,uv-vec2(0.,texelSize.y)).rgb;
     c=clamp(c+(c-(a+b+d+f)*.25)*uSharp,min(c,min(min(a,b),min(d,f))),max(c,max(max(a,b),max(d,f))));}
-   if(uBlur>.004){float k=uBlur*smoothstep(.015,.3,e);vec3 s=c;for(int j=1;j<8;j++)s+=texture2D(inputBuffer,uv-q*k*.14*(float(j)-n)/7.).rgb;c=s/8.;}
+   if(uBlur>.004){vec2 g=q*q;float k=uBlur*smoothstep(.0162,.11,dot(g,g));                                 // a rounded frame: nothing inside the middle 60 percent, full only in the corners
+    if(k>.004){vec3 s=c;float w=1.;for(int j=1;j<16;j++){float t=(float(j)-n)/15.,a=1.-t*.85;s+=texture2D(inputBuffer,uv-q*k*.055*t).rgb*a;w+=a;}c=s/w;}}                          // 15 looks along at most 3 percent of the picture, fading out: a pull, never a second copy
    c*=c;vec2 v=q*vec2(1.,.92);float g=smoothstep(.16,.62,dot(v,v)*1.15);c*=1.-uVig*g;
    float h=max(uHurt,uLow)*smoothstep(.1,.5,e);c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.25,.22,.16)+vec3(.09,.004,.0),clamp(h,0.,.85));
    c+=(n-.5)/255.*(2.*sqrt(c)+.03);o=vec4(max(c,0.),1.);}`,{blendFunction:BlendFunction.SRC,attributes:EffectAttribute.CONVOLUTION,
@@ -102,7 +103,9 @@ class LensEffect extends Effect{constructor(){super('Lens',`uniform float uBlur,
 export const STEPS={low:{shadows:'low',ao:'off',aa:'fxaa',bloom:.7,dof:false,resScale:.8},medium:{shadows:'medium',ao:'low',aa:'smaa',bloom:1,dof:true,resScale:.9},
  high:{shadows:'high',ao:'high',aa:'smaa',bloom:1,dof:true,resScale:1},ultra:{shadows:'ultra',ao:'high',aa:'smaaultra',bloom:1,dof:true,resScale:1}},ORDER=['low','medium','high','ultra'];
 const SHADOWS={off:{sun:0,live:0,every:1,soft:0},low:{sun:2048,live:1024,every:2,soft:0},medium:{sun:3072,live:1024,every:2,soft:1},high:{sun:4096,live:2048,every:1,soft:1},ultra:{sun:6144,live:3072,every:1,soft:1}};   // sun: the arena, drawn once. live: moving things. every: how many pictures one live map serves
-const CAP={low:1,medium:1.25,high:1.5,ultra:2};                       // resolution 'native': at most this many picture dots per page dot, or a 4K TV would draw four times as much as the eye can see from the sofa. A chosen number of lines ignores it
+const CAP={low:1,medium:1.25,high:1.5,ultra:2},DOTS={low:2.1e6,medium:3.7e6,high:5e6,ultra:8.3e6};   // resolution 'native' has a limit, or a 4K TV would draw four times as much as the eye can see from the sofa. A chosen number of lines ignores it
+/** Picture dots per page dot. On a 4K screen the finished picture has a limit, whatever Windows' scale says; on phones and laptops (small screen, tiny dots) the page dot has one. */
+export const density=(w,h,d,base,screenDots=w*h*d*d)=>screenDots>7e6?Math.min(d,Math.sqrt(DOTS[base]/(w*h))):Math.min(d,CAP[base]);
 /** What gets cheaper with more views. All views together have as many dots as one big one, so sharpness is nearly free to keep; what costs is everything done once per view. */
 const SPLIT=n=>n<2?{ao:2,dof:1,rush:1,glow:6,sharp:1}:n<3?{ao:1,dof:1,rush:1,glow:6,sharp:1}:n<5?{ao:0,dof:0,rush:0,glow:5,sharp:1}:{ao:0,dof:0,rush:0,glow:4,sharp:.9};
 const num=(v,d)=>Number.isFinite(+v)&&v!==null&&v!==''?+v:d,GAP=0x141a24,SPARE=0x6fa8d8;
@@ -110,8 +113,12 @@ const num=(v,d)=>Number.isFinite(+v)&&v!==null&&v!==''?+v:d,GAP=0x141a24,SPARE=0
 /** Adaptive sharpness: decides from many pictures, never from one, jumps straight to the size that fits, then waits. It only acts when pictures really come late AND the graphics card is the reason.
  *  A bored card lowers its own clock and then looks busy, and a slow screen makes every picture look late: neither is a reason to blur the game. */
 export class Pacer{
- constructor(){this.iv=new Float32Array(60);this.g=new Float32Array(31);this.sort=new Float32Array(60);this.scale=1;this.relief=0;this.changes=0;this.rest=20;this.clear();this.hold=2}
+ constructor(){this.iv=new Float32Array(60);this.g=new Float32Array(31);this.sort=new Float32Array(60);this.scale=1;this.relief=0;this.changes=0;this.rest=20;this.forget();this.clear();this.hold=2}
  clear(){this.n=this.gn=0;this.calm=this.slow=0;this.test=null;this.up=null}
+ /** Another map, window or quality: what was too much before may fit now. */
+ forget(){this.fails=null;this.wall=2}
+ /** It was too much at this scale and this load (share of the time one picture may take). Two such notes give the line cost = a + b * dots, one gives at least an upper limit: from then on nobody tries what cannot fit. */
+ _failed(s,l){const F=this.fails||=[],o=F.find(f=>Math.abs(f.s-s)>.03);if(o){const b=(l-o.l)/(s*s-o.s*o.s),a=l-b*s*s;this.wall=b>0&&a<.9?Math.min(Math.sqrt((.95-a)/b),s-.04):s-.04}else this.wall=s/Math.sqrt(Math.max(l,1))-.04;this.fails=[{s,l},...o?[o]:[]]}
  _median(a,n){const s=this.sort.subarray(0,n);s.set(a.subarray(0,n));s.sort();return s[n>>1]}
  _to(v,hold){this.scale=v;this.changes++;this.n=this.gn=0;this.calm=0;this.hold=hold;return true}
  /** ms since the last picture, gpu = what the card needed (ms, 0 = unknown), want = time one picture may take, floor = lowest sharpness, more = may simpler effects help too? True when scale or relief changed. */
@@ -122,6 +129,7 @@ export class Pacer{
   if(this.test&&(this.test.t+=s)>2.5){const o=this.test;this.test=null;if(late>o.late*.75&&usual>o.usual*.9){this.relief=o.relief;this.rest=Math.min(this.rest*3,900);this.block=this.rest;return this._to(o.scale,3)}}      // smaller did not help: something else is slow. Back to the nice picture
   if(this.block>0){this.block-=s;return false}
   if(busy){this.calm=0;if((this.slow+=s)<.8)return false;this.slow=0;
+   if(know&&load>1)this._failed(this.scale,load);
    if(this.up&&this.up.t<20){this.rest=Math.min(this.rest*2,900);this.up=null}
    if(this.scale<=floor+.005){if(more&&this.relief<2&&(know?load>1.05:usual>want*1.5)){this.relief++;return this._to(this.scale,4)}return false}
    if(!this.test)this.test={scale:this.scale,relief:this.relief,late,usual,t:0};
@@ -129,7 +137,7 @@ export class Pacer{
   this.slow=Math.max(0,this.slow-s*2);this.calm+=s;if(this.scale>=1&&!this.relief||late>.05)return false;
   if(this.calm<(know?8:this.rest))return false;
   if(this.scale>=1){if(know&&load>.55||this.calm<this.rest)return false;this.relief--;this.up={t:0};return this._to(1,2)}
-  const fit=know?Math.min(1,this.scale*Math.sqrt(.78/Math.max(load,.05))):Math.min(1,this.scale+.1);this.up&&=this.up.t<20?this.up:null;const try1=this.calm>=this.rest,to=try1?Math.min(1,Math.max(fit,this.scale+.1)):fit;if(!try1&&fit<this.scale+.04&&fit<1)return false;   // a bored card always looks busy: every so often just try a little more
+  const fit=know?Math.min(1,this.scale*Math.sqrt(.78/Math.max(load,.05))):Math.min(1,this.scale+.1);this.up&&=this.up.t<20?this.up:null;if(know&&fit>this.wall+.08)this.forget();const try1=this.calm>=this.rest,to=Math.min(this.wall,try1?Math.min(1,Math.max(fit,this.scale+.1)):fit);if(to<this.scale+.03&&to<1)return false;if(!try1&&fit<this.scale+.04&&fit<1)return false;   // a bored card always looks busy: every so often just try a little more
   this.up={t:0};return this._to(Math.floor(to*50+.01)/50,2)}}
 const FULL={x:0,y:0,w:1,h:1},LIVE=31,UP=new THREE.Vector3(0,1,0);                       // LIVE: metres either side covered by the moving-things shadow map (reaches 49 m ahead of you, 13 m behind)
 const _v2=new THREE.Vector2(),X=new THREE.Vector3(),Y=new THREE.Vector3(),Z=new THREE.Vector3(),c0=new THREE.Vector3();
@@ -154,7 +162,7 @@ export class Engine{
   this.ao=new N8AOPostPass(S,this.camera,4,4);this.ao.autoDetectTransparency=false;Object.assign(this.ao.configuration,{aoRadius:1.5,distanceFalloff:.7,intensity:3.2,color:new THREE.Color(0x1d1626),gammaCorrection:false});C.addPass(this.ao);
   this.haze=new HazeEffect(this.sky);this.film=new FilmEffect();this.lens=new LensEffect();
   this.bloom=new BloomEffect({blendFunction:BlendFunction.ADD,mipmapBlur:true,intensity:.75,radius:.72,levels:6});
-  this.bloom.luminanceMaterial.fragmentShader=`uniform sampler2D inputBuffer;varying vec2 vUv;void main(){vec3 c=texture2D(inputBuffer,vUv).rgb;float m=max(c.r,max(c.g,c.b));if(!(m<1e5)){c=vec3(0.);m=0.;}gl_FragColor=vec4(c*min(1.,9./max(m,.001))*smoothstep(1.55,2.6,m),1.);}`;   // strongest channel, not brightness: a pure blue glow counts too, sunlit white does not
+  this.bloom.luminanceMaterial.fragmentShader=`uniform sampler2D inputBuffer;varying vec2 vUv;void main(){vec3 c=texture2D(inputBuffer,vUv).rgb;float m=max(c.r,max(c.g,c.b));if(!(m<1e5)){c=vec3(0.);m=0.;}gl_FragColor=vec4(c*min(1.,5./max(m,.001))*smoothstep(1.55,2.6,m),1.);}`;   // strongest channel, not brightness: a pure blue glow counts too, sunlit white does not
   this.mainPass=new EffectPass(this.camera,this.haze,this.bloom,this.film);C.addPass(this.mainPass);
   this.blur=new Blur();this.hazePass=new EffectPass(this.camera,this.haze);this.gradePass=new EffectPass(this.camera,this.bloom,this.film);C.addPass(this.hazePass);C.addPass(this.gradePass);this._studio();   // depth of field sits between haze and glow, so blurred lights glow as discs
   this.mid=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});   // the depth texture hangs on the first buffer, so the pass that reads it must write elsewhere
@@ -183,7 +191,7 @@ export class Engine{
  /** What shiny things reflect: the sky as it is now. Drawn again when the clouds are ready. */
  _env(){const old=this.env;this.env=this.pmrem.fromScene(this.sky.envScene,.025,1,900);this.scene.environment=this.env.texture;this.scene.environmentIntensity=this.envK;old?.dispose()}
  /** Called once per map, after Level.finish(): takes the map's sky and bakes the shadows of everything that never moves. */
- setLevel(L){if(!L)return;const old=this.level;if(old&&old!==L&&old.root?.parent===this.scene)this.scene.remove(old.root);this.level=L;if(L.root&&!L.root.parent)this.scene.add(L.root);
+ setLevel(L){if(!L)return;this.pacer.forget();const old=this.level;if(old&&old!==L&&old.root?.parent===this.scene)this.scene.remove(old.root);this.level=L;if(L.root&&!L.root.parent)this.scene.add(L.root);
   this.setSky(L.sky||{},L.map?.id);
   // the part people play in: spawns and pick-ups plus a margin, not the hills behind it
   const b=this.area=new THREE.Box3();for(const p of[...L.spawns||[],...L.pads||[],...L.shrines||[],...L.healths||[]])b.expandByPoint(X.set(p.x,p.y,p.z));if(b.isEmpty())b.set(X.set(-22,0,-22),Y.set(22,6,22));
@@ -229,7 +237,7 @@ export class Engine{
   r.setRenderTarget(null);r.setClearColor(cc,ca);T.children=[];
   const w=1/(h*2);this.haze.uniforms.get('uRoof').value=this._hB.texture;this.haze.uniforms.get('uRoofR').value.set(w,.5-c.x*w,.5+c.z*w);this.skyLight.shadow.matrix.set(w,0,0,.5-c.x*w, 0,0,-w,.5+c.z*w, 0,1,0,0, 0,0,0,1)}
  /** Options changed: read them all from G.settings. q: 'low' | 'medium' | 'high' | 'ultra' = that step's values, 'custom' = every option as it is set. Live, only what changed is built again. */
- setQuality(q){const S=G.settings||{},P={...STEPS,...self.M?.settings?.PRESETS};if(q!=='custom'&&!STEPS[q])q='high';if(q!=='custom')this.base=q;if(q!==this.wanted){this.wanted=q;this.pacer.relief=0;this.pacer.scale=1;this.pacer.clear()}
+ setQuality(q){const S=G.settings||{},P={...STEPS,...self.M?.settings?.PRESETS};if(q!=='custom'&&!STEPS[q])q='high';if(q!=='custom')this.base=q;if(q!==this.wanted){this.wanted=q;this.pacer.relief=0;this.pacer.scale=1;this.pacer.forget();this.pacer.clear()}
   const o=this.opt={...STEPS[this.base],...S,...(q==='custom'?null:P[q])};if(S.dof===false)o.dof=false;if(q!=='custom'&&q===S.quality&&S.resScale)o.resScale=S.resScale;
   if(S.adaptive===false){this.pacer.scale=1;this.pacer.relief=0}
   this._place();this._apply();this.resize()}
@@ -261,8 +269,8 @@ export class Engine{
  _place(){const L=G.seats;if(L.length!==2)return;const up=G.settings?.splitLayout==='stacked';if((L[1].view.y>0)===up)return;
   L.forEach((s,i)=>{Object.assign(s.view,up?{x:0,y:i/2,w:1,h:.5}:{x:i/2,y:0,w:.5,h:1});const v=s.view,e=s.el;if(e){e.style.left=v.x*100+'%';e.style.top=v.y*100+'%';e.style.width=v.w*100+'%';e.style.height=v.h*100+'%';e.style.setProperty('--vw',innerWidth*v.w/100+'px');e.style.setProperty('--vh',innerHeight*v.h/100+'px')}});this.views=0;bus.emit('seats',{n:2})}
  /** The canvas: lines from the resolution option times resScale. Adaptive sharpness does not touch it (only the pictures before the last pass), so the screen never flickers and the lines between views stay crisp. */
- resize(){const c=this.canvas,w=Math.max(2,c.clientWidth||innerWidth),h=Math.max(2,c.clientHeight||innerHeight),o=this.opt,d=devicePixelRatio||1,lines=+o.resolution||0,pr=clamp((lines?Math.min(lines/h,d*2):Math.min(d,CAP[this.base]))*clamp(num(o.resScale,1),.4,1.5),.2,8192/Math.max(w,h));
-  const r=this.renderer;if(this._w!==w||this._h!==h||this._pr!==pr||r.getPixelRatio()!==pr){this._w=w;this._h=h;this._pr=pr;r.setPixelRatio(1);r.setSize(w,h,false);r.setPixelRatio(pr)}this.views=0;r.autoClear=true}
+ resize(){const c=this.canvas,w=Math.max(2,c.clientWidth||innerWidth),h=Math.max(2,c.clientHeight||innerHeight),o=this.opt,d=devicePixelRatio||1,lines=+o.resolution||0,pr=clamp((lines?Math.min(lines/h,d*2):density(w,h,d,this.base,Math.max(w*h,(self.screen?.width||0)*(self.screen?.height||0))*d*d))*clamp(num(o.resScale,1),.4,1.5),.2,8192/Math.max(w,h));
+  const r=this.renderer;if(this._w!==w||this._h!==h||this._pr!==pr||r.getPixelRatio()!==pr){if(this._w!==w||this._h!==h||this._pr!==pr)this.pacer?.forget();this._w=w;this._h=h;this._pr=pr;r.setPixelRatio(1);r.setSize(w,h,false);r.setPixelRatio(pr)}this.views=0;r.autoClear=true}
  /** Size of one view and of all pictures behind it. Cheap when nothing changed. */
  _fit(n,v){const r=this.renderer,s=this.pacer.scale;r.getDrawingBufferSize(_v2);const W=_v2.x,H=_v2.y;if(n===this.views&&s===this._s&&W===this._W&&H===this._H)return;if(n!==this._nv){this._nv=n;this._apply(n)}
   this.views=n;this._s=s;this._W=W;this._H=H;const cols=Math.round(1/v.w),rows=Math.round(1/v.h),gap=n>1?Math.max(2,Math.round(H/540)):0,cw=Math.floor((W-gap*(cols-1))/cols),ch=Math.floor((H-gap*(rows-1))/rows);this.cell.set(cw,ch);
@@ -277,11 +285,11 @@ export class Engine{
   const G0=this._cast=new THREE.Group(),bone=new THREE.Bone(),sk=new THREE.Skeleton([bone]);G0.add(bone);for(const t of[null,map])for(const side of[THREE.FrontSide,THREE.BackSide,THREE.DoubleSide]){const m=new THREE.ShaderMaterial({side,colorWrite:false,vertexShader:'void main(){gl_Position=vec4(0.,0.,2.,1.);}',fragmentShader:'void main(){gl_FragColor=vec4(0.);}'});m.map=t;
    const skin=new THREE.SkinnedMesh(g,m),many=new THREE.InstancedMesh(g,m,1),tint=new THREE.InstancedMesh(g,m,1);skin.bind(sk,new THREE.Matrix4());tint.setColorAt(0,new THREE.Color());for(const o of[new THREE.Mesh(g,m),skin,many,tint]){o.castShadow=true;G0.add(o)}}return G0}
  /** Behind the loading picture: draw everything once into a tiny picture, also what is hidden or behind the camera, so every shape, texture and shadow shader is on the card before it first appears. */
- upload(more=[]){const extra=more,r=this.renderer,S=this.scene,cam=this.camera,rt=this._thumb||=new THREE.WebGLRenderTarget(64,64,{type:THREE.HalfFloatType}),hid=[],cull=[],dark=[],tm=r.toneMapping,ac=r.autoClear,mask=cam.layers.mask;for(const o of extra)S.add(o);
+ upload(more=[]){const extra=more,r=this.renderer,S=this.scene,cam=this.camera,rt=this._thumb||=new THREE.WebGLRenderTarget(64,64,{type:THREE.HalfFloatType}),hid=[],cull=[],dark=[],lod=[],tm=r.toneMapping,ac=r.autoClear,mask=cam.layers.mask;for(const o of extra)S.add(o);
   S.traverse(o=>{if(!o.isLight)return;let on=true;for(let k=o;k;k=k.parent)on&&=k.visible;if(!on)dark.push([o,o.visible])});                  // hidden lamps stay off: another number of lamps would mean other shaders
-  S.traverse(o=>{if(!o.visible&&!o.isLight){o.visible=true;hid.push(o)}if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;cull.push(o)}});for(const d of dark)d[0].visible=false;
+  S.traverse(o=>{if(!o.visible&&!o.isLight){o.visible=true;hid.push(o)}if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;cull.push(o)}});for(const d of dark)d[0].visible=false;S.traverse(o=>{if(o.isLOD&&o.autoUpdate){o.autoUpdate=false;o.whole?.();lod.push(o)}});      // both the near and the far shape of everything
   try{cam.layers.mask=3;r.toneMapping=THREE.NoToneMapping;r.autoClear=true;this.sunLive.shadow.needsUpdate=true;r.setRenderTarget(rt);r.render(S,cam)}catch(e){console.warn('upload',e.message)}
-  finally{for(const o of hid)o.visible=false;for(const o of cull)o.frustumCulled=true;for(const d of dark)d[0].visible=d[1];cam.layers.mask=mask;r.toneMapping=tm;r.autoClear=ac;r.setRenderTarget(null);for(const o of extra)S.remove(o)}
+  finally{for(const o of lod)o.autoUpdate=true;for(const o of hid)o.visible=false;for(const o of cull)o.frustumCulled=true;for(const d of dark)d[0].visible=d[1];cam.layers.mask=mask;r.toneMapping=tm;r.autoClear=ac;r.setRenderTarget(null);for(const o of extra)S.remove(o)}
   this._shadowKinds();this._finishes()}
  /** The shadow shaders of _casters(), and nothing but them: they stand where the sun's shadow camera sees them, while the picture is taken by a camera that looks at nothing. Their own 24 looks are never compiled. */
  _shadowKinds(){if(!this.q.live)return;const K=this._casters(),S=this.scene;S.add(K);K.position.copy(this.sunLive.target.position);K.updateMatrixWorld(true);try{this._shadowOnly()}catch(e){console.warn('casters',e.message)}finally{S.remove(K)}}
@@ -313,7 +321,7 @@ export class Engine{
   // feedback the picture itself gives
   const k=Math.min(dt,.05);b.hurt=Math.max(0,b.hurt-k*2.2);b.dash=Math.max(0,b.dash-k*4);b.pop=Math.max(0,b.pop-k*3.5);
   const hp=me&&me.alive&&G.phase==='play'?me.hp/(me.maxHp||100):1,low=G.mode==='practice'?0:clamp((.35-hp)/.35,0,1);b.low=damp(b.low||0,low,5,k);b.grey=damp(b.grey,me&&!me.alive&&G.phase==='play'?.45:low*.22,4,k);
-  const l=this.lens.uniforms,f=this.film.uniforms;l.get('uBlur').value=b.dash*b.dash*this.rush;l.get('uHurt').value=b.hurt*.55;const lift=me?.alive?1-b.pop:1;l.get('uLow').value=b.low*lift*(.32+.1*Math.sin(performance.now()*.006));f.get('uGrey').value=b.grey*lift;b.cool=damp(b.cool||0,this.night?.3+.7*clamp((.9-hp)/.6,0,1):0,3,k);f.get('uCool').value=b.cool;this.haze.uniforms.get('uMist').value.z=G.time;   /* your own knockout never darkens: it lifts the red edge and the grey of low health for a moment */
+  const l=this.lens.uniforms,f=this.film.uniforms;b.pull=damp(b.pull||0,b.dash*b.dash,34,k);l.get('uBlur').value=b.pull*this.rush;l.get('uHurt').value=b.hurt*.55;const lift=me?.alive?1-b.pop:1;l.get('uLow').value=b.low*lift*(.32+.1*Math.sin(performance.now()*.006));f.get('uGrey').value=b.grey*lift;b.cool=damp(b.cool||0,this.night?.3+.7*clamp((.9-hp)/.6,0,1):0,3,k);f.get('uCool').value=b.cool;this.haze.uniforms.get('uMist').value.z=G.time;   /* your own knockout never darkens: it lifts the red edge and the grey of low health for a moment */
   f.get('uPop').value=b.pop*b.pop*.5;
   if(!cam.parent)S.add(cam);cam.updateMatrixWorld();this.sky.update(cam,seat===G.seats[0]?k:0);if(n>1)this.sky.group.updateMatrixWorld();this.haze.aim(cam);
   const gun=G.vm?.gun;if(gun!==seat._gun||this._n%90===0){seat._gun=gun;for(const c of seat.camera.children)c.traverse(o=>{if(o.castShadow&&o.isMesh)o.castShadow=false});       // your own gun is too close to the eye for the shadow map

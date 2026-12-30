@@ -5,6 +5,8 @@
 //   node tools/tests/balance.mjs ffa [matches] [maps]    6 equal toys, random guns: knockouts per minute held (like Tools/balance/balance_report.py)
 //   node tools/tests/balance.mjs human [matches] [diffs] Rounds to 10: how often a person-like player wins against 5 rivals, catch-up and cards
 //   node tools/tests/balance.mjs cards [rounds]          one card against no card, same gun: which cards decide a fight
+// A tier is a promise: rarer must win more. TARGET below says how often each tier should win its duels; every weapon within 5 of it. '+-' behind a number: the truth lies that near, 19 times out of 20.
+// MOD='{"Vortex":{"damage":120,"proj":{"speed":25}}}' tries other weapon numbers without touching a file (all commands). BENCH=1 with duel: every gun only against five yardsticks, quicker.
 // BOT='{"err":2}' tries other bot numbers in 'human'. Add SEED=n for another set of dice, OUT=file.json to keep the numbers.
 import {register} from 'module';import fs from 'fs';register('./hook.mjs',import.meta.url);
 const ROOT=new URL('../../',import.meta.url).href;
@@ -15,6 +17,9 @@ const ROOT=new URL('../../',import.meta.url).href;
 const seed=s=>{Math.random=()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};seed(+(process.env.SEED||7));
 const im=p=>import(ROOT+p),{Vector3}=await import('three'),THREE=await import('three');
 const {G,makeActor}=await im('js/game/state.js'),{bus,clamp,rand,pick,wrapPi,DEG}=await im('js/util.js'),{WEAPONS,WEAPON_IDS,loadWeapons}=await im('js/weapons/index.js');await loadWeapons();
+if(process.env.MOD)for(const [k,v] of Object.entries(JSON.parse(process.env.MOD))){const {proj,melee,...r}=v,d=WEAPONS[k];if(!d){console.error('MOD: no weapon '+k);process.exit(1)}Object.assign(d,r);if(proj)Object.assign(d.proj,proj);if(melee)Object.assign(d.melee,melee)}
+export const TARGET=[45,48,51,55,59],NEAR=5;                       // percent of duels won, per tier, and how far one weapon may be off
+const pm=n=>'+-'+(98/Math.sqrt(Math.max(1,n))).toFixed(0).padEnd(2);
 const phys=await im('js/game/physics.js'),mov=await im('js/game/movement.js'),S=await im('js/game/stats.js'),C=await im('js/game/combat.js'),{buildNav}=await im('js/game/nav.js'),B=await im('js/game/bot.js'),{Level}=await im('js/level.js'),mat=await im('js/game/match.js');
 const DT=1/60,PRESS=5.5;                                           // a person presses the trigger at most this often a second
 const say=console.log,warned=new Set();console.error=(...a)=>{const k=String(a[0]);if(!warned.has(k)){warned.add(k);process.stderr.write(a.map(x=>String(x?.stack||x)).join(' ').slice(0,400)+'\n')}};
@@ -78,17 +83,19 @@ if(cmd==='hold'){flatRoom();const [a,b]=pair();let n=0,bad=0;bus.on('shot',e=>{i
   say(pad(id,16)+pad(d.auto?'yes':'-',5)+num(h,9,0)+num(o,16,0)+num(m,24,0)+num(x,26,0)+num(top,18,0)+(ok?'':'   << WRONG'))}
  say(bad?bad+' WRONG':'all 28 right');process.exitCode=bad?1:0}
 
+const YARD=['PewPistol','PlasmaRifle','PumpShotgun','AssaultRifle','StormStaff'];
 if(cmd==='duel'){const n=+(arg[0]||2),ms=(arg[1]||'Castle,Stadium').split(','),[part,parts]=(arg[2]||'0/1').split('/').map(Number),ids=WEAPON_IDS,[a,b]=pair(),R={};for(const id of ids)R[id]={w:[0,0,0],n:[0,0,0],vs:{}};let time=0,cnt=0;const t0=performance.now();
- for(const m of ms){const {w}=await useMap(m),sp=spots(w,24);let k=0;for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){if(k++%parts!==part)continue;if(ONLY&&!ONLY.includes(ids[i])&&!ONLY.includes(ids[j]))continue;for(let r=0;r<n;r++)for(let q=0;q<3;q++){if(!sp[q].length)continue;const f=fight(a,b,ids[i],ids[j],pick(sp[q]));time+=f.t;cnt++;const A=R[ids[i]],Z=R[ids[j]];A.w[q]+=f.s;A.n[q]++;Z.w[q]+=1-f.s;Z.n[q]++;(A.vs[ids[j]]||=[0,0])[0]+=f.s;A.vs[ids[j]][1]++;(Z.vs[ids[i]]||=[0,0])[0]+=1-f.s;Z.vs[ids[i]][1]++}}}
+ for(const m of ms){const {w}=await useMap(m),sp=spots(w,24);let k=0;for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){if(k++%parts!==part)continue;if(process.env.BENCH&&!YARD.includes(ids[i])&&!YARD.includes(ids[j]))continue;if(ONLY&&!ONLY.includes(ids[i])&&!ONLY.includes(ids[j]))continue;for(let r=0;r<n;r++)for(let q=0;q<3;q++){if(!sp[q].length)continue;const f=fight(a,b,ids[i],ids[j],pick(sp[q]));time+=f.t;cnt++;const A=R[ids[i]],Z=R[ids[j]];A.w[q]+=f.s;A.n[q]++;Z.w[q]+=1-f.s;Z.n[q]++;(A.vs[ids[j]]||=[0,0])[0]+=f.s;A.vs[ids[j]][1]++;(Z.vs[ids[i]]||=[0,0])[0]+=1-f.s;Z.vs[ids[i]][1]++}}}
  out.R=R;out.cnt=cnt;out.time=time;process.stderr.write(`${cnt} duels, ${(time/cnt).toFixed(1)} s each, ${((performance.now()-t0)/1000).toFixed(0)} s of machine\n`);if(parts===1)table(R)}
-export function table(R){const sum=x=>x.reduce((p,q)=>p+q,0);say(pad('gun',16)+'tier  all '+BN.map(x=>x.padStart(6)).join('')+'   beats most / loses most');const rows=Object.entries(R).map(([id,r])=>({id,all:sum(r.w)/sum(r.n),r}));
- for(const {id,all,r} of rows.sort((p,q)=>WEAPONS[p.id].tier-WEAPONS[q.id].tier||q.all-p.all)){const v=Object.entries(r.vs).map(([k,x])=>[k,x[0]/x[1]]).sort((p,q)=>q[1]-p[1]);say(pad(id,16)+' '+WEAPONS[id].tier+'  '+pc(all)+' '+r.w.map((x,i)=>' '+pc(x/r.n[i])).join('')+(all>.62?'  << strong':all<.4?'  << weak  ':'            ')+v.slice(0,2).map(x=>x[0]).join(', ')+' / '+v.slice(-2).map(x=>x[0]).join(', '))}
- for(let t=0;t<5;t++){const g=rows.filter(r=>WEAPONS[r.id].tier===t);say(`tier ${t}: ${(100*g.reduce((p,q)=>p+q.all,0)/g.length).toFixed(0)}%  (${(100*Math.min(...g.map(x=>x.all))).toFixed(0)} to ${(100*Math.max(...g.map(x=>x.all))).toFixed(0)})`)}}
+export function table(R){const sum=x=>x.reduce((p,q)=>p+q,0);say(pad('gun',16)+'tier  all       want '+BN.map(x=>x.padStart(6)).join('')+'   beats most / loses most');const rows=Object.entries(R).map(([id,r])=>({id,all:sum(r.w)/sum(r.n),r}));
+ for(const {id,all,r} of rows.sort((p,q)=>WEAPONS[p.id].tier-WEAPONS[q.id].tier||q.all-p.all)){const v=Object.entries(r.vs).map(([k,x])=>[k,x[0]/x[1]]).sort((p,q)=>q[1]-p[1]);say(pad(id,16)+' '+WEAPONS[id].tier+'  '+pc(all)+' '+pm(sum(r.n))+'  '+TARGET[WEAPONS[id].tier]+'%'+r.w.map((x,i)=>' '+pc(x/r.n[i])).join('')+(100*all>TARGET[WEAPONS[id].tier]+NEAR?'  << too strong':100*all<TARGET[WEAPONS[id].tier]-NEAR?'  << too weak  ':'                ')+v.slice(0,2).map(x=>x[0]).join(', ')+' / '+v.slice(-2).map(x=>x[0]).join(', '))}
+ for(let t=0;t<5;t++){const g=rows.filter(r=>WEAPONS[r.id].tier===t);if(g.length)say(`tier ${t}: want ${TARGET[t]}%, has ${(100*g.reduce((p,q)=>p+q.all,0)/g.length).toFixed(0)}%  (${(100*Math.min(...g.map(x=>x.all))).toFixed(0)} to ${(100*Math.max(...g.map(x=>x.all))).toFixed(0)})`)}}
 if(cmd==='merge'){const R={};for(const f of arg){const j=JSON.parse(fs.readFileSync(f)).R;for(const id in j){const r=R[id]||={w:[0,0,0],n:[0,0,0],vs:{}};for(let i=0;i<3;i++){r.w[i]+=j[id].w[i];r.n[i]+=j[id].n[i]}for(const k in j[id].vs){const v=r.vs[k]||=[0,0];v[0]+=j[id].vs[k][0];v[1]+=j[id].vs[k][1]}}}out.R=R;table(R)}
 
-if(cmd==='cards'){const n=+(arg[0]||12),[part,parts]=(arg[1]||'0/1').split('/').map(Number),copies=+(process.env.COPIES||1),{w}=await useMap(process.env.MAP||'Castle'),sp=spots(w,24),[a,b]=pair(),guns=(process.env.GUNS||'PewPistol,PlasmaRifle,PumpShotgun,RayGun').split(','),rows=[];
+if(cmd==='cards'){const few=+(arg[0]||12)*3*(process.env.GUNS||'a,b,c,d').split(',').length;if(few<100){say(`Only ${few} fights a card: that is +-${(98/Math.sqrt(few)).toFixed(0)}, dice and not an answer. Take at least ${Math.ceil(100/(few/+(arg[0]||12)))} rounds.`);process.exit(1)}
+ const n=+(arg[0]||12),[part,parts]=(arg[1]||'0/1').split('/').map(Number),copies=+(process.env.COPIES||1),{w}=await useMap(process.env.MAP||'Castle'),sp=spots(w,24),[a,b]=pair(),guns=(process.env.GUNS||'PewPistol,PlasmaRifle,PumpShotgun,RayGun').split(','),rows=[];
  for(const [i,c] of S.CARDS.entries()){if(i%parts!==part||process.env.CARD&&!process.env.CARD.split(',').includes(c.id))continue;let s=0,k=0;for(let r=0;r<n;r++)for(let q=0;q<3;q++)for(const g of guns){s+=fight(a,b,g,g,pick(sp[q]),Array(Math.min(copies,c.max)).fill(c.id)).s;k++}rows.push([c.id,c.rarity,s/k,k]);out[c.id]=[c.rarity,s,k]}
- for(const r of rows.sort((p,q)=>q[2]-p[2]))say(pad(r[0],18)+pad(r[1],8)+pc(r[2]))}
+ for(const r of rows.sort((p,q)=>q[2]-p[2]))say(pad(r[0],18)+pad(r[1],8)+pc(r[2])+' '+pm(r[3])+(Math.abs(r[2]-.5)*Math.sqrt(r[3])<.98?'  cannot be told from 50':''))}
 
 // ---------------------------------------------------------------- whole matches
 async function match(mode,map,o){await useMap(map);for(const h of G.level.healths)h.left=0;mat.clearMatch();await mat.startMatch({mode:'rounds',map,bots:5,target:10,char:'Bear',team:0,...o});G.phase='countdown';return G.actors}

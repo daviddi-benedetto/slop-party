@@ -42,13 +42,17 @@ export const worldShare=()=>nEars**-.2;
 export function hear(p,out={},only=-1){let b=ears[0],bi=0,bd=1e18;for(let i=0;i<nEars;i++){if(only>=0&&i!==only)continue;const e=ears[i],d=(p.x-e.x)**2+(p.y-e.y)**2+(p.z-e.z)**2;if(d<bd){bd=d;b=e;bi=i}}
  const d=Math.sqrt(bd)||1e-4,x=p.x-b.x,y=p.y-b.y,z=p.z-b.z,near=d<1.2?d/1.2:1;out.i=bi;out.d=d;out.side=(x*b.rx+y*b.ry+z*b.rz)/d;out.back=nEars>1?0:clamp((x*b.bx+y*b.by+z*b.bz)/d,0,1);
  out.pan=clamp(nEars>1?seatPan(b.seat)+out.side*near*.25:out.side*near*.8,-.85,.85);return out}
+/** In front or behind? What is behind you (one person listening only) loses its shine and gets a short echo off the other side. Goes between filter and panner: `node=rear(lp,pan,hear(p))` instead of `lp.connect(pan);node=pan`. k = how much of it (1). */
+export function rear(n,pan,h,k=1){const b=nEars>1?0:clamp(((h?.back||0)-.2)/.5,0,1)*k;if(b<.05){n.connect(pan);return pan}
+ const s=ctx.createBiquadFilter(),d=ctx.createDelay(.05),e=ctx.createGain(),q=ctx.createStereoPanner(),out=ctx.createGain();s.type='highshelf';s.frequency.value=1400;s.gain.value=-10*b;out.gain.value=1+.12*b;d.delayTime.value=.012;e.gain.value=.35*b;q.pan.value=h.side>0?-.6:.6;
+ n.connect(s);s.connect(pan);pan.connect(out);s.connect(d);d.connect(e);e.connect(q);q.connect(out);return out}
 const heard={};
 let voices=0;
 export class Voice{
  constructor(bus,pos,vol=1,seat=null,life=5){this.t=ctx.currentTime;this.g=ctx.createGain();let v=vol,node=this.g;this.far=0;
   const pan=x=>{const p=ctx.createStereoPanner();p.pan.value=x;return p};
   if(pos){const h=hear(pos,heard);this.far=clamp(h.d/50,0,1);v*=worldShare()/(1+h.d*.11)*(1-this.far*.6);
-   const p=pan(h.pan),lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000*(1-this.far)**2+700;node.connect(lp);lp.connect(p);node=p}
+   const p=pan(h.pan),lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000*(1-this.far)**2+700;node.connect(lp);node=rear(lp,p,h)}
   else if(seat&&nEars>1){const p=pan(seatPan(seat));v*=share();node.connect(p);node=p}
   this.g.gain.value=v;node.connect(buses[bus]);voices++;setTimeout(()=>{voices--},900);setTimeout(()=>{try{node.disconnect()}catch{}},life*1000)}
  env(n,g,t,delay,a){const e=ctx.createGain(),s=this.t+delay;e.gain.setValueAtTime(0.0001,s);e.gain.linearRampToValueAtTime(g,s+a);e.gain.exponentialRampToValueAtTime(.0001,s+Math.max(t,a+.01));n.connect(e);e.connect(this.g);return s}

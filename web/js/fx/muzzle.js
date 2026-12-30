@@ -1,7 +1,7 @@
 // Muzzle flashes, tracers, barrel smoke and ejected shells. All cards are one instanced draw call; your own cards fade out round the crosshair so nothing ever hides the target.
 // Everybody at the screen sees their own flash at their own barrel, and the others' flashes on the guns their toys hold (sides() in particles.js).
 import * as THREE from 'three';import {mergeGeometries} from '../../vendor/addons/BufferGeometryUtils.js';
-import {bus,clamp,lerp,rand,rng,TAU} from '../util.js';import {G,eyePos,lookDir} from '../game/state.js';import {defSound,play} from '../audio.js';
+import {bus,clamp,lerp,rand,rng,smooth,TAU} from '../util.js';import {G,eyePos,lookDir} from '../game/state.js';import {defSound,play} from '../audio.js';
 import {seatOf} from '../game/seats.js';import * as particles from './particles.js';import {sides,eyeDist,beforeView,level,EYE_GLSL,eyeUniform} from './particles.js';import * as viewmodel from '../game/viewmodel.js';
 const V3=THREE.Vector3,POWDER=0xff7a16;
 /* ---- What each gun does. flash: star (powder) | pop (energy) | bloom (cannon) | magic (staff) | lick (flame) | none. size = metres at the muzzle in first person.
@@ -44,8 +44,8 @@ vec4 lay(vec4 c,float f,vec3 k){float m=smoothstep(0.,fwidth(f)*1.5+.006,f);retu
 void main(){vec2 p=vP;float r=length(p),a=atan(p.y,p.x);vec4 c=vec4(0.);
  if(vT<.5){float N=4.+floor(vSeed*2.99),A=tongue(p,N,0.,.52,.5,1.),B=tongue(p,N,.5,.42,.36,.76),t=max(max(A,B),.84-r*(1.85+.25*sin(a*N+vSeed*9.)));   // burst: broad uneven tongues of fire, one heat field from burnt orange tips to a white-hot heart
   if(vAge>.45)t=min(t*.8,(r-(vAge-.45)*(.7+.2*sin(a*3.+vSeed*20.)))*2.2);c=heatc(t);}
- else if(vT<1.5){float q=r*(1.+.05*sin(a*3.+vSeed*40.)+.03*sin(a*5.-vSeed*20.)),e=.6+.3*sqrt(vAge);vec3 m=hotmid();   // plasma pop: a thick moulded ring racing outward round a shrinking blob
-  c=lay(c,.075*(1.-vAge*.8)-abs(q-e),pure());c=lay(c,.03*(1.-vAge)-abs(q-e+.012),m*1.9);c=lay(c,.4-vAge*.5-q,m*2.2);c=lay(c,.27-vAge*.4-q,vec3(5.));}
+ else if(vT<1.5){float q=r*(1.+.02*sin(a*3.+vSeed*40.)+.012*sin(a*5.-vSeed*20.)),e=.45+.25*sqrt(vAge);vec3 m=hotmid();   // plasma pop: a thick moulded ring that opens a little round a shrinking blob and fades while it is still thick, never a thin loop
+  float w=1.-vAge*.4;c=lay(c,.085*w-abs(q-e),pure());c=lay(c,.036*w-abs(q-e+.012),m*1.9);c=lay(c,.4-vAge*.5-q,m*2.2);c=lay(c,.27-vAge*.4-q,vec3(5.));}
  else if(vT<2.5){float e=.45+.42*sqrt(vAge),n=abs(fract(a/6.28318*8.)-.5),f=min(.07*(1.-vAge*.7)-abs(r-e),(n-.09)*r),i=.03*(1.-vAge)-abs(r-e*.68);vec3 m=hotmid();
   vec2 g=abs(p)/(1.-vAge*.5);float t=(.78-pow(pow(g.x,.6)+pow(g.y,.6),1.667))*.4;c=lay(c,f,pure());c=lay(c,f-.028,m*2.2);c=lay(c,i,pure());c=lay(c,t,pure());c=lay(c,t-.07,m*2.2);c=lay(c,t-.17,vec3(5.));}
  else if(vT<3.5){float n=ns(p*2.3+vSeed*31.)*.6+ns(p*5.+vSeed*17.)*.3,b=1.-r-n*.55,m=smoothstep(0.,.34,b);vec3 s=vC.rgb*(.62+.3*dot(p,vec2(.45,.75))+.3*smoothstep(.75,.2,n));c=vec4(s,1.)*m;}
@@ -96,7 +96,7 @@ function flashFor(f,u,me,eye){const s=f.s,a=f.a,R=me?mine(a).camera.matrixWorld:
   if((s.powder&&s.flash!=='lick'||s.big)&&ads<.3)particles.burst?.({pos:_o,n:s.big?8:3,colors:s.powder?[0xffd86a,0xff9a2e]:[C.getHex(),0xffffff],kind:'spark',size:me?.009:.03,size2:.002,speed:s.big?9:6,eye,dir:me?_c.copy(_d).addScaledVector(_r.setFromMatrixColumn(R,0),.8):_d,spread:.3,life:.16,gravity:3,drag:4,stretch:7,glow:3,inherit:v})}
  if(s.flash==='lick'){card(T.halo,x,y,z,k*3,0,u,f.seed,C,.25*(1-u),mask);return}
  card(T.halo,x,y,z,k*2.9,0,u,f.seed,C,(me?.13:.5)*(1-u)**1.5,mask);
- if(s.flash==='pop'){const g=1+u*.15;card(T.pop,x,y,z,k*g,0,u,f.seed,C,1-u**1.5,mask,f.roll);if(u<.72)card(T.star,x,y,z,k*(late?.8:.98),0,late?.6:u,f.seed,C,late?.8:1,mask,f.roll+(late?.6:0));if(!me)card(T.jet,x,y,z,k*2,k*.5,u,f.seed,C,late?.5:.9,mask,0,_d)}
+ if(s.flash==='pop'){const g=1+u*.15;card(T.pop,x,y,z,k*g,0,u,f.seed,C,1-smooth(clamp((u-.2)/.52,0,1)),mask,f.roll);if(u<.72)card(T.star,x,y,z,k*(late?.8:.98),0,late?.6:u,f.seed,C,late?.8:1,mask,f.roll+(late?.6:0));if(!me)card(T.jet,x,y,z,k*2,k*.5,u,f.seed,C,late?.5:.9,mask,0,_d)}
  else if(s.flash==='magic'){card(T.magic,x,y,z,k*(1+u*.35),0,u,f.seed,C,1-u*u,mask,f.roll*.1+u*1.2)}
  else{const j=s.flash==='bloom'?2.2:s.big?2.9:2.4;card(T.jet,x,y,z,k*j*(late?.8:1),k*(s.flash==='bloom'?.75:.5),u,f.seed,C,late?.75:1,mask,0,_d);
   card(T.star,x,y,z,late?k*lerp(1.05,.8,u):k*(1+u*.25),0,u,f.seed,C,late?1-(u-.45)*1.2:1,mask,f.roll+(late?.55:0))}

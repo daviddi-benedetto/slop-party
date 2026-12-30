@@ -19,7 +19,7 @@ const kinds=new WeakMap();
 export function kindOf(u){if(u.kind)return u.kind;let k=kinds.get(u);if(k)return k;const P=Z.plan||{},at=(L,r)=>(L||[]).some(q=>q&&flat(q,u.pos)<r);
  for(const v of team())if(v.down&&(u.who===v||u.a===v||u.v===v||u.pos===v.pos))return'help';
  k=at([P.power],1.2)?'power':at([P.slop],2)?'slop':at((P.traps||[]).map(t=>t.panel),1)?'trap':at(P.guns,1)?'gun':at(P.drinks,1.3)?'drink':at(P.windows,1.4)?'board':at(P.boxes,1.6)?'box':at(P.doors,2.4)?'door':'other';kinds.set(u,k);return k}
-const helpFor=v=>Z.uses.find(u=>u.who===v||u.a===v||u.v===v||u.pos===v.pos||(kindOf(u)==='help'&&flat(u.pos,v.pos)<1.2))||null;
+const helpFor=v=>Z.uses.find(u=>u.kind!=='gift'&&(u.who===v||u.a===v||u.v===v||u.pos===v.pos||(kindOf(u)==='help'&&flat(u.pos,v.pos)<1.2)))||null;      // a gift (tickets.js) stands in the same place
 const offer=(u,a)=>{try{return u.label?.(a)||null}catch{return null}};
 /** The first shut door on the cheapest way to a room. */
 function doorTo(room){const c={},from={},Q=[];for(const id of Z.open){c[id]=0;Q.push(id)}while(Q.length){Q.sort((p,q)=>c[p]-c[q]);const r=Q.shift();if(r===room)break;for(const d of doors())if(d.rooms.includes(r)){const o=d.rooms[0]===r?d.rooms[1]:d.rooms[0],n=c[r]+(shutDoor(d)?d.cost:1);if(c[o]===undefined||n<c[o]){c[o]=n;from[o]=[r,d];Q.push(o)}}}
@@ -29,7 +29,7 @@ export class Ally extends Bot{
  constructor(a,d){super(a,d);this.stand=a.isMe;this.i=0}
  setDifficulty(d){super.setDifficulty(d);const T=this.t;this.t=this.a.isMe?{...T,err:T.err*1.15,react:T.react+.06,duel:1,head:.22}:{...T,err:T.err+1,react:T.react+.12,duel:1.05,head:.06,burst:[.35,.8],pause:[.35,.75],hop:0,dodge:.2,guard:0}}
  reset(){super.reset();const t=G.time;this.job=null;this.near=[];this.mob=0;this.close=99;this.fleeT=0;this.sx=this.sz=0;this.calm=0;this.held=0;this.skip=new Map();this.post=new Vector3().copy(this.a.pos);this.postT=0;
-  Object.assign(this.next,{sense:t+rand(.1),job:t+rand(.2,.5),steer:t,shop:t+(this.a.isMe?1:rand(4,8)),say:t,arms:t+1,look:t,flee:t});this.lookYaw=this.a.yaw}
+  Object.assign(this.next,{sense:t+rand(.1),job:t+rand(.2,.5),steer:t,shop:t+(this.a.isMe?1:rand(4,8)),say:t,arms:t+1,wish:t+1,look:t,flee:t});this.lookYaw=this.a.yaw}
  /** The person this friend looks after: they are shared out, and somebody in trouble comes first. */
  boss(){if(this.stand)return null;let b=null,bs=1e9;for(const s of G.seats){const o=s.actor;if(!o||!standing(o))continue;const q=((s.i-this.i)%G.seats.length+G.seats.length)%G.seats.length*6+flat(o.pos,this.a.pos)*.2-(o.hp<o.maxHp*.5?8:0)-(o===this.ward?4:0);if(q<bs){bs=q;b=o}}return this.ward=b}
  say(what,to){if(!to?.isMe&&G.time<this.next.say)return;this.next.say=G.time+6;bus.emit('z:shout',{a:this.a,what,to})}
@@ -64,11 +64,12 @@ export class Ally extends Bot{
  gun(top,pay=true){const a=this.a,have=best(a);return this.seek('gun',(u,l)=>{const id=this.gunId(u);if(!id||a.slots.includes(id)||worth(id)<=have||worth(id)>top)return null;if(!this.stand&&this.theirs(u,l.cost))return null;return this.stand&&l.cost>(a.tickets||0)?-l.cost:worth(id)*.1},pay)}
  ammo(){return this.low()?this.seek('ammo',(u,l)=>a_has(this.a,this.gunId(u))?0:null)||this.seek('gun',(u,l)=>a_has(this.a,this.gunId(u))?0:null):null}
  shop(){return this.stand?this.save():this.modest()}
- /** Friends: what the people already have, a step below; never the prize box, the Slopinator or a trap; a door only after somebody stood there twice without the tickets. */
- modest(){const a=this.a,P=G.seats.map(s=>s.actor).filter(Boolean);let b=this.ammo();if(b)return b;
-  for(const d of doors())if(d.wish>=2&&shutDoor(d)&&(a.tickets||0)>=d.cost){const u=this.seek('door',u=>flat(u.pos,d)<2.4?0:null);if(u)return u}
-  const top=Math.max(Z.round>=6?750:0,Math.max(0,...P.map(best))-1);if(Z.round>=3&&top>0&&(b=this.gun(top)))return b;
+ /** Friends: up to what the people have, but never less than what the round asks for (a pistol in round 4 helps nobody); never the prize box, the Slopinator or a trap; a door as soon as somebody stared at it without the tickets. */
+ modest(){const a=this.a,P=G.seats.map(s=>s.actor).filter(Boolean);let b=this.wished()||this.ammo();if(b)return b;
+  const n0=Z.round+(Z.phase==='break'?1:0),top=Math.max(n0>=8?1500:n0>=6?1200:n0>=4?750:n0>=2?500:0,...P.map(best));if(top>0&&(b=this.gun(top)))return b;
   const n=a.drinks?.length||0;if(n<2&&P.every(o=>(o.drinks?.length||0)>n||o.out)){b=this.seek('drink',(u,l)=>this.theirs(u)?null:(/buddy|tank/.test(u.id||'')?500:0)-l.cost*.2);if(b)return b}return null}
+ /** The door somebody of the people wants and cannot pay. */
+ wished(){for(const d of doors())if(d.wish>=2&&shutDoor(d)&&(this.a.tickets||0)>=d.cost&&!team().some(o=>o!==this.a&&o.bot?.job?.door===d)){const u=this.seek('door',u=>flat(u.pos,d)<2.4?0:null);if(u)return{...u,door:d}}return null}
  /** The stand-in: the first open wish counts; not enough tickets = save up. */
  save(){const a=this.a,t=a.tickets||0,P=Z.plan||{},n=a.drinks?.length||0,mine=best(a),can=b=>b&&b.cost<=t?b:null,some=(k,f)=>this.seek(k,f,false);
   const door=room=>{const d=doorTo(room);return d&&some('door',u=>flat(u.pos,d)<2.4?0:null)},rm=q=>q&&(q.room||roomAt(q)?.id);let b;if(this.slopT>G.time)return this.seek('slop',(u,l)=>l.cost?null:0);b=this.ammo();if(b)return b;   // the gun is in the machine: wait for it
@@ -90,9 +91,10 @@ export class Ally extends Bot{
   if(J?.kind==='help'){if(J.who.down&&!J.who.out&&team().includes(J.who))return;this.job=J=null;this.held=0}
   // somebody is on the floor: people first, one helper each, and not into a crowd unless time runs out
   let v=null,bs=1e9;for(const o of team())if(o!==a&&o.down&&!o.out){if(team().some(q=>q!==a&&q.bot?.job?.who===o&&!q.down&&flat(q.pos,o.pos)<flat(a.pos,o.pos)+6))continue;const crowd=Z.horde.reduce((n,z)=>n+(z.alive&&flat(z.pos,o.pos)<4?1:0),0),left=o.down.t??RULES.DOWN_TIME;if(crowd>4&&left>12&&t-(o._downAt??=t)<5)continue;const q=flat(o.pos,a.pos)-(o.isMe?30:0);if(q<bs){bs=q;v=o}}else if(!o.down)o._downAt=undefined;
-  if(v){this.job={kind:'help',who:v,until:t+40};this.held=0;this.path=null;this.say('coming',v);if(v.isMe&&!this.stand)Z.ctx?.notice?.(`${a.name} is coming`,'Stay where you are',undefined,v);return}
+  if(v){this.job={kind:'help',who:v,until:t+40};this.held=0;this.path=null;this.say('coming',v);return}      // zhud.js reads the job and says who is coming: one voice, one place
   if(J&&t>J.until&&J.u)this.skip.set(J.u,t+30);   // no way there
   if(J){const l=J.u&&Z.uses.includes(J.u)&&offer(J.u,a);if(t>J.until||!l||(this.close<(this.stand?4:6)&&this.held<.05)||(!this.stand&&J.kind!=='door'&&Z.phase==='fight'&&Z.left>3)||(J.cost>(a.tickets||0))){this.job=null;this.held=0}else return}
+  if(!this.stand&&t>this.next.wish&&this.close>6){this.next.wish=t+.8;const w=this.wished();if(w){this.job={...w,until:t+20};this.held=0;this.path=null;if(w.door.by&&!w.door.told){w.door.told=true;Z.ctx?.notice?.(`${a.name} pays for the door`,'',a.team,w.door.by)}return}}      // also in the middle of a round: somebody is waiting there
   if(t>this.next.shop&&(this.quiet()||this.stand&&this.close>7)){this.next.shop=t+rand(1,2);let w=this.shop();if(w&&(this.quiet()||flat(w.u.pos,a.pos)<16||w.kind==='ammo')||(w=this.quiet()&&this.board())){this.job={...w,until:t+(w.kind==='board'?9:16)};this.held=0;this.path=null;return}}
   if(!this.stand)this.seatPost(b);else if(t>this.postT){this.postT=t+rand(3,6);this.roost()}}
  /** Where to stand: 5 to 12 m from the person, where they do not look, not in their line of fire, not in a door. */
@@ -169,10 +171,10 @@ const a_has=(a,id)=>!!id&&a.weapon.def?.id===id,taken=(u,me)=>team().some(o=>o!=
 let n=0;
 /** Everybody on the sofa's side who has a brain gets this one: also bots who come later, and the toy of a person who left. */
 function adopt(){for(const a of G.actors){if(a.horde||a.side===HORDE||!a.side)continue;for(const[o,k]of[[a,'bot'],[a._m,'brain']])if(o?.[k]instanceof Bot&&(!(o[k]instanceof Ally)||o[k].stand!==!!a.isMe)){const d=a.isMe?o[k].level:'normal';o[k]=new Ally(a,d);o[k].i=n++}}}
-const visits=new Map();
-export function start(){n=0;visits.clear();for(const d of doors())d.wish=0;adopt()}
+const visits=new Map(),forget=()=>{visits.clear();for(const d of doors()){d.wish=0;d.by=null;d.told=false}};
+export function start(){n=0;forget();adopt()}
 export function pre(){adopt()}
 let tick=0;
-/** Who stood at which shut door without enough tickets? Twice = a wish the friends may fulfil. */
-export function step(dt){if((tick-=dt)>0)return;tick=.25;for(const d of doors()){if(!shutDoor(d))continue;for(const s of G.seats){const a=s.actor;if(!a||s.auto||!standing(a))continue;const k=a.id+d.id,r=flat(a.pos,d);if(r<2.6){if(!visits.get(k)&&(a.tickets||0)<d.cost){visits.set(k,1);d.wish=(d.wish||0)+1}}else if(r>4.5)visits.set(k,0)}}}
-export function clear(){visits.clear();for(const d of doors())d.wish=0}
+/** Who stands at which shut door without enough tickets? A second and a half of staring, or a second visit, is a wish the friends may fulfil. */
+export function step(dt){if((tick-=dt)>0)return;tick=.25;for(const d of doors()){if(!shutDoor(d))continue;for(const s of G.seats){const a=s.actor;if(!a||s.auto||!standing(a))continue;const k=a.id+d.id,r=flat(a.pos,d);if(r<2.6){const was=visits.get(k)||0;if((a.tickets||0)<d.cost){visits.set(k,was+.25);d.by=a;if(!was)d.wish=(d.wish||0)+1;if(was+.25>=1.5)d.wish=Math.max(2,d.wish)}}else if(r>4.5)visits.set(k,0)}}}
+export function clear(){forget()}

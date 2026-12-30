@@ -1,7 +1,7 @@
 // Controls: mouse, keyboard, gamepads and touch. `Input` (G.input) is the front door and hears every device; each person at the screen has their own `Hands`
 // (seat.hands) that turn what THEIR device does into THEIR toy's intent, yaw and pitch; a `Pad` reads one physical gamepad. Nothing personal lives in Input.
 import {Vector3} from 'three';
-import {bus,clamp,lerp,smooth,wrapPi} from './util.js';import {G} from './game/state.js';import {seats,seatOf,join,leave,MAX} from './game/seats.js';
+import {bus,clamp,lerp,smooth,wrapPi} from './util.js';import {G} from './game/state.js';import {seats,seatOf,join,leave,free,sitIn,MAX} from './game/seats.js';
 
 /** Defaults for everything read from G.settings (js/ui/settings.js may leave any of them out). A person may have their own: seat.prefs={invertY:true}. */
 const DEF={sens:1,aimSens:1,padSens:1,touchSens:1,invertY:false,toggleCrouch:false,toggleSprint:false,toggleAim:false,autoSprint:false,aimAssist:1,rumble:true,rawMouse:true,fov:85};
@@ -15,7 +15,7 @@ const BTN=['a','b','x','y','lb','rb','lt','rt','view','menu','l3','r3','up','dow
 const MENUPAD=['Enter','Escape','KeyX','Slash','KeyQ','KeyE',null,null,null,'Escape'];
 const PRESS=['jump','fire','reload','dash','shield','melee','use'];              // one-tap wishes
 const TAP=.2;                                                                     // s: Zombies, X on a pad with something in front: let go earlier = reload, hold on = use it
-const LEAVE=.8,GRACE=8;                                                           // s: hold B this long in the menu to leave; a pad that is gone in the menu gives up its place after this
+const LEAVE=.8,GRACE=8,SIT=.8,MINE=5000;                                                           // s: hold B this long in the menu to leave; a pad that is gone gives up its place after this; hold A this long in a match to sit down; ms: a pad used this recently is not taken for a forgotten one
 const NAMES={kb:{jump:'SPACE',fire:'LMB',ads:'RMB',aim:'RMB',reload:'R',dash:'Q',shield:'E',melee:'V',knife:'V',crouch:'C',slide:'C',sprint:'SHIFT',use:'F',playground:'TAB',pause:'ESC',next:'WHEEL',swap:'WHEEL',move:'WASD',look:'MOUSE',select:'ENTER',back:'ESC'},
  pad:{jump:0,crouch:1,slide:1,reload:2,use:2,next:3,swap:3,shield:4,dash:5,ads:6,aim:6,fire:7,playground:8,pause:9,sprint:10,melee:11,knife:11,select:0,back:1,move:'LS',look:'RS'},
  touch:{jump:'JUMP',fire:'FIRE',ads:'AIM',aim:'AIM',reload:'RELOAD',use:'TAP',dash:'DASH',shield:'SHIELD',melee:'KNIFE',knife:'KNIFE',crouch:'SLIDE',slide:'SLIDE',sprint:'PUSH',next:'SWAP',swap:'SWAP',playground:'TOYS',pause:'PAUSE',move:'STICK',look:'DRAG',select:'TAP',back:'BACK'}};
@@ -38,11 +38,11 @@ const zero=s=>{s.x=s.y=s.m=0};const usable=p=>!!p?.connected&&p.buttons.length>9
 /** One physical gamepad: which buttons went down or up since the last picture, sticks with a dead zone. */
 class Pad{
  constructor(i){this.i=i;this.on=false;this.id='';this.kind='xbox';this.raw=null;this.held=new Uint8Array(16);this.was=new Uint8Array(16);this.ls={x:0,y:0,m:0};this.rs={x:0,y:0,m:0};this.tr=[{on:false,peak:0,low:0},{on:false,peak:0,low:0}];
-  this.used=false;this.aAt=-1e4;this.leaveOk=false;this.hold=0;this.navKey=null;this.navT=0;this.navWait=false;this.wasUi=true}
+  this.used=false;this.aAt=-1e4;this.leaveOk=false;this.hold=0;this.navKey=null;this.navT=0;this.navWait=false;this.wasUi=true;this.usedAt=-1e9;this.sit=0;this.told=false;this.guest=false}
  read(p,dt){this.was.set(this.held);if(!usable(p)){if(this.on){this.on=false;this.held.fill(0);zero(this.ls);zero(this.rs);this.used=false}return}
   if(p.id!==this.id){this.id=p.id;this.kind=kindOf(p.id)}
   this.on=true;this.raw=p;stick(p.axes[0]||0,p.axes[1]||0,this.ls);stick(p.axes[2]||0,p.axes[3]||0,this.rs);let u=this.ls.m>.25||this.rs.m>.25;
-  for(let n=0;n<16;n++){const b=p.buttons[n],v=b?(n===6||n===7?trigger(this.tr[n-6],b.value||+b.pressed,dt):b.pressed):false;this.held[n]=v?1:0;if(v)u=true}this.used=u;if(this.down(0)||this.down(9))this.aAt=performance.now()}
+  for(let n=0;n<16;n++){const b=p.buttons[n],v=b?(n===6||n===7?trigger(this.tr[n-6],b.value||+b.pressed,dt):b.pressed):false;this.held[n]=v?1:0;if(v)u=true}this.used=u;if(u)this.usedAt=performance.now();if(this.down(0)||this.down(9))this.aAt=performance.now()}
  down(n){return this.held[n]&&!this.was[n]}
  up(n){return!this.held[n]&&this.was[n]}
  shake(strong,weak,ms){this.raw?.vibrationActuator?.playEffect?.('dual-rumble',{duration:ms,strongMagnitude:clamp(strong,0,1),weakMagnitude:clamp(weak,0,1)})?.catch?.(()=>{})}
@@ -54,7 +54,7 @@ export class Hands{
   this.down={};                        // action -> time it was pressed (0/undefined = up)
   this.queue={};this.seen={};          // taps waiting; taps now standing in the intent
   this.latch={crouch:false,sprint:false,ads:false};this.look={x:0,y:0};     // look = radians turned this frame
-  this.slot=-1;this.slotI=-1;this.slotT=0;this.hold=0;this.x=0;this.xT=0;this.used=false;this.stamp=-1;this.rim=0;this.rumT=0;this.rumS=0;this.wasBusy=false;this.wasSlide=false;
+  this.slot=-1;this.slotI=-1;this.slotT=0;this.hold=0;this.x=0;this.xT=0;this.used=false;this.stamp=-1;this.rim=0;this.rumT=0;this.rumS=0;this.rumR=0;this.hitAt=-1;this.hitHead=false;this.wasBusy=false;this.wasSlide=false;
   this.aim={v:null,n:9,yaw:0,ey:0,ep:0,dyaw:0,w:0,sees:false,at:0,snap:0};this.a=new Vector3();this.b=new Vector3()}
  get me(){return this.seat.actor||(this.seat===seats[0]?G.me:null)}
  /** What this person plays with: 'keyboard' | 'pad' | 'touch'. */
@@ -115,10 +115,13 @@ export class Hands{
   for(const v of G.actors){if(v===me||!v.alive||v.protect>0||me.side&&me.side===v.side||mates&&v.team===me.team||mates&&v.isMe)continue;const dx=v.pos.x-e.x,dy=v.pos.y+v.height*.62-e.y,dz=v.pos.z-e.z,d=Math.hypot(dx,dz);if(d>70||d<.6)continue;
    const ty=Math.atan2(-dx,-dz),ey=wrapPi(ty-me.yaw),ep=Math.atan2(dy,d)-me.pitch,n=Math.hypot(ey/Math.atan((v.radius+.25)/d+.012),ep/Math.atan(v.height*.55/d+.012));if(n<bn){bn=n;best=v;by=ey;bp=ep;bt=ty}}
   if(!best){A.v=null;return 1}
-  if(A.v!==best||G.time-A.at>.1||G.time<A.at){A.at=G.time;const same=A.v===best;A.sees=!G.world?.los||G.world.los(e,this.b.set(best.pos.x,best.pos.y+best.height*.62,best.pos.z));if(!same)A.yaw=bt;A.v=best}
+  if(A.v!==best||G.time-A.at>.1||G.time<A.at){A.at=G.time;const same=A.v===best;A.sees=!G.world?.los||G.world.los(e,this.b.set(best.pos.x,best.pos.y+best.height*.62,best.pos.z))||this.atBoards(best,e);if(!same)A.yaw=bt;A.v=best}
   A.dyaw=wrapPi(bt-A.yaw);A.yaw=bt;A.ey=by;A.ep=bp;A.n=bn;if(!A.sees)return 1;
   A.w=smooth((2.1-bn)/1.3)*Math.min(s,1);if(A.snap>0)A.w=Math.max(A.w,smooth((3-bn)/1.5)*Math.min(s,1));
   return 1-smooth((2.1-bn)/1.3)*.52*Math.min(s,1.5)}
+
+ /** Zombies: a guest at a window stands behind planks that stop the eye but not the shot. It counts as seen when you can see the inside of its window. */
+ atBoards(v,e){const w=v.mode==='window'&&v.lane!=null&&v.win;return!!w&&G.world.los(e,this.b.set(w.x-Math.sin(w.ry)*.45,w.y+1.2,w.z-Math.cos(w.ry)*.45))}
 
  /** Buttons -> intent. */
  wish(me,dt){const i=me.intent,D=this.down,L=this.latch,s=this.seat,T=this.input.t,dev=this.device,soft=dev!=='keyboard',touch=dev==='touch',ls=s.ls;
@@ -138,8 +141,9 @@ export class Hands{
   this.hold=me.alive?this.hold-dt:0;i.fireHeld=!!D.fire||i.fire||this.hold>0;                              // a quick tap stays pressed until the gun has really fired (at most .17 s)
   i.ads=!!(L.ads||(!touch&&!opt('toggleAim',s)&&D.ads))}
 
- /** Shake this person's gamepad (heavy and light motor 0..1, milliseconds) or buzz the phone. A weaker shake never cuts off a stronger one. */
- rumble(strong,weak=0,ms=100,force=false){if(!opt('rumble',this.seat)||this.input.menu&&!force)return;const now=performance.now(),s=strong+weak*.5;if(now<this.rumT&&s<this.rumS)return;this.rumT=now+ms;this.rumS=s;
+ /** Shake this person's gamepad (heavy and light motor 0..1, milliseconds) or buzz the phone. rank says what the news is worth: 0 what your own toy does (shots, steps), 1 what you did to somebody, 2 what happens to you.
+  *  Better news always cuts in, so a hit is felt through the shot that made it; of the same worth a weaker shake never cuts off a stronger one. */
+ rumble(strong,weak=0,ms=100,force=false,rank=1){if(!opt('rumble',this.seat)||this.input.menu&&!force)return;const now=performance.now(),s=strong+weak*.5;if(now<this.rumT&&(rank<this.rumR||rank===this.rumR&&s<this.rumS))return;this.rumT=now+ms;this.rumS=s;this.rumR=rank;
   const d=this.device;if(d==='pad')this.pad?.shake(strong,weak,ms);else if(d==='touch'&&s>.4)navigator.vibrate?.(Math.min(60,ms*.35)|0)}
 }
 
@@ -217,7 +221,8 @@ export class Input{
   on(window,'mouseup',e=>{if(e.seat)return;const a=MOUSE[e.button];if(a)this.release(a);if(e.button>2&&FIRSTPERSON())e.preventDefault()});
   on(window,'auxclick',e=>{if(FIRSTPERSON())e.preventDefault()});
   on(window,'contextmenu',e=>{if(FIRSTPERSON()||this.device==='touch')e.preventDefault()});
-  on(window,'mousemove',e=>{if(e.seat||ghost())return;const x=e.movementX||0,y=e.movementY||0,m=Math.abs(x)+Math.abs(y);if(this.device!=='keyboard'){if(m<4)return;this.setDevice('keyboard')}
+  on(window,'mousemove',e=>{if(e.seat||ghost())return;const x=e.movementX||0,y=e.movementY||0,m=Math.abs(x)+Math.abs(y);if(this.device!=='keyboard'){if(m<4)return;this.setDevice('keyboard')}   // not deskAt: a nudged mouse on the TV table is nobody at the desk, a click or a key is
+   
    if(!live())return;if(!this.locked){if(!ours(e)){this.edge=0;return}
     const f=clamp(e.clientX/innerWidth*2-1,-1,1);this.edge=this.free&&Math.abs(f)>.8?Math.sign(f)*((Math.abs(f)-.8)/.2)**1.5:0}
    if(m>260&&m>14*(this.avg+6)){this.avg=m*.2;return}this.avg=lerp(this.avg,m,.35);                       // some browsers report one wild jump now and then
@@ -234,23 +239,19 @@ export class Input{
   on(window,'beforeunload',e=>{if(FIRSTPERSON()&&this.deskHands?.down.crouch&&this.desk==='keyboard')e.preventDefault()});   // Ctrl (slide) + W would close the tab
   on(document,'fullscreenchange',()=>{const k=navigator.keyboard;if(document.fullscreenElement)k?.lock?.(['KeyW','KeyA','KeyS','KeyD','KeyR','KeyE','KeyF','KeyQ','KeyC','KeyV','Tab']).catch(()=>{});else k?.unlock?.()});
   bus.on('pause',e=>{const o=!!e?.on;G.paused=o;if(o)this.unlock();else if(FIRSTPERSON())this.lock()});
-  bus.on('levelready',()=>{this.menu=false;for(const s of seats)s.busy=false;this.clear()});bus.on('menu',()=>{for(const s of seats)s.busy=false;this.unlock()});bus.on('matchend',()=>this.unlock());
+  bus.on('levelready',()=>{this.menu=false;for(const s of seats)s.busy=false;this.clear()});bus.on('menu',()=>{for(const s of seats){s.busy=false;if(s.standin)this.standIn(s,false)}this.unlock()});bus.on('matchend',()=>this.unlock());
   bus.on('draft',e=>{const s=e?.a?seatOf(e.a):seats[0],h=s&&this.of(s);if(h){h.queue={};h.latch.ads=h.latch.crouch=false;h.down.fire=0;h.hold=0}});
   for(const n of['shot','swing'])bus.on(n,e=>{const h=seatOf(e.a)?.hands;if(h)h.hold=0});
   // somebody sat down: from now on every device has one owner. The first person keeps what they were holding
   bus.on('join',e=>{const s=e.seat,f=seats[0],h=this.of(s);h.clear();s.busy=false;s.lostT=0;if(f!==s&&f.device.kind==='any'&&!s.auto){const mine=this.padAt>this.deskAt&&this.pads[this.padI]?.on&&this.padI!==s.device.pad;f.device=mine?{kind:'pad',pad:this.padI}:{kind:'kb',pad:-1};this.of(f).clear()}
    if(s.device.pad>=0)h.rumble(.5,.6,160,true)});
-  bus.on('leave',e=>{const s=e.seat;s.busy=false;s.hands?.clear();s.tap.clear();zero(s.ls);zero(s.rs);if(seats.length===1)this.of(seats[0]).clear()})}
+  bus.on('leave',e=>{const s=e.seat;s.busy=false;s.hands?.clear();s.tap.clear();zero(s.ls);zero(s.rs);const q=this.pads[s.device.pad];if(q){q.guest=FIRSTPERSON();q.sit=0}
+   if(seats.length===1){this.of(seats[0]).clear();if(e.first?.kind==='pad'&&FIRSTPERSON()){this.padI=e.first.pad;this.padAt=performance.now();this.device='pad';this.kind=this.pads[this.padI]?.kind||this.kind}else if(FIRSTPERSON()&&this.padI===s.device.pad){this.padI=-1;this.device=this.desk}}})}
 
  // ---------------------------------------------------------------- once per rendered frame
  update(dt){this.poll(dt);this.touch.update();const d=this.deskHands,on=d?.active&&d.me,hideIt=on?!this.locked&&d.device!=='touch':!d&&!this.menu&&!G.paused,cur=hideIt?'none':'';if(this.cur!==cur)this.canvas.style.cursor=this.cur=cur;
-  if(G.phase==='menu'&&seats.length>1)this.tell();
   for(const s of seats)this.of(s).update(dt);
   this.mx=this.my=this.t.lx=this.t.ly=0}
-
- /** Two people called Marge? The later one becomes Marge 2, so names over heads and in the results say who is who. Their saved look keeps its name. */
- tell(){for(let i=1;i<seats.length;i++){const s=seats[i];if(!s.name)continue;const taken=n=>{for(let k=0;k<i;k++)if(seats[k].name===n)return true;return false};if(!taken(s.name))continue;
-  const base=s.name.replace(/ \d$/,'');let n=2;while(taken(base+' '+n))n++;s.name=base+' '+n}}
 
  // ---------------------------------------------------------------- gamepads
  ownerOf(i){for(const s of seats)if(s.device.kind==='pad'&&s.device.pad===i&&!s.auto)return s;return seats[0].device.kind==='any'&&this.padI===i?seats[0]:null}
@@ -258,21 +259,30 @@ export class Input{
   while(P.length<raw.length)P.push(new Pad(P.length));
   for(const p of P){p.read(raw[p.i],dt);if(p.on)n++}
   // alone at the screen: whichever pad you pick up is yours. In the menu a second pad does not take over, it may join
-  if(alone){const cur=P[this.padI],inMenu=G.phase==='menu';if(!cur?.on)this.padI=-1;
-   if(!cur?.used)for(const p of P)if(p.on&&p.used&&(this.padI<0||!inMenu&&p.i!==this.padI)){this.padI=p.i;break}
-   const c=P[this.padI];if(c?.used){this.padAt=performance.now();this.setDevice('pad',c.kind)}
+  if(alone){const cur=P[this.padI],inMenu=G.phase==='menu',fight=FIRSTPERSON()&&!G.paused,now=performance.now();if(!cur?.on)this.padI=-1;
+   if(!cur?.used)for(const p of P)if(p.on&&p.used&&(this.padI<0||!inMenu&&p.i!==this.padI)){
+    if(fight&&(p.guest||this.padI>=0&&now-cur.usedAt<MINE))continue;                                         // you are playing and a friend picks up another pad: it does not take your toy, stray() answers it
+    this.padI=p.i;if(inMenu&&document.documentElement?.dataset?.nav!=='keys'&&!(p.down(9)&&this.deskAt>this.padAt)){p.was.set(p.held);p.navWait=true}break}     // no ring on the screen yet: the first press only wakes the pad, it starts nothing
+   const c=P[this.padI];if(c?.used){this.fresh=this.deskAt>this.padAt;this.padAt=now;this.setDevice('pad',c.kind)}
    if(cur&&!cur.on&&this.device==='pad'&&!this.menu)this.gone(first)}
-  for(const p of P){if(!p.on)continue;const s=this.ownerOf(p.i);if(s){if(!alone&&p.used)this.setDevice('pad',p.kind);this.feed(s,p,dt,n)}else this.stray(p)}
+  for(const p of P){if(!p.on)continue;const s=this.ownerOf(p.i);if(s){if(!alone&&p.used)this.setDevice('pad',p.kind);this.feed(s,p,dt,n)}else this.stray(p,dt)}
   this.lost(dt);
   for(const s of seats){const h=this.of(s);if(!h.pad?.on||s.auto){s.tap.clear();zero(s.ls);zero(s.rs)}}}
 
- /** A pad that nobody owns: it finds its old seat, or A (or Menu) in the menu sits down next to you. */
- stray(p){if(!(p.down(0)||p.down(9)||p.used&&this.waiting.length))return;
+ /** A pad that nobody owns: it finds its old seat, or A (or Menu) in the menu sits down next to you. In a match you hold it: a friend takes over from a bot, but a pad under a cushion never splits the picture. */
+ stray(p,dt=1/60){if(p.sit>0)return this.asks(p,dt);if(!(p.down(0)||p.down(9)||p.used&&this.waiting.length))return;
   const w=this.waiting.find(s=>s.padId===p.id)||this.waiting[0];if(w){w.device=w.device.kind==='any'?w.device:{kind:'pad',pad:p.i};if(w.device.kind==='any')this.padI=p.i;p.was.set(p.held);p.navWait=true;return}
-  if(G.phase!=='menu'||!(p.down(0)||p.down(9)))return;
+  if(!(p.down(0)||p.down(9)))return;if(FIRSTPERSON()&&!G.paused){p.sit=1e-6;p.told=false;return}if(G.phase!=='menu')return;
   for(const o of this.pads)if(o!==p&&o.on&&performance.now()-o.aAt<70&&this.twin(o,p))return;  // Steam and some drivers show ONE gamepad twice: no ghost at the table
   if(seats.length>=MAX){bus.emit('ui',{name:'error'});return}
   join({kind:'pad',pad:p.i});p.was.set(p.held);p.navWait=true}
+ /** Somebody without a toy presses A in a running match: answer at once, and let them in when they keep holding. */
+ asks(p,dt){const on=p.held[0]||p.held[9];p.sit+=dt;if(!FIRSTPERSON()||G.paused){p.sit=0;return}
+  if(!p.told&&(p.sit>.12||!on)){p.told=true;for(const o of this.pads)if(o!==p&&o.on&&Math.abs(o.aAt-p.aAt)<120){p.sit=0;return}          // one gamepad that the system shows twice, or two people jumping: not a request
+   const full=seats.length>=MAX,ok=!full&&free().length>0,A=PADNAMES[p.kind][0],now=performance.now();if(!ok)p.sit=0;
+   if(now-(this.saidAt??-1e4)>(ok?1200:4000)){this.saidAt=now;bus.emit('notice',ok?{text:`Hold ${A} to join`,sub:'You take over from a bot',color:'#ffb52e'}:{text:full?'All six seats are taken':'You can join after this match',color:'#ffb52e'})}p.shake(.1,.4,70);if(!ok)return}
+  if(!on){p.sit=0;return}if(p.sit<SIT)return;p.sit=0;const s=sitIn({kind:'pad',pad:p.i});if(!s)return;p.guest=false;p.was.set(p.held);p.navWait=true;
+  bus.emit('notice',{a:s.actor,text:'You are '+s.actor.name,sub:s.actor.kos?`With ${s.actor.kos} knockout${s.actor.kos>1?'s':''} already`:'Go get them',color:'#ffb52e'})}
  twin(a,b){for(let n=0;n<16;n++)if(a.held[n]!==b.held[n])return false;return Math.abs(a.ls.x-b.ls.x)+Math.abs(a.ls.y-b.ls.y)+Math.abs(a.rs.x-b.rs.x)+Math.abs(a.rs.y-b.rs.y)<.02}
 
  /** A person's pad -> their sticks and taps, then their toy, their panel or the screen for everybody. */
@@ -282,8 +292,8 @@ export class Input{
   if(!(own===false&&s.busy))for(let b=0;b<16;b++)if(p.down(b))T.add(BTN[b]);                              // a panel lying behind the pause screen hears nothing
   // the ring (ui/cursor.js) owns A and the right trigger while it is out; moving the focus puts it away
   const C=ui&&s.cursor?.on?s.cursor:null;if(C){if(p.down(0)||p.down(7))C.press=true;if(p.up(0)||p.up(7))C.release=true;T.delete('a');T.delete('rt')}
-  // the only gamepad next to mouse and keyboard: Menu makes it player 2, Menu again gives it back
-  if(home&&p.down(9)&&G.home!==false){if(i===0&&s.device.kind==='any'&&(n===1||performance.now()-this.deskAt<12e4)){T.clear();const q=join({kind:'pad',pad:p.i});if(q){q.split=true;bus.emit('split',{seat:q});p.navWait=true}return}
+  // somebody at mouse and keyboard, then a pad: Menu makes it player 2, Menu again gives it back. Nobody touched mouse or keyboard since: you are alone on the sofa, and Menu only shows where the ring is
+  if(home&&p.down(9)&&G.home!==false){if(i===0&&s.device.kind==='any'&&this.fresh){T.clear();const q=join({kind:'pad',pad:p.i});if(q){q.split=true;bus.emit('split',{seat:q});p.navWait=true}return}
    if(i>0&&s.split){this.goodbye(s,p);return}}
   // B held in the menu: get up from the sofa
   if(p.down(1))p.leaveOk=home&&i>0&&!s.busy;
@@ -308,7 +318,11 @@ export class Input{
    if(s.device.kind==='any')back||=this.pads[this.padI]?.on||this.device!=='pad'||G.phase==='menu';
    else if(this.pads[s.device.pad]?.on)back=true;
    else if(G.phase==='menu'&&(s.lostT+=dt)>GRACE){back=true;if(seats.indexOf(s)>0)leave(s);else s.device={kind:'kb',pad:-1}}
-   if(back){W.splice(k,1);bus.emit('padback',{seat:s})}}}
+   else if(FIRSTPERSON()&&!G.paused&&!s.standin&&(s.lostT+=dt)>GRACE){const who=s.name||'Player '+(s.i+1);bus.emit('notice',{text:who+' is away',sub:'A bot plays on',color:'#ffb52e'});                    // the others chose to play on: no statue in the arena, no dead view
+    if(seats.indexOf(s)>0){back=true;leave(s)}else this.standIn(s,true)}
+   if(back){W.splice(k,1);if(s.standin)this.standIn(s,false);bus.emit('padback',{seat:s})}}}
+ /** The first seat cannot get up: a bot holds the toy until the pad is back. main.js owns the brains. */
+ standIn(s,on){s.standin=s.auto=on;this.of(s).clear();bus.emit('standin',{seat:s,on})}
 
  /** Sends a real key press to the screen that is open, so every menu works with a gamepad. e.pad=true, e.seat = who pressed it. Returns true if no screen wanted it. */
  key(code,seat=null,repeat=false){const t=document.activeElement||document.body,key={Minus:'-',Slash:'/',KeyQ:'q',KeyE:'e',KeyX:'x'}[code]||code,mk=n=>{const e=new KeyboardEvent(n,{key,code,repeat,bubbles:true,cancelable:true});e.pad=true;e.seat=seat;return e};
@@ -318,15 +332,20 @@ export class Input{
   return true}
  /** Shake somebody's gamepad: rumble(strong, weak, ms, seat). Without a seat: the person being handled now. */
  rumble(strong,weak=0,ms=100,seat=G.seat||seats[0]){this.of(seat).rumble(strong,weak,ms)}
- haptics(){const on=(n,f)=>bus.on(n,f),h=a=>a&&seatOf(a)?.hands;
-  on('shot',e=>{const k=e.def?.kick??1;h(e.a)?.rumble(.16+k*.24,.25+k*.15,45+k*45)});
-  on('hit',e=>{h(e.v)?.rumble(.35+(e.dmg||0)/70,.4,120);if(e.a!==e.v){if(e.melee)h(e.a)?.rumble(.6,.5,90);else h(e.a)?.rumble(0,e.head?.55:.3,35)}});
-  on('ko',e=>{h(e.v)?.rumble(1,1,380);if(e.a!==e.v)h(e.a)?.rumble(.8,.7,160)});
+ haptics(){const on=(n,f)=>bus.on(n,f),h=a=>a&&seatOf(a)?.hands,go=(a,strong,weak,ms,rank=0)=>h(a)?.rumble(strong,weak,ms,false,rank),SOFT=/burn|poison|thorns/;
+  on('shot',e=>{const k=e.def?.kick??1;go(e.a,.16+k*.24,.25+k*.15,45+k*45)});
+  // a miss is a dull thud, a hit answers sharp and light on top of it, once per step however many pellets land. Fire and poison tick on without a word
+  on('hit',e=>{const soft=SOFT.test(e.kind);if(soft)go(e.v,.1,.25,70);else go(e.v,.35+(e.dmg||0)/70,.4,120,2);if(e.a===e.v||soft)return;const H=h(e.a);if(!H)return;
+   if(e.melee)H.rumble(.6,.5,90);else if(H.hitAt!==G.time||e.head&&!H.hitHead){H.hitAt=G.time;H.hitHead=!!e.head;H.rumble(e.head?.5:.3,e.head?1:.8,e.head?90:60)}});
+  on('ko',e=>{go(e.v,1,1,380,2);if(e.a!==e.v)go(e.a,.8,.7,160,1)});on('streak',e=>go(e.a,.9,1,260,1));
   on('explode',e=>{for(const s of seats){const m=s.actor;if(!m||!e.pos)continue;const d=Math.hypot(e.pos.x-m.pos.x,e.pos.y-m.pos.y,e.pos.z-m.pos.z),k=1-d/((e.r||3)*3+4);if(k>0)this.of(s).rumble(k,k*.6,140+k*180)}});
-  on('land',e=>{if(e.speed>7)h(e.a)?.rumble(clamp(e.speed/26,.15,.9),.1,80)});
-  on('dash',e=>h(e.a)?.rumble(.35,.5,110));on('pad',e=>h(e.a)?.rumble(.6,.4,140));on('slam',e=>h(e.a)?.rumble(1,.6,220));
-  on('block',e=>h(e.a)?.rumble(.5,.8,90));on('reloaded',e=>h(e.a)?.rumble(.2,.45,40));
-  on('z:nope',e=>h(e.a)?.rumble(.12,.3,55));on('z:buy',e=>h(e.a)?.rumble(.3,.5,90));on('z:up',e=>{h(e.a)?.rumble(.4,.6,200);if(e.by!==e.a)h(e.by)?.rumble(.3,.5,120)})}
+  // your own moves: each has its own touch, all of them soft
+  on('land',e=>{if(e.speed>4)go(e.a,clamp(e.speed/26,.12,.9),.1,80)});on('jump',e=>{if(e.n>1)go(e.a,.1,.3,50)});on('walljump',e=>go(e.a,.35,.3,80));on('wallrun',e=>{if(e.on)go(e.a,.15,.25,60)});
+  on('slide',e=>{if(e.on)go(e.a,.25,.35,110)});on('vault',e=>go(e.a,.2,.2,60));on('dash',e=>go(e.a,.35,.5,110));on('nodash',e=>go(e.a,0,.2,35));on('pad',e=>go(e.a,.6,.4,140));on('slam',e=>go(e.a,1,.6,220));
+  on('bump',e=>{const k=e.kind==='slide'?.5:.7;go(e.a,k,.4,110,1);go(e.v,k,.5,130,2)});
+  on('shield',e=>{if(e.on)go(e.a,.2,.4,70);else if(e.broken)go(e.a,.7,.5,160,2)});on('block',e=>e.parry?go(e.a,.7,1,130,2):go(e.a,.5,.8,90,2));
+  on('heal',e=>{if(e.rest?e.rest!=='more':e.amount>=8)go(e.a,0,.3,90)});on('stuck',e=>go(e.v,.3,.6,200,2));on('frozen',e=>go(e.v,.4,.6,180,2));on('reloaded',e=>go(e.a,.2,.45,40));
+  on('z:nope',e=>go(e.a,.12,.3,55));on('z:buy',e=>go(e.a,.3,.5,90));on('z:gift',e=>go(e.to,.2,.5,90));on('z:up',e=>{go(e.a,.4,.6,200,1);if(e.by!==e.a)go(e.by,.3,.5,120,1)})}
 }
 /** Two opposite keys: the one pressed last wins, so quick left-right strafes never stall. */
 const axis=(a,b)=>a&&b?(a>b?1:-1):a?1:b?-1:0;

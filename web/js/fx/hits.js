@@ -127,8 +127,9 @@ function frame(a,head){const o=parts(a)?.[head?'head':'body'];if(o){o.updateWorl
 const R=a=>{let r=rec.get(a);if(!r)rec.set(a,r={budget:10,ice:0,bub:0,ember:0,breath:0,seen:0});return r};
 function stepStatus(dt){let ni=0,nf=0;const t=G.time,many=G.seats.length>1;
  for(const a of G.actors){const r=R(a);r.budget=min(12,r.budget+dt*45);r.seen=t;const st=a.status||{},seat=seatOf(a),in_=!!seat&&!seat.rig?.third,own=in_&&!many,far=eyeDist(a.pos);eye=in_&&many?-seat.i-1:0;   // nobody has their own crust or flames in front of their nose
-  const f=a.alive&&(st.frost>0||st.frostT>0)?clamp(.35+(st.frost||0),0,1):0;if(!f&&r.ice>.3){shatter(a,own?.3:1);r.ice=0}r.ice=f?min(f,r.ice+dt*3.2):0;
-  if(r.ice>0&&!own&&ni<IN){for(const c of CRUST){const g=clamp((r.ice-c.at*.6)/.4,0,1);if(g<=0||((far>30||a.horde)&&c.at>(a.horde?.3:.6)))continue;const s=c.s*easeOutBack(g);mt.multiplyMatrices(frame(a,c.h),c.m).scale(sc.set(s,s*1.05,s));if(ni<IN){iceW.array[ni]=eye;ice.setMatrixAt(ni++,mt)}}
+  const f=a.alive&&(st.frost>0||st.frostT>0)?clamp(.2+(st.frost||0),0,1):0;   // every layer of ice shows: half a crust, three quarters, all over
+  if(!f&&r.ice>.3){shatter(a,own?.3:1);r.ice=0}r.ice=f?min(f,r.ice+dt*3.2):0;
+  if(r.ice>0&&!own&&ni<IN){for(const c of CRUST){const g=clamp((r.ice-c.at*.75)/.25,0,1);if(g<=0||((far>30||a.horde)&&c.at>(a.horde?.3:.6)))continue;const s=c.s*easeOutBack(g);mt.multiplyMatrices(frame(a,c.h),c.m).scale(sc.set(s,s*1.05,s));if(ni<IN){iceW.array[ni]=eye;ice.setMatrixAt(ni++,mt)}}
    if((r.breath-=dt)<0){r.breath=rand(.25,.5);va.setFromMatrixPosition(frame(a,1));pt({pos:va,n:2,colors:[0xeafaff,0xc4ecff],kind:'puff',size:.1,size2:.34,speed:.5,spread:1,life:.8,gravity:-.4,drag:2,jitter:.3})}}
   if(a.alive&&st.burn>0&&!own){const s=a.scale||1,n=far>30?a.horde?3:8:a.horde?7:20;for(let k=0;k<n&&nf<FN;k++){const q=t*(1.7+.5*sin(k*7))+k*.377,ph=q%1,c=Math.floor(q),h=sin(c*127.1+k*311.7+a.id*17)*43758.5,u=h-Math.floor(h),an=u*TAU*3,y=.1+((u*7)%1)*1.3,rr=y>.95?.4-.35*max(0,y-1.15):.36;
     const z=(.24+.2*((u*13)%1))*sin(PI*min(1,ph*1.15+.02))**.65*s*(y>1.05?1.3:1);if(z<=.01)continue;const lift=ph*ph*.55;va.set(a.pos.x+cos(an)*rr*s-a.vel.x*ph*.045,a.pos.y+(y+lift)*s,a.pos.z+sin(an)*rr*s-a.vel.z*ph*.045);
@@ -140,6 +141,25 @@ function stepStatus(dt){let ni=0,nf=0;const t=G.time,many=G.seats.length>1;
 function shatter(a,k=1){const s=a.scale||1;for(let i=0;i<16*k;i++){const an=rand(TAU),y=rand(.2,1.5);shard.add(a.pos.x+cos(an)*.32*s,a.pos.y+y*s,a.pos.z+sin(an)*.32*s,cos(an)*rand(1.5,4)+a.vel.x*.4,rand(1,4.5),sin(an)*rand(1.5,4)+a.vel.z*.4,pick([0xbfeaff,0xe6f8ff,0x9fdcff]),rand(.08,.2)*s,rand(1.2,2.2))}
  va.set(a.pos.x,a.pos.y+.9*s,a.pos.z);pt({pos:va,n:10*k|0,colors:[0xf2fcff,0xc9efff],kind:'puff',size:.2,size2:.6,speed:2.2,spread:1,life:.55,drag:4,jitter:.3})}
 const UP=new V3(0,1,0);
+/** Middle of a toy into `from`, and whose eyes to spare (sets eye; the caller puts it back to 0). me = the only person at the screen, looking out of this very body. */
+function center(v,up=.9){const vs=seatOf(v),inside=!!vs&&!vs.rig?.third,me=inside&&G.seats.length<2;from.set(v.pos.x,v.pos.y+up*(v.scale||1),v.pos.z);if(inside&&!me)eye=-vs.i-1;return me}
+/** Ice all over: the crust snaps shut, splinters jump off, cold air rolls down. */
+function onFrozen({v}){if(!v?.pos||eyeDist(v.pos)>70)return;const me=center(v),s=v.scale||1,r=R(v);r.ice=max(r.ice,.8);
+ for(let i=0,n=me?4:v.horde?6:12;i<n;i++){const an=rand(TAU),y=rand(-.6,.7)*s;shard.add(from.x+cos(an)*.4*s,from.y+y,from.z+sin(an)*.4*s,cos(an)*rand(1,2.6)+v.vel.x*.3,rand(.8,2.8),sin(an)*rand(1,2.6)+v.vel.z*.3,pick([0xe6f8ff,0xbfeaff,0xffffff]),rand(.05,.13)*s,rand(.7,1.3))}
+ if(!me){spark(from,1.15*s,0xbfeaff,.2,true);pt({pos:from,n:v.horde?4:9,colors:[0xf2fcff,0xd3f2ff],kind:'puff',size:.24*s,size2:.7*s,speed:1.6,spread:1,life:.9,gravity:1.2,drag:3,jitter:.4*s})}eye=0}
+/** The elements meet on a body: fire on ice = a white cloud of steam and a shower of melt water, lightning on ice = it bursts. */
+function onReact(e){const v=e.v;if(!v?.pos||eyeDist(v.pos)>90)return;const me=center(v),s=v.scale||1,r=R(v),k=me?.35:v.horde?.6:1;
+ if(e.kind==='shatter'){shatter(v,me?.4:v.horde?.8:1.7);pt({pos:from,n:12*k|0,colors:[0xe8f6ff,0xa9dcff,0xfff3b0],kind:'spark',size:.06,size2:.01,speed:9,spread:1,life:.28,drag:4,glow:3});if(!me){spark(from,1.35*s,0xd3f2ff,.24);spark(from,2.1*s,0x8fdcff,.34,true,.04)}}
+ else{pt({pos:from,n:Math.ceil(16*k),colors:[0xffffff,0xf3f7f9,0xe0eaee],kind:'puff',size:.26*s,size2:1.05*s,speed:2.4,dir:UP,spread:.85,life:1.15,gravity:-1.7,drag:2.4,jitter:.42*s});pt({pos:from,n:10*k|0,colors:[0xaee4ff,0xd8f3ff],kind:'drop',size:.05,size2:.02,speed:3.2,spread:1,life:.55,gravity:9,jitter:.35*s})}   // no ring: steam is soft
+ r.ice=0;eye=0}
+/** Body on body: the stuffing gets pressed out where they touch. The damage has its own hit; this is the bump itself. kind slide | dash | stomp */
+function onBump(e){const v=e.v;if(!v?.pos||eyeDist(v.pos)>60)return;const me=center(v,e.kind==='stomp'?1.5:.7),s=v.scale||1,w=clamp((e.speed||12)/18,.5,1.4);if(e.pos)from.copy(e.pos);if(me){eye=0;return}
+ dv.set(0,.35,0);if(e.a?.vel&&e.kind!=='stomp'){const l=hypot(e.a.vel.x,e.a.vel.z)||1;dv.x=e.a.vel.x/l*.5;dv.z=e.a.vel.z/l*.5}
+ if(!(v.horde&&G.fx.goo))fling(fluff,2+3*w|0,STUFF,.08,.16,2.4+1.6*w,1.6,1,2,.2*s);pt({pos:from,n:5+5*w|0,colors:STUFF,kind:'puff',size:.16*s,size2:.55*s,speed:2.2+1.5*w,dir:dv,spread:1,life:.45,gravity:-.3,drag:5,jitter:.2*s});
+ spark(from,(.8+.45*w)*s,0xfff1d6,.24,true);if(e.kind==='stomp')headStars(from,0,5);eye=0}
+/** Steel on a shield or on steel: a hard white flash and a fan of sparks, back at the one who struck. */
+function onClang(e){if(!e.melee||!e.pos)return;const d=eyeDist(e.pos);if(d>50)return;from.copy(e.pos);const b=e.by?.pos,l=b?hypot(b.x-from.x,b.z-from.z)||1:1;dv.set(b?(b.x-from.x)/l*.7:0,.5,b?(b.z-from.z)/l*.7:0);const k=e.guard?.6:1;
+ spark(from,.62*k,0xffffff,.13);spark(from,.95*k,0xffe2a0,.2,true);pt({pos:from,n:16*k|0,colors:[0xffffff,0xffe2a0,0xffb63a],kind:'spark',size:.04,size2:.008,speed:8.5,dir:dv,spread:.65,life:.34,gravity:7,drag:2,glow:3.2})}
 
 // ---- throwing bits -------------------------------------------------------------------------------------------------------
 const from=new V3(),dv=new V3(),near=eyeDist;
@@ -203,7 +223,7 @@ export function init(scene){
  flameW=wh(fg,FN);flame=new THREE.InstancedMesh(fg,fm,FN);flame.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(FN*3),3);
  for(const m of[ice,flame]){m.frustumCulled=false;m.count=0;m.visible=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)}ice.castShadow=true;flame.renderOrder=3;bubble.mesh.renderOrder=4;
  for(const p of[fluff,patch,button,starP,conf,shard,bubble])scene.add(p.mesh);scene.add(ice,flame);makeQuads(scene);
- bus.on('hit',onHit);bus.on('ko',onKO);bus.on('menu',clear);bus.on('levelready',warm);
+ bus.on('hit',onHit);bus.on('ko',onKO);bus.on('frozen',onFrozen);bus.on('react',onReact);bus.on('bump',onBump);bus.on('block',onClang);bus.on('menu',clear);bus.on('levelready',warm);
  bus.on('pop',e=>{let a=e.a,b=1e9;if(!a)for(const v of G.actors){const d=(v.puppet?.center||v.pos).distanceToSquared(e.pos);if(d<b){b=d;a=v}}pop(a,e.pos)})}
 /** Show one empty copy of everything behind the loading screen, so no effect stutters the first time it is seen. */
 function warm(){clear();for(const m of[fluff,patch,button,starP,conf,shard,bubble].map(p=>p.mesh).concat(ice,flame)){m.instanceMatrix.array.fill(0,0,16);m.instanceMatrix.needsUpdate=true;m.count=1;m.visible=true}A.iR.setXYZW(0,0,0,0,0);A.iR.needsUpdate=true;quads.geometry.instanceCount=1;quads.visible=true}

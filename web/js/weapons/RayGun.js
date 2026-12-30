@@ -5,7 +5,7 @@ const BODY=[[.031,-.071],[.038,-.064],[.0455,-.047],[.0495,-.02],[.05,.006],[.04
 let dialMat=null;                                                                 // the gauge's painted face, shared by every Ray Gun
 export default {id:'RayGun',name:'Ray Gun',desc:'Green plasma rings that splash\nnear misses still hurt',tier:3,cls:'pistol',
  auto:false,aim:'sight',recoil:[2.2,.4],rpm:170,damage:50,head:1.5,mag:14,reload:2.1,equip:.35,spread:1,pellets:1,knock:.9,range:160,move:1,
- proj:{kind:'bolt',color:0x46ff36,speed:65,radius:.1,length:.9,life:2.5,explode:1.6,trail:{color:0x46ff36,width:.085,life:.24},
+ proj:{kind:'bolt',color:0x46ff36,speed:68,radius:.1,length:.9,life:2.5,explode:1.6,trail:{color:0x46ff36,width:.085,life:.24},
   build(k){const {torus,ball,mesh,glow,group}=k,hot=glow(0xc8ffb0,3),g=glow(GREEN,2.6);                 // a hot bead pushing three smoke rings of plasma
    return group(mesh(ball(.042,14),hot,0,0,-.05,0,0,0,[1,1,1.7]),mesh(torus(.088,.019,26),g,0,0,-.03),mesh(torus(.064,.014,22),g,0,0,.07),mesh(torus(.042,.01,18),g,0,0,.15))}},
  hip:[.148,-.15,-.335],hipRot:[.02,.12,.06],adsDist:.46,zoom:.8,kick:1.6,

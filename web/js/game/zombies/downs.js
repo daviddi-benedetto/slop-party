@@ -1,11 +1,13 @@
 // Zombies: going down, being helped up, being out, and the shared lives. At zero health nobody is knocked out: you drop on your side with a pistol and a friend has RULES.DOWN_TIME seconds to lift you.
-//   a.down = {t: seconds left, help: 0..1 while somebody helps, helper, by, self: stands up alone, use}     a.out = {t, watch: the friend whose back you see}     a.low = 0 standing .. 1 on the floor (camera, body)
+// The floor is a fight, not a wait: whoever knocks out d.need zombies from down there stands up by their own hands, once a round; every knockout also buys time. Your pistol hits as hard as the round needs (grit).
+//   a.down = {t: seconds left, last: seconds until a shared life is spent (null: somebody stands), fight: knocked out from the floor, need: how many lift you (0: not this time), help: 0..1 while somebody helps, helper, by, self: stands up alone, use}     a.out = {t, watch: the friend whose back you see}     a.low = 0 standing .. 1 on the floor (camera, body)
 //   Z.lost = {t,at} once the last life is gone: the camera rides over the map, then the match ends.
 import {Vector3} from 'three';
 import {Z,G,bus,RULES,TEAM,standing,stat,addUse,dropUse,reachable} from './state.js';import {clamp,damp,lerp,smooth} from '../../util.js';
-import {giveWeapon,damage,freeze} from '../combat.js';import {resetMovement} from '../movement.js';
+import {giveWeapon,damage,freeze} from '../combat.js';import {resetMovement} from '../movement.js';import {refreshStats} from '../stats.js';
 const T={EYE:.46,FALL:.42,RISE:.8,CRAWL:1,WALK:5,         // eye height on the floor, seconds to drop and to stand up, crawling and crouching speed (WALK = movement.js T.crouch)
  BREATH:1.8,WAVE:15,THROW:15,SELF:5,                      // seconds everybody lies there before a shared life is spent; how far and how hard the wave throws; seconds to stand up alone (Buddy Brew)
+ FIGHT:6,NEED:5,NEED1:2,MORE:3,SHOTS:5,ROOM:3.6,TIRED:.35,         // ... and before it is spent when somebody can still fight; knockouts that lift you, the same when nobody stands; seconds one of them buys; hits the pistol on the floor needs for a plain guest; how far you push them when you get up; the health you have then (a friend's help gives half, so help stays the better way)
  PROTECT:2,AGAIN:3,RIDE:5,REACH:2,LAST:'PewPistol'};      // seconds nobody can hurt you after help / after a shared life; the ride over the lost map; how close a helper must be
 const A=new Vector3(),B=new Vector3(),GLITTER=[0xffd24a,0xfff3c4,0xff8fb0,0x7fd0ff];
 const burst=o=>{try{G.fx?.particles?.burst?.(o)}catch{}},mate=a=>a.side===TEAM&&!a.horde;
@@ -23,6 +25,8 @@ function sink(a,dt){const d=a.down;if(!d){if(!a.bent)return;a.lowT+=dt;a.low=a.l
  d.age+=dt;d.lift=damp(d.lift,d.help,7,dt);const x=d.age/T.FALL;a.low=clamp((x<1?x*x:1-.1*Math.sin(Math.min(1,(x-1)*1.1)*Math.PI))-.38*smooth(d.lift),0,1)}
 
 // ---------------------------------------------------------------- guns: the pistol on the floor, everything back afterwards
+/** The pistol from the first shelf fades from round 4; on the floor it must stay a chance: a plain guest falls after T.SHOTS hits, in every round. */
+function grit(s,def,a){if(a?.down?.need>0&&def?.id===T.LAST)s.damage=Math.max(s.damage,RULES.HP(Z.round)/T.SHOTS)}
 /** The pistol is only lent (armory.js): the guns, their bullets and their slop stay in the bag. */
 function lend(a){const w=a.weapon,k={slots:a.slots.slice(),id:w.def?.id||a.gun,ammo:w.ammo};if(k.id!==T.LAST){giveWeapon(a,T.LAST,{lend:true});own(a,k)}else w.ammo=Math.max(w.ammo,a.stats.mag||1);return k}
 const own=(a,k)=>{a.slots.length=0;a.slots.push(...k.slots)};
@@ -38,8 +42,8 @@ function rescue(v){const p=v.sure2||v.sure;if(p)v.pos.copy(p);else Z.ctx?.place(
 export function down(v,by=null){if(v.down||!v.alive||!mate(v))return false;
  const self=!!Z.parts?.drinks?.pickup?.(v),s=v.status;                   // ask Buddy Brew first: z:down takes the drinks away
  if(v.shield.on){v.shield.on=false;bus.emit('shield',{a:v,on:false,broken:true})}
- v.melee.t=-1;v.guard=false;v.ads=0;v.weapon.burstLeft=0;v.weapon.reload=-1;v.hp=1;s.burn=s.poison=s.frost=0;v.vel.multiplyScalar(.12);v.vel.y=Math.min(0,v.vel.y);resetMovement(v);const keep=lend(v);
- const d=v.down={t:RULES.DOWN_TIME,by,help:0,helper:null,self,age:0,lift:0,selfT:0,said:-9,keep,use:null};lay(v);
+ v.melee.t=-1;v.guard=false;v.ads=0;v.weapon.burstLeft=0;v.weapon.reload=-1;v.hp=1;s.burn=s.poison=s.frost=0;v.vel.multiplyScalar(.12);v.vel.y=Math.min(0,v.vel.y);resetMovement(v);v.streak=0;const keep=lend(v);
+ const d=v.down={t:RULES.DOWN_TIME,by,help:0,helper:null,self,age:0,lift:0,selfT:0,said:-9,keep,use:null,fight:0,need:v.isMe&&!self&&v.fought!==Z.round&&Z.phase==='fight'?clamp(Z.left,1,each(b=>b!==v&&isUp(b))?T.NEED:T.NEED1):0,last:null,won:false};lay(v);if(d.need){v.mods||=[];if(!v.mods.includes(grit))v.mods.push(grit);refreshStats(v)}
  d.use=addUse({kind:'help',who:v,id:'help'+v.id,pos:v.pos,r:T.REACH,pay:false,hold:helpTime,during:(a,k)=>helping(v,a,k),
   label(a){if(a===v||!v.down||!standing(a))return null;return{text:`Help ${v.name} up`,cost:0,icon:'help'}},
   act(a){return a!==v&&!!v.down&&standing(a)&&up(v,a)}});
@@ -50,10 +54,14 @@ export const helpTime=a=>RULES.REVIVE_TIME/Math.max(.5,Z.parts?.drinks?.helpSpee
 export function helping(v,a,p){const d=v?.down;if(!d||!standing(a))return;d.said=G.time;d.saidP=clamp(p,0,1);d.saidBy=a}
 /** On your feet again. by = who helped (null: alone, the round is over, or a shared life). */
 export function up(v,by=null,{full=false,protect=T.PROTECT}={}){const d=v.down;if(!d)return false;v.down=null;dropUse(d.use);v.lowFrom=v.low;v.lowT=0;v.intent.crouch=false;
- handBack(v,d.keep);v.hp=Math.max(1,Math.round(v.maxHp*(full?1:.5)));v.hurtT=G.time;v.protect=protect;
+ handBack(v,d.keep);if(d.need)refreshStats(v);if(v.stats?.secondWinds)v.status.winds=v.stats.secondWinds;v.hp=Math.max(1,Math.round(v.maxHp*(full?1:.5)));v.hurtT=G.time;v.protect=protect;
  if(by){stat(by).revives++;Z.parts?.tickets?.give?.(by,RULES.REVIVE,'revive',v.pos)}
  burst({pos:A.copy(v.pos).setY(v.pos.y+.7),n:9,colors:GLITTER,kind:'star',size:.1,speed:3.4,spread:1,life:.7,gravity:6,drag:1.5,jitter:.3});
  bus.emit('z:up',{a:v,by});return true}
+/** Knocked out from the floor: it counts. Standing up waits for step(), because the shot that did it is still being worked out. */
+export function ko(e){const a=e.a,d=a?.down;if(!d||!a.isMe||!e.v?.horde||Z.lost)return;d.fight++;d.t=Math.min(RULES.DOWN_TIME,d.t+T.MORE);wipe=Math.max(0,wipe-T.MORE);if(d.need&&d.fight>=d.need)d.won=true;bus.emit('z:fight',{a,n:d.fight,need:d.need})}
+/** Up by your own hands: whoever stands too close stumbles back, so that you do not fall again at once. */
+function rise(a){a.fought=Z.round;up(a,null);a.hp=Math.max(1,Math.round(a.maxHp*T.TIRED));for(const z of Z.horde){if(!z.alive||z.boss||z.pos.distanceTo(a.pos)>T.ROOM)continue;const dir=z.pos.clone().sub(a.pos).setY(0);if(dir.lengthSq()<.01)dir.set(1,0,0);damage(z,1,{a:null,kind:'explode',knock:0,dir:dir.normalize(),throwBy:5,up:2});if(z.alive){z.stun=Math.max(z.stun||0,.8);z.attack=-1}}}
 /** Time is over: gone until the round ends, in a puff of glitter. The body does not tumble, it was already lying there. */
 function out(v){const d=v.down;v.down=null;dropUse(d.use);stand(v);handBack(v,d.keep);v.out={t:0,watch:null,keep:d.keep,held:true};
  v.alive=false;v.hp=0;v.respawn=0;v.vel.set(0,0,0);if(v.puppet)v.puppet.was=false;resetMovement(v);A.copy(v.pos).setY(v.pos.y+.35);
@@ -83,7 +91,7 @@ function ride(dt){const L=Z.lost;if(L.done)return;L.t+=dt;if(L.t>T.RIDE-.1&&!cle
 
 // ---------------------------------------------------------------- the parts index.js calls
 const still=I=>{I.x=I.z=0;I.jump=I.jumpHeld=I.dash=I.shield=I.melee=I.sprint=I.crouch=I.fire=I.fireHeld=I.ads=I.reload=I.use=false;I.slot=-1};
-export function start(){wipe=0;cleared=false;Z.lost=null;Z.lives=RULES.LIVES;G.save=save;each(a=>{stand(a);a.down=a.out=null;a.lowFrom=a.lowT=0;(a.sure||=new Vector3()).copy(a.pos);(a.sure2||=new Vector3()).copy(a.pos);a.sureT=0})}
+export function start(){wipe=0;cleared=false;Z.lost=null;Z.lives=RULES.LIVES;G.save=save;each(a=>{stand(a);a.down=a.out=null;a.fought=0;a.lowFrom=a.lowT=0;(a.sure||=new Vector3()).copy(a.pos);(a.sure2||=new Vector3()).copy(a.pos);a.sureT=0})}
 export function clear(){Z.lost=null;wipe=0;each(a=>{stand(a);a.down=a.out=null})}
 /** Before anybody moves: bend what the fallen want, catch who falls off the map, let the ones who are out look around. */
 export function pre(dt){const floor=(G.level?.killY??-12)+3;for(let i=0;i<G.actors.length;i++){const a=G.actors[i];if(!mate(a))continue;const I=a.intent;
@@ -99,13 +107,14 @@ function look(a,dt){const o=a.out,f=!!(a.intent.fireHeld||a.intent.fire),tap=f&&
 function helped(d){const on=G.time-d.said<.12;d.helper=on?d.saidBy:null;d.help=on?d.saidP:0}
 export function step(dt){if(Z.lost){each(a=>{sink(a,dt);if(a.down){a.hp=1;a.hurtT=G.time}});ride(dt);return}
  for(let i=0;i<G.actors.length;i++){const a=G.actors[i];if(!mate(a))continue;const d=a.down;if(!d){sink(a,dt);continue}
-  a.hp=1;a.hurtT=G.time;a.status.burn=a.status.poison=0;helped(d);
+  a.hp=1;a.hurtT=G.time;a.status.burn=a.status.poison=0;helped(d);if(d.won){sink(a,dt);rise(a);continue}
   if(d.self){d.selfT+=dt;d.help=Math.max(d.help,d.selfT/T.SELF);if(d.selfT>=T.SELF){sink(a,dt);up(a,null);continue}}
   else if(!d.helper&&Z.phase!=='break'&&wipe<=0&&(d.t-=dt)<=0){d.t=0;if(each(isUp)||each(alone)){out(a);continue}}      // the last ones never bleed out: the shared life decides
   sink(a,dt)}
  for(let i=Z.uses.length-1;i>=0;i--){const u=Z.uses[i];if(u.kind==='help'&&(!u.who.down||!G.actors.includes(u.who)))Z.uses.splice(i,1)}                                                        // somebody left the sofa while lying there
- if(!each(a=>a.down||a.out)||each(isUp)||each(alone)){wipe=0;return}
- if((wipe+=dt)>=T.BREATH)Z.lives>0?again():lose()}
+ if(!each(a=>a.down||a.out)||each(isUp)||each(alone)){wipe=0;each(a=>{if(a.down)a.down.last=null});return}
+ let end=T.BREATH;each(a=>{const d=a.down;if(d?.need){d.need=Math.min(d.need,T.NEED1);end=T.FIGHT;if(d.fight>=d.need)d.won=true}});wipe+=dt;each(a=>{if(a.down)a.down.last=Math.max(0,end-wipe)});      // nobody stands: less is enough
+ if(wipe>=end&&!each(a=>!!a.down?.won))Z.lives>0?again():lose()}
 /** The round is over: whoever was out comes back, whoever lies stands up, and every fifth round brings one more shared life. */
 bus.on('z:clear',e=>{if(!Z.on||Z.lost)return;if(e?.n>0&&e.n%5===0){Z.lives++;bus.emit('z:life',{left:Z.lives,more:true})}
  let friend=null;each(a=>{if(standing(a)&&(!friend||a.isMe&&!friend.isMe))friend=a});each(a=>{if(a.down){friend||=a;up(a,null)}});each(a=>{if(a.out)back(a,friend)})});

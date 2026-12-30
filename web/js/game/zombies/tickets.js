@@ -1,10 +1,12 @@
 // Tickets and hands: who earns what, who may pay, what is in front of you and what the use button does with it (state.js explains addUse).
 //   give(a,n,why,pos) · pay(a,n)->true|false · useBy(a,use)->true|false (bots) · find(a)->the use in front of a toy. Emits z:tickets and z:nope.
 // A use may also carry: ry (the way it faces, 0 = -Z: nobody reaches it from behind) · prio (bigger wins; kind 'help' has 1, all else 0) · hold as a function hold(a) ·
+//   Tickets for a friend: stand in front of another person and hold the button, GIFT for each GIVE seconds. Emits z:gift{a,to,n}.
 //   repeat:true (goes on while you hold: boards) · during(a,k,dt) every step while somebody holds, k 0..1, and once with 0 when they let go early.
-import {Z,G,bus,RULES,TEAM,seatOf,stat,team,standing,V} from './state.js';import {clamp} from '../../util.js';
+import {Z,G,bus,RULES,TEAM,seatOf,stat,team,standing,V,addUse,dropUse} from './state.js';import {clamp} from '../../util.js';
 const HIT_GAP=.15,SOFT_GAP=.6,HITS=RULES.HITS??12,ASSIST=RULES.ASSIST??20,TRAP=RULES.TRAP??20,LATE=8;           // s between two paid hits on one zombie, the same for fire and poison, paid hits a plain guest is good for, helper's share, knockout by a trap, s a fall still counts as yours
 const TAP=.2,GRACE=.5,LOOK=.09;                                         // s a pad's X must stay down before it means "use", s you may press too early at something that costs, s between two looks around
+const GIFT=100,GIVE=.5,CALM=1.5;                                         // tickets in one go, seconds you hold for them, seconds after your last shot before the offer shows
 const SOFT=new Set(['burn','poison','thorns']),RAW=new Set(['start','refund','share']),OWN=new Set(['popper','drop']);     // RAW: never doubled, never halved, not "earned" · OWN: knockouts that whoever caused them pays by himself
 const roll=new Map(),eye=V(),at=V(),dir=V();let said=false;             // roll: everybody who ever held tickets tonight -> were they a person?
 
@@ -34,6 +36,12 @@ function onKo(e){const v=e.v;if(!Z.on||!v?.horde)return;let a=e.a;
 /** Somebody got up from the sofa: their toy plays on as a bot, their tickets go to the people who stay. */
 function share(a){const n=a.tickets||0,mates=team().filter(b=>b!==a),people=mates.filter(b=>b.isMe),L=people.length?people:mates;if(n<5||!L.length)return;a.tickets=0;for(const b of L)give(b,n/L.length,'share')}
 
+/** Everybody at the sofa can be given tickets. Behind guns, drinks and a friend on the floor (prio), and never in the middle of shooting. Raw: not doubled, not earned. */
+const gifts=new Map();
+function offers(){for(const[b,u]of gifts)if(!b.isMe||!G.actors.includes(b)||!Z.uses.includes(u)){dropUse(u);gifts.delete(b)}if(G.seats.length<2)return;
+ for(const s of G.seats){const b=s.actor;if(!b||gifts.has(b))continue;gifts.set(b,addUse({kind:'gift',id:'gift'+b.id,pos:b.pos,r:1.6,hold:GIVE,pay:false,prio:-1,repeat:true,
+  label:a=>a===b||!a.isMe||!standing(b)||b.out||!can(a,GIFT)||G.time<(a.calmT||0)?null:{text:`Give ${b.name}`,cost:GIFT,icon:'ticket'},
+  act(a){if(!standing(b)||!can(a,GIFT))return false;a.tickets-=GIFT;bus.emit('z:tickets',{a,n:-GIFT,why:'gift',pos:null});give(b,GIFT,'share');bus.emit('z:gift',{a,to:b,n:GIFT})}}))}}
 // ---------------------------------------------------------------- what is in front of you
 const reach=(a,u,busy)=>{const x=u.pos.x-a.pos.x,z=u.pos.z-a.pos.z,d=Math.hypot(x,z),r=u.r+(a.radius||.4)*.5;if(d>r||Math.abs(u.pos.y-a.pos.y-1)>1.9)return-1;
  if(u.ry!=null&&x*Math.sin(u.ry)+z*Math.cos(u.ry)<-.9)return-1;                                          // standing behind it: ry points at (-sin,-cos), the buyer must be on that side
@@ -62,7 +70,7 @@ function letGo(h,a){if(h.on&&h.t>0)try{h.on.during?.(a,0,0)}catch{}h.on=null;h.t
 function serve(s,dt){const a=s.actor,h=hand(s);
  if(!a||!standing(a)||a.out||s.busy||G.phase!=='play'){if(a)letGo(h,a);h.u=null;s.prompt=null;return}
  const held=!!a.intent.useHeld&&!s.auto,pad=s.hands?.device==='pad';
- if(held&&!h.held){h.age=0;h.fired=false}if(!held&&h.held)letGo(h,a);h.held=held;if(held)h.age+=dt;
+ if(held&&!h.held){h.age=0;h.fired=false}if(!held&&h.held)letGo(h,a);h.held=held;if(held)h.age+=dt;if(a.intent.fireHeld||a.intent.fire||a.intent.ads)a.calmT=G.time+CALM;
  if((h.look-=dt)<=0||h.u&&!Z.uses.includes(h.u)){h.look=LOOK;const b=look(a,h.u,h.t>0);h.u=b?.u||null;h.L=b?.L||null}
  const u=h.u,L=h.L;if(!u){letGo(h,a);s.prompt=null;return}
  const p=h.p,cost=price(a,L),can0=L.ok!==false&&can(a,cost);let need=typeof u.hold==='function'?u.hold(a):u.hold||0;if(!can0)need=Math.min(need,TAP);if(pad)need=Math.max(need,TAP);      // a no comes quickly
@@ -76,9 +84,9 @@ function serve(s,dt){const a=s.actor,h=hand(s);
 
 // ---------------------------------------------------------------- the part
 export function init(){bus.on('hit',onHit);bus.on('ko',onKo);bus.on('z:nope',()=>{said=true})}
-export function start(){roll.clear();for(const a of team()){a.tickets=0;give(a,RULES.START_TICKETS,'start');roll.set(a,!!a.isMe)}for(const s of G.seats){s.useHand=null;s.prompt=null}}
+export function start(){roll.clear();gifts.clear();for(const a of team()){a.tickets=0;give(a,RULES.START_TICKETS,'start');roll.set(a,!!a.isMe)}for(const s of G.seats){s.useHand=null;s.prompt=null}}
 export function step(dt){const real=dt/(G.slow||1);
  for(const a of G.actors)if(a.side===TEAM&&!roll.has(a)){roll.set(a,!!a.isMe);if(!a.tickets)give(a,RULES.START_TICKETS+Math.min(2000,250*Math.max(0,Z.round-1)),'start')}      // somebody new, late in the night
  for(const[a,was]of roll){if(was&&!a.isMe||!G.actors.includes(a)){if(was)share(a);if(G.actors.includes(a))roll.set(a,false);else roll.delete(a)}}
- for(const s of G.seats)serve(s,real)}
-export function clear(){for(const s of G.seats)s.prompt=s.useHand=null;roll.clear()}
+ offers();for(const s of G.seats)serve(s,real)}
+export function clear(){for(const s of G.seats)s.prompt=s.useHand=null;roll.clear();for(const u of gifts.values())dropUse(u);gifts.clear()}

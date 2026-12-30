@@ -25,9 +25,9 @@ function iceMat(THREE,glow){const U={uG:{value:glow}},m=new THREE.MeshPhysicalMa
 const LONG=[[-.15,0],[-.065,.086],[.05,.094],[.185,0]];
 
 export default {id:'FrostStaff',name:'Frost Staff',desc:'Ice shards that seek their target\nand chill whoever they hit',tier:4,cls:'staff',
- auto:false,aim:'zoom',recoil:[1.3,.25],rpm:100,damage:41,head:1.5,mag:SHARDS,reload:1.5,equip:.45,spread:1,pellets:1,knock:.6,range:100,move:1,
+ auto:false,aim:'zoom',recoil:[1.3,.25],rpm:72,damage:50,head:1.5,mag:SHARDS,reload:1.5,equip:.45,spread:1,pellets:1,knock:.6,range:100,move:1,
  // barely a trail, on purpose: in the old game its blue line covered the screen
- proj:{kind:'ball',color:0x8fdcff,speed:34,gravity:0,radius:.12,life:3,homing:1.3,frost:.35,trail:{color:0xbfeeff,width:.03,life:.07},
+ proj:{kind:'ball',color:0x8fdcff,speed:44,gravity:0,radius:.12,life:3,homing:1.3,frost:.35,trail:{color:0xbfeeff,width:.03,life:.07},
   build(k){const {THREE,group,mesh,bake}=k,M=shotMat||=iceMat(THREE,.5),g=group(mesh(crystal(THREE,[[-.15,0],[-.05,.07],[.03,.075],[.24,0]]),M));
    for(let i=0;i<3;i++){const a=i/3*TAU+.4;g.add(mesh(crystal(THREE,[[-.07,0],[-.01,.026],[.09,0]],5),M,Math.cos(a)*.085,Math.sin(a)*.085,.085,-Math.sin(a)*.4,Math.cos(a)*.4))}
    return bake(g)}},

@@ -19,8 +19,9 @@ const T={
  heaveBack:.03,                                                        // slow second push of big guns, per point above 1
  climbIn:38, climbOut:7, climbKeep:.1, climbMax:7,                     // recoil: how fast it hits, how fast it settles, the part that stays, where a long burst stops climbing (deg)
  shakePitch:.8, shakeRoll:3.6, shakePos:.075, shakeRate:15, shakeFade:1.7,
- koStop:.05, heavyStop:.025, slashStop:.045, slamStop:.06, meleeKoStop:.06, heavyDmg:60,
- deadDist:3.4, winDist:5,
+ koStop:.05, heavyStop:.025, clashStop:.05, wallStop:.03, slashStop:.045, slamStop:.06, meleeKoStop:.06, heavyDmg:60,
+ deadDist:3.4, winDist:5, lastDist:3.3, lastRise:.24,                 // lastDist: behind the shoulder of whoever made the last knockout
+ manyFov:8,                                                            // from three views on: this much tighter (deg across), so a rival is not a dot on a quarter of a television
  lieRoll:13, liePitch:7, lieSway:1.5, lastSeconds:10,                   // on the floor: how far the view leans over, how much sky you see while you drop, breathing (deg), when the heart starts to pound
  backDist:3, backRise:.2, backSide:.42, rideCut:2.3};                  // a friend's back: distance, angle above, over which shoulder; the ride: seconds near the fallen before the wide shot
 
@@ -59,7 +60,7 @@ export class CameraRig{
   this.third=false;                                                    // true while we look at our own toy from outside
   this.mode='eye';this.t=0;                                            // eye | dead | win | back (a friend's back) | ride (the night is lost), and seconds in it
   this.lieSide=1;this.thud=false;this.lieP=0;this.beatT=0;this.friend=null;this.box=null;
-  this.trauma=0;this.clock=0;this.speedFov=0;this.roll=0;this.step=0;this.climb=0;this.eye=1.42;this.ads=0;this.show=null;this.side=1;this.slideSide=this.foot=1;this.sinceShot=9;this.shotTime=-1;
+  this.trauma=0;this.goo=0;this.fuse=1;this.clock=0;this.speedFov=0;this.roll=0;this.step=0;this.climb=0;this.eye=1.42;this.ads=0;this.show=null;this.side=1;this.slideSide=this.foot=1;this.sinceShot=9;this.shotTime=-1;
   this.kr=new Kick(26,.6,5*DEG);this.kf=new Kick(26,.8,9);this.kb=new Kick(30,.8,.09);   // shots
   this.hb=new Kick(13,.9,.12);           // slow heave of big guns
   this.fp=new Kick(20,.75,2.2*DEG);this.fr=new Kick(15,.55,6*DEG);this.sx=new Kick(18,.7,.1);this.sz=new Kick(18,.7,.1);  // being shoved
@@ -83,7 +84,7 @@ export class CameraRig{
  hitstop(sec,scale=.04){if(G.seats.length>1)return;if(this.stop.cool>0&&this.stop.t<=0)return;if(sec>this.stop.t){this.stop.t=sec;this.stop.scale=scale}this.stop.cool=sec+.09}
  slowmo(scale,sec,ease=.4){if(G.seats.length>1)return;Object.assign(this.slo,{t:sec+ease,scale,ease:Math.max(.01,ease),len:sec})}
  /** Forget every kick and start clean in the player's eyes (spawn, new match, teleport). */
- reset(){for(const s of this.springs)s.set(0);Object.assign(this.rc,{up:0,back:0,pend:0,side:0,after:null});this.kickX=this.kickY=0;this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.fresh=true;this.mode='eye';this.t=0;this.third=this.thud=false;this.lieP=0}
+ reset(){for(const s of this.springs)s.set(0);Object.assign(this.rc,{up:0,back:0,pend:0,side:0,after:null});this.kickX=this.kickY=0;this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.goo=0;this.fresh=true;this.mode='eye';this.t=0;this.third=this.thud=false;this.lieP=0}
 
  // -------------------------------------------------------------- what the world does to the view
  listen(){const me=a=>!!a&&a===this.me,on=(n,f)=>bus.on(n,e=>e&&f(e));
@@ -112,13 +113,20 @@ export class CameraRig{
   on('slam',e=>{if(!e.pos||!this.me)return;const n=clamp(1-e.pos.distanceTo(this.cam.position)/9,0,1);this.shake((me(e.a)?.6:.5)*n);if(me(e.a)){this.dip.to(-.26*this.motion());this.hitstop(.04)}});
   on('slide',e=>{if(!me(e.a)||!e.on)return;const x=this.local(this.me.vel,v2).x;this.slideSide=Math.abs(x)>2?-Math.sign(x):-this.slideSide;this.dip.to(-.05*this.motion())});
   on('swing',e=>{if(me(e.a)){const slam=e.def?.melee?.style==='slam';this.kr.to((slam?-.8:1.5)*this.side*this.motion()*DEG);this.kf.to(-1.2);this.side=-this.side}});
-  on('block',e=>{if(me(e.a)){this.kb.to(.05);this.shake(.16);this.kr.to(1.2*this.side*DEG)}});
+  on('block',e=>{if(me(e.a)){this.kb.to(.05);this.shake(.16);this.kr.to(1.2*this.side*DEG)}
+   else if(me(e.by)&&(e.melee??(this.me.melee?.t>=.25&&e.a.pos.distanceTo(this.me.pos)<4.5))){this.hitstop(T.clashStop);this.shake(.25);this.kb.to(.06);this.kr.to(-2.2*this.side*this.motion()*DEG);this.kf.to(1.5)}});   // your blade on a shield: thrown back
+  on('impact',e=>{if(me(e.a)&&e.melee){this.hitstop(T.wallStop);this.shake(.14);this.kb.to(.03);this.kr.to(-1.3*this.side*this.motion()*DEG)}});
+  on('stuck',e=>{if(me(e.v)){if(e.pos)this.shoved(v1.copy(this.me.pos).setY(this.me.pos.y+1).sub(e.pos).normalize(),.45);this.goo=this.fuse=Math.max(.2,e.fuse||1)}});   // splat; then the picture trembles as long as the fuse burns
+  on('frozen',e=>{if(me(e.v)){this.kf.to(-2.2);this.shake(.12)}});
+  on('bump',e=>{const by=me(e.a);if(!by&&!me(e.v))return;const n=clamp((e.speed||10)/18,.35,1.1)*(e.kind==='run'?.5:1);if(by){this.shake(.14*n);this.kf.to(-1.5*n);this.fp.to(-.8*n*this.motion()*DEG)}   // body on body: a jolt for the one who runs, a shove for the one who stands
+   else this.shoved(e.a?.pos?v1.copy(this.me.pos).sub(e.a.pos).setY(0).normalize():null,.8*n)});
   on('reloaded',e=>{if(me(e.a))this.dip.to(-.012*this.motion())});     // the gun lands back in your paw
   on('z:down',e=>{if(me(e.a)){this.thud=false;this.lieSide=this.side;this.shake(.5);this.kr.to(3*this.side*this.motion()*DEG)}});
   on('spawn',e=>{if(me(e.a)&&!e.podium&&G.phase!=='over'){this.reset();this.boost.to(-6*this.motion())}});
   on('levelready',()=>{this.reset();this.show=null;this.calm()});on('menu',()=>{this.reset();this.show=null;this.calm()});
-  on('finalko',()=>this.slowmo(.2,.85,.5));                             // the winning knockout, enjoyed slowly (alone at the screen)
-  on('matchend',e=>{this.show={who:e.winner||G.match?.leader||this.me,at:e.podium?.pos||null,yaw:e.podium?.yaw}});
+  on('finalko',e=>{this.slowmo(.2,.85,.5);                              // the winning knockout, enjoyed slowly (alone at the screen)
+   if(e.a&&e.v&&e.a!==e.v&&!me(e.a)&&G.mode!=='zombies')this.show={who:e.a,at:null,last:e.v}});   // and if it was not yours, you see who did it, and to whom
+  on('matchend',e=>{this.mode='';this.show={who:e.winner||G.match?.leader||this.me,at:e.podium?.pos||null,yaw:e.podium?.yaw}});
   on('vault',e=>{if(me(e.a)){this.climb=.12;this.dip.to(-.06*this.motion());this.kr.to(1.6*this.side*this.motion()*DEG)}})}
  /** Pushed along dir (world): the view rocks away from it. Mostly roll, so you can still shoot back. */
  shoved(dir,n){if(!dir)dir=v3.set(0,0,0);const l=this.local(dir,v2),z=this.zoomScale()*(1-.4*this.ads);
@@ -155,6 +163,7 @@ export class CameraRig{
   if(this.seat===G.seats[0])this.time(dt);this.clock+=dt;this.sim=clamp(G.time-(this.lastTime??G.time),0,.12);this.lastTime=G.time;this.sinceShot+=this.sim;this.t+=dt;
   for(const s of this.springs)s.update(dt);
   this.trauma=Math.max(0,this.trauma-dt*T.shakeFade*(.35+this.trauma));
+  if(this.goo>0){this.goo-=this.sim;this.trauma=Math.max(this.trauma,.12+.3*clamp(1-this.goo/this.fuse,0,1))}
   if(a.jet)this.trauma=Math.max(this.trauma,.24);                      // a jetpack rumbles
   if(G.phase!=='over')this.show=null;
   const mode=this.show?'win':G.Z?.lost?'ride':a.out?'back':!a.alive&&G.phase!=='countdown'&&G.phase!=='loading'?'dead':'eye';
@@ -184,7 +193,7 @@ export class CameraRig{
   // Field of view: opens with speed. Fast in, slow out.
   const sp=Math.hypot(l.x,l.z),fall=Math.max(0,-a.vel.y-9)*.35;let want=clamp((sp-10.5)/3,0,1)*(l.z<0?T.sprintFov:T.sprintFov*.4)+clamp((sp+fall-13.5)/11,0,1)*T.speedFov+(a.slide?.on?T.slideFov:0);
   this.speedFov=damp(this.speedFov,want*m,want>this.speedFov?9:5,dt);
-  const set=clamp(+(G.settings?.fov)||85,50,130),room=clamp((135-set)/50,.3,1);                                           // who already looks wide needs less widening
+  const set=clamp((+(G.settings?.fov)||85)-(G.seats.length>2?T.manyFov:0),50,130),room=clamp((135-set)/50,.3,1);                                           // who already looks wide needs less widening
   let f=clamp(verticalFov(set+Math.min(T.wideMax,this.speedFov+this.boost.x)*room*hip,cam.aspect)+this.kf.x*Math.min(1,.4+S*.6)*this.feel*zs,20,110);
   f=2*Math.atan(Math.tan(f*DEG/2)*zoom)/DEG;this.setFov(cam,f);
   // Direction: the player's aim plus kicks.
@@ -244,6 +253,12 @@ export class CameraRig{
    this.void=a.pos.y<kill+2.5||(!!w?.ground&&!a.onGround&&a.pos.y<this.safe.y-6&&w.ground(a.pos.x,a.pos.y,a.pos.z)==null);
    const k=this.killer?bodyOf(this.killer,v4):null;let y=a.yaw;if(k&&Math.hypot(k.x-this.pivot.x,k.z-this.pivot.z)>.6)y=Math.atan2(this.pivot.x-k.x,this.pivot.z-k.z);
    this.lift(this.pivot);const seen=k&&(!w?.los||w.los(this.pivot,k));this.yaw=this.pickYaw(this.pivot,y+.38,.42,T.deadDist,seen?1.5:.6);this.rise=.42;this.blend=.5;this.max=T.deadDist}
+  else if(S.last){                                                     // the last knockout: a clean cut to behind the winner's shoulder, on the side from which the falling toy can be seen; no room there: behind the falling toy, looking up at the winner
+   let best=-9;const P=[who,S.last],B=P.map(t=>this.lift(bodyOf(t,V())));this.blend=0;this.max=T.lastDist;
+   for(let i=0;i<2;i++){const p=B[i],k=B[1-i],y=Math.atan2(p.x-k.x,p.z-k.z),low=clamp(T.lastRise-.8*Math.atan2(k.y-p.y,Math.hypot(k.x-p.x,k.z-p.z)),-.2,.9);
+    for(const up of[0,.32])for(const o of[.42,-.42,.65,-.65,.25,-.25,.95,-.95,1.5,-1.5]){const rise=Math.min(low+up,.95),d=this.dir(y+o,rise,V()),f=this.free(p,d,T.lastDist*1.3),eye=d.multiplyScalar(Math.min(f,T.lastDist)).add(p),q=Math.min(f/T.lastDist,1)*1.8+(!G.world?.los||G.world.los(eye,k)?1:0)-Math.abs(o)*.3-up*.5-i*.5-(v1.copy(p).sub(eye).normalize().dot(v2.copy(k).sub(eye).normalize())<.66?1:0);
+     if(q>best){best=q;this.yaw=y+o;this.rise=rise;this.dist=f;this.who=P[i];S.last=P[1-i];this.pivot.copy(p)}}}
+   this.trauma=0;for(const c of this.springs)c.set(0)}
   else{                                                                // the podium: a clean cut, then glide in
    this.rise=.12;this.blend=0;this.max=T.winDist;this.lift(this.pivot);this.yaw=S.yaw!=null?S.yaw+Math.PI:this.pickYaw(this.pivot,(who.yaw||0)+Math.PI,this.rise,T.winDist);
    this.dist=this.free(this.pivot,this.dir(this.yaw,this.rise,v1),T.winDist*1.6*reach(cam.aspect));this.trauma=0;for(const k of this.springs)k.set(0)}
@@ -257,18 +272,20 @@ export class CameraRig{
   if(this.void&&!win){                                                 // fell off the map: watch the toy get smaller from the edge
    const s=this.safe;cam.position.set(lerp(s.x,body.x,.55),Math.max(s.y,body.y)+3.2,lerp(s.z,body.z,.55));body.y=Math.max(body.y,s.y-16);M.lookAt(cam.position,body,Math.abs(body.x-cam.position.x)+Math.abs(body.z-cam.position.z)<.1?v3.set(-Math.sin(a.yaw),0,-Math.cos(a.yaw)):UP);
    cam.quaternion.setFromRotationMatrix(M);this.setFov(cam,verticalFov(85,cam.aspect));this.third=true;return}
-  this.lift(body);const q=1-Math.exp(-9*dt);if(this.pivot.distanceToSquared(body)>64)this.pivot.copy(body);else if(!G.world?.los||G.world.los(this.pivot,body))this.pivot.lerp(body,win?q*.6:q);   // never dragged through a wall
+  this.lift(body);const q=1-Math.exp(-9*dt);if(this.pivot.distanceToSquared(body)>64)this.pivot.copy(body);else if(!G.world?.los||G.world.los(this.pivot,body))this.pivot.lerp(body,win?this.show?.last?1-Math.exp(-18*dt):q*.6:q);   // never dragged through a wall
   // Where to stand. Death: beyond the toy, with whoever did it in the back of the picture. Victory: in front, circling.
-  const k=!win&&this.killer?.alive?bodyOf(this.killer,v4):null;let look=0;
-  if(win)this.yaw=!this.show?.at&&this.wide?this.yaw+dt*.3*smooth((t-.8)/1.5):this.yaw0+(this.show?.at?.22:.55)*Math.sin(Math.max(0,t-.6)*.45);   // three faces: swing in front of them; one toy: all the way round
+  const last=win&&this.show?.last,k=!win&&this.killer?.alive?bodyOf(this.killer,v4):null;let look=0;
+  if(last)this.yaw=this.yaw0+.05*t;                                     // almost still: the slow motion does the work
+  else if(win)this.yaw=!this.show?.at&&this.wide?this.yaw+dt*.3*smooth((t-.8)/1.5):this.yaw0+(this.show?.at?.22:.55)*Math.sin(Math.max(0,t-.6)*.45);   // three faces: swing in front of them; one toy: all the way round
   else if(k){const dx=this.pivot.x-k.x,dz=this.pivot.z-k.z,d=Math.hypot(dx,dz);look=clamp(d*.3,0,1.3);if(d>1&&t>this.blend&&this.wide)this.yaw+=clamp(wrapPi(Math.atan2(dx,dz)+.38-this.yaw),-.6,.6)*dt*.9}
   else if(this.wide)this.yaw+=dt*.16;else this.yaw=this.yaw0+.35*Math.sin(t*.4);
   const at=this.at||=V();at.copy(this.pivot);if(k&&look){v1.copy(k).sub(this.pivot).setY(clamp(k.y-this.pivot.y,-2,3)).normalize();at.addScaledVector(v1,look*b)}
   const eye=this.eyeP||=V();eye.lerpVectors(this.from,this.pivot,this.blend?easeOut(clamp(t/this.blend,0,1)):1);                                                    // pull back out of our own eyes
-  const D=this.dvec||=V();this.dir(this.yaw,this.rise,D);const back=reach(cam.aspect),max=this.max*(win?back:Math.sqrt(back)),glide=win&&t<3,open=this.free(eye,D,max*(glide?1.6:1)),aim=this.blend?open*easeOut(clamp(t/(this.blend*1.3),0,1)):Math.min(open,max);   // live: the picture may change shape when the winner fills the screen
+  const D=this.dvec||=V();this.dir(this.yaw,this.rise,D);const back=reach(cam.aspect),max=this.max*(win?back:Math.sqrt(back)),glide=win&&t<3,open=this.free(eye,D,max*(glide?last?1.3:1.6:1)),aim=this.blend?open*easeOut(clamp(t/(this.blend*1.3),0,1)):Math.min(open,max);   // live: the picture may change shape when the winner fills the screen
   this.dist=aim<this.dist?Math.max(aim,damp(this.dist,aim,glide?2.2:30,dt)):damp(this.dist,aim,this.blend&&t<1?30:3,dt);
   if(this.dist>open)this.dist=open;                                    // a wall always wins
   cam.position.copy(eye).addScaledVector(D,this.dist);
+  if(last){at.sub(cam.position).normalize().add(bodyOf(last,v1).sub(cam.position).normalize()).add(cam.position)}    // look between the two: winner on one side, falling toy on the other
   M.lookAt(cam.position,at,UP);Q.setFromRotationMatrix(M);if(b<1)cam.quaternion.slerpQuaternions(this.fromQ,Q,b);else cam.quaternion.copy(Q);
   cam.rotateX(rx);cam.rotateY(ry);cam.rotateZ(rz);
   this.setFov(cam,lerp(this.fromFov,verticalFov(win?66:80,cam.aspect),b));
