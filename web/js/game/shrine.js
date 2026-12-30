@@ -1,5 +1,5 @@
 // Things on the floor you use: summoning circles (Rounds), jump pads and first-aid tins. Models, idle motion, rules.
-// Live state for bots and HUD: level.shrines[i] / level.healths[i] get {ready,left,def}; G.near={def,ready,left} while you stand in a circle.
+// Live state for bots and HUD: level.shrines[i] / level.healths[i] get {ready,left,def}; seat.near={def,ready,left} while that person stands in a circle (G.near = the first person's).
 import * as K from '../kit.js';
 import {surface} from '../surfaces.js';
 import {WEAPONS,TIERS} from '../weapons/index.js';
@@ -142,6 +142,8 @@ export function buildSpots(L){for(const k in I)I[k]?.dispose();for(const s of sh
    for(let j=0;j<PIPS;j++){const a=-(j+.5)/PIPS*TAU;I.pip.set(i*PIPS+j,M4.makeRotationY(a).setPosition(d.x-Math.sin(a)*.4,d.y+.075,d.z-Math.cos(a)*.4))}tins.push(s)})}
  for(const k of ['st','pb','hb'])if(I[k])for(const m of I[k].m){m.computeBoundingSphere();m.frustumCulled=true}
  L.dynamic.add(root);reset();stepSpots(0)}
+/** Behind the boot picture: cast the models and wrap every gun that a circle can offer, so the first arena opens sooner and no circle ever builds one during a fight. */
+export function prepare(){buildProtos();for(const id of Object.keys(WEAPONS))show(id)}
 /** Every gun that can appear in a circle, for the warm-up behind the loading picture. */
 export function showcase(){const g=new THREE.Group();if(shrines.length)for(const id in shows){const o=shows[id];if(o&&!o.parent)g.add(o)}return g}
 function reset(){for(const s of shrines){s.left=0;s.last.length=0;s.fly=null;swap(s,nextId(s,null),true)}for(const s of tins){s.left=0;s.show=1;s.open=0}}
@@ -155,19 +157,22 @@ function take(s,a){
 // ---------- every frame ----------
 export function stepSpots(dt){if(!level||!root)return;time+=dt;const t=time,rounds=G.mode==='rounds';
  if(G.match!==lastMatch){lastMatch=G.match;reset()}
- ring.visible=rounds;G.near=null;if(rounds)for(const s of shrines)stepShrine(s,dt,t);
- for(const s of pads)stepPad(s,dt,t);for(const s of tins)stepTin(s,dt,t)}
-function stepShrine(s,dt,t){let who=null,best=1e9,meIn=null,botIn=null;
- for(const a of G.actors){if(!a.alive)continue;const dx=a.pos.x-s.pos.x,dz=a.pos.z-s.pos.z,d=dx*dx+dz*dz,dy=a.pos.y-s.pos.y;if(d>16||dy<-1||dy>2.2)continue;const r=a.isMe?d-3:d;if(r<best){best=r;who=a}if(d<REACH*REACH&&dy<1.6){if(a.isMe)meIn=a;else botIn||=a}
+ ring.visible=rounds;for(const q of G.seats)q.near=null;G.near=null;if(rounds)for(const s of shrines)stepShrine(s,dt,t);
+ for(const s of pads)stepPad(s,dt,t);for(const s of tins)stepTin(s,dt,t);G.near=G.seats[0].near}
+const inside=[],far=(a,s)=>(a.pos.x-s.pos.x)**2+(a.pos.z-s.pos.z)**2;
+/** The eyes nearest to a spot: arrows turn to them. */
+function eyesAt(p){let c=null,b=1e18;for(const q of G.seats){const e=q.camera.position,d=(e.x-p.x)**2+(e.z-p.z)**2;if(d<b){b=d;c=e}}return c}
+function stepShrine(s,dt,t){let who=null,best=1e9,meIn=false,botIn=null;inside.length=0;
+ for(const a of G.actors){if(!a.alive)continue;const dx=a.pos.x-s.pos.x,dz=a.pos.z-s.pos.z,d=dx*dx+dz*dz,dy=a.pos.y-s.pos.y;if(d>16||dy<-1||dy>2.2)continue;const r=a.isMe?d-3:d;if(r<best){best=r;who=a}if(d<REACH*REACH&&dy<1.6){if(a.isMe){meIn=true;inside.push(a)}else botIn||=a}
   // the posts are solid enough to slide around
   if(dy<1&&d>1)for(const q of s.posts){const px=a.pos.x-q[0],pz=a.pos.z-q[2],l=Math.hypot(px,pz),m=.13+(a.radius||.4);if(l<m&&l>.001){a.pos.x+=px/l*(m-l);a.pos.z+=pz/l*(m-l)}}}
  s.t+=dt;
  if(s.left>0){s.left-=dt;if(s.left<=0){s.left=0;s.flash=1;s.hv=5;s.fly=null;swap(s,nextId(s,who));P.copy(s.pos).y+=1.1;puff({pos:P.clone(),n:16,colors:[s.col.getHex(),0xfff1d6],kind:'star',size:.13,size2:.02,speed:4,spread:1,life:.6,gravity:5,drag:2,glow:1.5})}}
  else{const cur=WEAPONS[s.id];if(who&&cur&&(cur.tier<held(who)||s.id===who.weapon?.def?.id))swap(s,nextId(s,who));else if(s.t>=SWAP)swap(s,nextId(s,who));
   const now=WEAPONS[s.id],fits=a=>a&&now&&now.tier>=held(a)&&s.id!==a.weapon?.def?.id;
-  if(G.phase==='play'){if(meIn?.intent.use&&fits(meIn))take(s,meIn);else if(s.t>(meIn?.7:.25)&&fits(botIn))take(s,botIn)}} // a bot is polite for a moment while you choose
+  if(G.phase==='play'){let got=null;for(const a of inside)if(a.intent.use&&fits(a)&&(!got||far(a,s)<far(got,s)))got=a;if(got)take(s,got);else if(s.t>(meIn?.7:.25)&&fits(botIn))take(s,botIn)}}   // two people press at once: the nearer hand wins. // a bot is polite for a moment while you choose
  const ready=s.left<=0,def=ready?WEAPONS[s.id]:null;s.d.ready=ready;s.d.left=s.left;s.d.def=def;
- const me=G.me;if(me?.alive){const dx=me.pos.x-s.pos.x,dz=me.pos.z-s.pos.z;if(dx*dx+dz*dz<REACH*REACH&&Math.abs(me.pos.y-s.pos.y)<1.6)G.near=s.near=Object.assign(s.near||{},{def,ready,left:s.left})}
+ if(meIn){const n=s.near||={};n.def=def;n.ready=ready;n.left=s.left;for(const q of G.seats)if(q.actor&&inside.includes(q.actor))q.near=n}
  // look: light follows the rarity on show
  const k=ready?1:1-s.left/REFILL,tier=WEAPONS[s.id]?.tier||0;s.col.lerp(ready?TIERC[tier]:AMBER,1-Math.exp(-9*dt));s.flash=Math.max(0,s.flash-dt*3);s.fill=ready?RUNES+1:k*RUNES;
  const u=s.rm.userData.u;u.uFill.value=s.fill;u.uTime.value=t;u.uCol.value.copy(s.col);u.uFlash.value=s.flash*s.flash+(ready&&s.t<.2?(.2-s.t)*1.6:0);
@@ -183,7 +188,7 @@ function stepShrine(s,dt,t){let who=null,best=1e9,meIn=null,botIn=null;
   else if(s.fly&&s.fly.t<.2){const f=s.fly;f.t+=dt;const q=clamp(f.t/.2,0,1),z=q*q;s.hold.position.set(lerp(s.pos.x,f.a.pos.x,z),lerp(s.pos.y+1.25,f.a.pos.y+1,z),lerp(s.pos.z,f.a.pos.z,z));o.scale.setScalar(Math.max(.01,1-z))}else o.visible=false;
   if(o.visible){E.set(.2,s.yaw,0,'YXZ');s.hold.quaternion.setFromEuler(E);const d=o.userData;if(d.d.anim)try{d.d.anim(d.g,ANIM(t),dt)}catch{d.d=Object.create(d.d,{anim:{value:null}})}}}}
 const as={t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0},ANIM=t=>(as.t=t,as);
-function stepPad(s,dt,t){const cam=G.camera?.position,dc=cam?Math.hypot(cam.x-s.pos.x,cam.z-s.pos.z):9;
+function stepPad(s,dt,t){const cam=eyesAt(s.pos),dc=cam?Math.hypot(cam.x-s.pos.x,cam.z-s.pos.z):9;
  let near=0;for(const a of G.actors)if(a.alive&&Math.abs(a.pos.y-s.pos.y)<3){const d=Math.hypot(a.pos.x-s.pos.x,a.pos.z-s.pos.z);if(d<4)near=1}
  s.near=damp(s.near,near,6,dt);s.t+=dt*(1+s.near*1.6);s.sp.update(dt);
  const x=Math.max(-.85,s.sp.x),y=.29+x*.2+Math.sin(s.t*2.2)*.006,wob=clamp(s.sp.x,-1,1.4);Q.setFromAxisAngle(UP,s.yaw);if(s.dir)Q.multiply(Q2.setFromAxisAngle(X,-.1));

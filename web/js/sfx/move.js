@@ -1,6 +1,7 @@
 // Movement sounds: feet, jumps, landings, dashes, walls, pads, slams, plus living loops (slide, wall run, jetpack, wind) that follow your speed.
-// Your own are close, dry and heavy; other players' come from where they are. All of it runs through one shared "hub" voice, so busy feet never use up the voices the guns need.
-import {actx,Voice,defSound} from '../audio.js';import {bus,clamp,lerp,rand} from '../util.js';import {G} from '../game/state.js';
+// Your own are close, dry and heavy; other players' come from where they are, heard by the nearest person. Several people: each one's feet sit on their side of the screen, and landings in the same moment give way to each other.
+// This file also tells the sound engine every picture where everybody's ears are. All of it runs through one shared "hub" voice, so busy feet never use up the voices the guns need.
+import {actx,Voice,defSound,setListeners,hear,people,seatPan,share,worldShare} from '../audio.js';import {bus,clamp,lerp,rand} from '../util.js';import {G} from '../game/state.js';import {seatOf} from '../game/seats.js';
 const VOL=.9,HEAR={step:24,soft:34,big:60},FLOOR={Castle:'stone',NeonYard:'metal',FrostLine:'snow',Suburb:'grass',Stadium:'wood'};
 let floor='stone';
 // ---- The sounds. o = {me, k 0..1 how hard or fast, p pitch (tiny toys squeak, giants boom), n which jump, foot 0|1}
@@ -43,15 +44,15 @@ function ground(v,g,p,k){if(floor==='snow')for(let i=0;i<3;i++)v.noise({f:rand(1
  else v.noise({f:2150*rand(.92,1.08),q:2.2,t:.018,g:g*.4*k})}
 for(const n in S)defSound(n,(v,o)=>S[n](v,o||{me:true}),{min:.05});                         // so anyone can also play('jump')
 // ---- The hub: one gain feeding a real Voice, swapped before that Voice expires
-let hub=null,hubT=0,live=0;const ears={x:0,y:0,z:0,s:0,c:1};
+let hub=null,hubT=0,live=0,landT=-9;const at={x:0,y:0,z:0},H={};
 function getHub(c){const n=performance.now();if(!hub){hub=c.createGain();hub.gain.value=VOL;hubT=-1e9}if(n-hubT>3000){const v=new Voice('sfx',null,1);hub.disconnect();hub.connect(v.g);hubT=n}return hub}
-function listen(){const m=G.camera?.position||G.me?.pos,y=G.me?.yaw||0;if(m){ears.x=m.x;ears.y=m.y;ears.z=m.z}ears.s=Math.sin(y);ears.c=Math.cos(y)}
-const dist=a=>a.isMe?0:Math.hypot(a.pos.x-ears.x,a.pos.y+.8-ears.y,a.pos.z-ears.z);
-const loud=d=>(1-clamp(d/50,0,1)*.6)/(1+d*.13),side=(a,d)=>d<.5?0:clamp(((a.pos.x-ears.x)*ears.c-(a.pos.z-ears.z)*ears.s)/d*.75,-.85,.85),air=d=>15000*(1-clamp(d/50,0,1))**2+650;
+/** The nearest person's view of this toy: {d,pan}. Your own toy: 0 metres, on your side of the screen. */
+function where(a){if(a.isMe){H.d=0;H.pan=people()>1?seatPan(seatOf(a)):0;return H}at.x=a.pos.x;at.y=a.pos.y+.8;at.z=a.pos.z;return hear(at,H)}
+const dist=a=>where(a).d,loud=d=>(1-clamp(d/50,0,1)*.6)/(1+d*.13)*worldShare(),mid=(a,pan)=>people()>1?where(a).pan+pan*.4:pan,air=d=>15000*(1-clamp(d/50,0,1))**2+650;
 /** Output chain for one actor: gain -> air lowpass (others only) -> stereo -> hub. */
-function chain(c,a,pan,gain){const g=c.createGain(),p=c.createStereoPanner();let lp=null;p.connect(getHub(c));if(a.isMe){g.connect(p);p.pan.value=pan;g.gain.value=gain}
- else{const d=dist(a);lp=c.createBiquadFilter();lp.frequency.value=air(d);g.connect(lp);lp.connect(p);p.pan.value=side(a,d);g.gain.value=gain*loud(d)*.8}return{g,p,lp}}
-function say(name,a,o={},range=HEAR.soft,pan=0,vol=1){const c=actx();if(!c||!a||c.state==='closed')return;if(!a.isMe){listen();if(dist(a)>range||live>14)return;live++}
+function chain(c,a,pan,gain){const g=c.createGain(),p=c.createStereoPanner();let lp=null;p.connect(getHub(c));if(a.isMe){g.connect(p);p.pan.value=mid(a,pan);g.gain.value=gain*share()}
+ else{const{d,pan:side}=where(a);lp=c.createBiquadFilter();lp.frequency.value=air(d);g.connect(lp);lp.connect(p);p.pan.value=side;g.gain.value=gain*loud(d)*.8}return{g,p,lp}}
+function say(name,a,o={},range=HEAR.soft,pan=0,vol=1){const c=actx();if(!c||!a||c.state==='closed')return;if(!a.isMe){if(dist(a)>range||live>14)return;live++}
  const h=chain(c,a,pan,vol),v=Object.create(Voice.prototype);v.t=c.currentTime;v.g=h.g;v.far=0;o.me=!!a.isMe;o.p=(a.scale||1)**-.4;
  try{S[name](v,o)}catch(e){console.warn('sound '+name,e)}const me=a.isMe;setTimeout(()=>{if(!me)live--;h.p.disconnect()},1400)}
 // ---- Loops. Textures are baked once: noise with grit, flutter or gusts in it, so a slide scrapes and a jet chugs instead of hissing
@@ -71,7 +72,7 @@ class Loop{
   this.n=this.L.map(l=>{let s;if(l.osc){s=c.createOscillator();s.type=l.osc;s.frequency.value=l.hz[0]*p;s.start()}else{s=c.createBufferSource();s.buffer=tex[l.t];s.loop=true;s.playbackRate.value=(l.rate||1)*p;s.start(0,Math.random()*2.5)}
    const f=c.createBiquadFilter(),g=c.createGain();f.type=l.type;f.Q.value=l.q;f.frequency.value=l.f[0];g.gain.value=l.g[0];s.connect(f);f.connect(g);g.connect(this.h.g);return{s,f,g}})}
  /** x = drive 0..1, vol = 0..1, pan for your own (others are placed by position) */
- set(t,x,vol,pan=0,k=.035){const me=this.a.isMe,h=this.h,d=me?0:dist(this.a);h.g.gain.setTargetAtTime(me?vol:vol*loud(d)*.8,t,k);h.p.pan.setTargetAtTime(me?pan:side(this.a,d),t,.05);if(h.lp)h.lp.frequency.setTargetAtTime(air(d),t,.05);
+ set(t,x,vol,pan=0,k=.035){const me=this.a.isMe,h=this.h,w=where(this.a),d=w.d,x0=me?mid(this.a,pan):w.pan;h.g.gain.setTargetAtTime(me?vol*share():vol*loud(d)*.8,t,k);h.p.pan.setTargetAtTime(x0,t,.05);if(h.lp)h.lp.frequency.setTargetAtTime(air(d),t,.05);
   for(let i=0;i<this.n.length;i++){const l=this.L[i],n=this.n[i];n.f.frequency.setTargetAtTime(lerp(l.f[0],l.f[1],x),t,.05);n.g.gain.setTargetAtTime(lerp(l.g[0],l.g[1],x),t,.05);if(l.osc)n.s.frequency.setTargetAtTime(lerp(l.hz[0],l.hz[1],x),t,.08)}}
  stop(t){this.h.g.gain.cancelScheduledValues(t);this.h.g.gain.setTargetAtTime(0,t,.03);for(const n of this.n)n.s.stop(t+.25);const h=this.h;setTimeout(()=>h.p.disconnect(),400)}}
 const mem=new WeakMap(),on=new Set();                                                       // per-actor memory; actors with a loop running
@@ -80,8 +81,8 @@ const hush=(m,t)=>{for(const k in m.loops)if(m.loops[k]){m.loops[k].stop(t);m.lo
 export function stopAll(){const c=actx();if(c)for(const a of on)hush(memo(a),c.currentTime);on.clear()}
 function drive(c,a,m,kind,want,x,vol,pan,k){let l=m.loops[kind];if(!want){if(l){l.stop(c.currentTime);m.loops[kind]=null}return}if(!l){l=m.loops[kind]=new Loop(c,a,kind);on.add(a)}l.set(c.currentTime,clamp(x,0,1),vol,pan,k)}
 /** Runs itself every frame (below). Reads the actors and steers the loops. */
-export function update(){const c=actx();if(!c)return;if(G.phase!=='play'&&G.phase!=='countdown'||G.paused){if(on.size)stopAll();return}
- const t=c.currentTime;listen();getHub(c);let others=0;
+export function update(){const c=actx();if(!c)return;if(G.phase!=='menu'&&G.level)setListeners(G.seats);if(G.phase!=='play'&&G.phase!=='countdown'||G.paused){if(on.size)stopAll();return}
+ const t=c.currentTime;getHub(c);let others=0;
  for(const a of on)if(!G.actors.includes(a)){hush(memo(a),t);on.delete(a)}
  for(const a of G.actors){const m=memo(a),me=a.isMe,near=me||dist(a)<32&&others<4;if(!a.alive||!near){if(on.has(a)){hush(m,t);on.delete(a)}m.fuel=a.fuel;m.cd=0;continue}
   const vx=a.vel.x,vz=a.vel.z,h=Math.hypot(vx,vz),slide=a.slide.on,wall=a.wall.on;
@@ -94,10 +95,11 @@ export function update(){const c=actx();if(!c)return;if(G.phase!=='play'&&G.phas
   drive(c,a,m,'slide',slide,(h-5)/15,a.onGround?clamp((h-1.5)/6,0,1)*.62:.05);
   drive(c,a,m,'wall',wall,(h-10)/12,.5,wall&&a.wall.side*.45);
   drive(c,a,m,'jet',jet,1-left*.75,(left<.22&&Math.random()<.35?.18:.6),0,.02);              // coughs when nearly empty
-  if(me){const s=Math.hypot(h,Math.min(0,a.vel.y+7)),w=clamp((s-14)/14,0,1);drive(c,a,m,'wind',w>.01,w,w*(a.onGround?.35:.6),0,.12);
+  if(me){const s=Math.hypot(h,Math.min(0,a.vel.y+7)),w=people()>2?0:clamp((s-14)/14,0,1);drive(c,a,m,'wind',w>.01,w,w*(a.onGround?.35:.6),0,.12);   // six winds are just hiss: only for one or two people
+   
    const cd=a.dash.cd||0;if(m.cd>0&&cd<=0)say('dashready',a);m.cd=cd}
   if(wall&&t-m.stepT>.24&&t-m.wallT>.14){m.wallT=t;foot(a,m,.7)}}}                            // feet patter along the wall even if nobody counts the steps
-function foot(a,m,k){m.foot^=1;const w=a.wall.on;say(w?'wallstep':'step',a,{k,foot:m.foot},HEAR.step,w?a.wall.side*.4:m.foot?.12:-.12,(a.crouch&&!w?.3:rand(.88,1.05))*(a.isMe?1:2))}
+function foot(a,m,k){m.foot^=1;const w=a.wall.on;say(w?'wallstep':'step',a,{k,foot:m.foot},HEAR.step,w?a.wall.side*.4:m.foot?.12:-.12,(a.crouch&&!w?.3:rand(.88,1.05))*(a.isMe?people()>2?.75:1:2))}
 bus.on('step',e=>{const a=e.a;if(!a||a.crouch&&!a.isMe||a.slide.on)return;const m=memo(a),t=actx()?.currentTime||0;if(t-m.stepT<.1)return;m.stepT=t;foot(a,m,clamp((Math.hypot(a.vel.x,a.vel.z)-4)/10,0,1))}); // sneaking can't be heard by others
 // ---- One-shots. Events of one moment are gathered first, so a pad or wall jump isn't also a plain jump and a slam isn't also a landing
 const q=[];let due=false;
@@ -105,7 +107,7 @@ const add=(n,e)=>{if(!e?.a)return;q.push(n,e);if(!due){due=true;queueMicrotask(f
 const has=(a,x)=>{for(let i=0;i<q.length;i+=2)if(q[i]===x&&q[i+1].a===a)return true;return false};
 function flush(){due=false;try{for(let i=0;i<q.length;i+=2){const n=q[i],e=q[i+1],a=e.a;
  if(n==='jump'){if(has(a,'walljump')||has(a,'pad')||has(a,'vault'))continue;e.n>1?say('airjump',a,{n:e.n}):say('jump',a)}
- else if(n==='land'){const s=Math.abs(e.speed||0);if(s<2||has(a,'slam')||has(a,'pad'))continue;memo(a).stepT=actx()?.currentTime||0;say('land',a,{k:clamp((s-2.5)/17,0,1)},s>12?HEAR.big:HEAR.soft)}
+ else if(n==='land'){const s=Math.abs(e.speed||0);if(s<2||has(a,'slam')||has(a,'pad'))continue;const t=actx()?.currentTime||0,late=t-landT<.12;memo(a).stepT=t;landT=t;say('land',a,{k:clamp((s-2.5)/17,0,1)*(late?.6:1)},s>12?HEAR.big:HEAR.soft,0,late?.6:1)}       // the second of two landings in one moment is smaller
  else if(n==='slide'){if(e.on)say('slidein',a);else if(a.onGround&&a.alive)say('slideout',a)}
  else if(n==='wallrun'){if(e.on){memo(a).wallT=actx()?.currentTime||0;say('wallgrab',a,{},HEAR.soft,(e.side||0)*.45)}}
  else if(n==='walljump')say('walljump',a,{},HEAR.soft,-(a.wall.side||0)*.2);

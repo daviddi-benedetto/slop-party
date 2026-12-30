@@ -1,9 +1,18 @@
-/* Plain messages from the app itself, in the look of the game's cream panels. */
+/* Plain messages from the app itself, in the place the game starts in: blue sky, drifting clouds, a cream panel. No script needed, only transforms move. */
 @font-face{font-family:Fredoka;src:url(slop://game/fonts/Fredoka.ttf);font-weight:300 700}
 @font-face{font-family:"Lilita One";src:url(slop://game/fonts/LilitaOne.ttf)}
-html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#8fd0f5;color:#2e333d;font:500 clamp(16px,1.5vw,24px)/1.45 Fredoka,"Segoe UI",sans-serif;user-select:none}
-main{max-width:34em;margin:1em;padding:1.6em 2em 1.8em;background:#fff1d6;border-radius:22px;box-shadow:0 .4em 0 #dcc49a,0 1.2em 2.4em #1c3a5240}
-h1{margin:0 0 .5em;font:400 2em/1.1 "Lilita One",sans-serif}p{margin:.6em 0}ol{margin:.6em 0;padding-left:1.3em}li{margin:.35em 0}
-.name{display:block;margin:.5em 0;padding:.6em .8em;background:#fff;border-radius:14px;font-weight:600;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
-button{margin-top:.8em;padding:.55em 1.6em;font:400 1.15em "Lilita One",sans-serif;color:#2e333d;background:#ffb52e;border:0;border-radius:16px;box-shadow:0 .28em 0 #c98412;cursor:pointer}
-button:hover,button:focus-visible{background:#ffc557;outline:4px solid #2e333d;outline-offset:3px}button:active{transform:translateY(.2em) scale(.98,.94);box-shadow:0 .08em 0 #c98412}
+:root{--b:clamp(9.5px,min(1vw,1.7778vh),40px)}
+html,body{margin:0;height:100%;overflow:hidden}body{display:grid;place-items:center;background:#9ccdf3 linear-gradient(#4f9fe0,#7fbdec 34%,#bfe3fb 66%,#e9f2f5);color:#2e333d;font:500 calc(var(--b)*1.05)/1.42 Fredoka,"Segoe UI",sans-serif;user-select:none}
+/* two layers of soft clouds that drift, and a pale bank to stand on */
+body::before,body::after{content:"";position:fixed;z-index:-1;will-change:transform}
+body::before{left:-20vw;right:-20vw;top:0;height:46vh;background:radial-gradient(9vw 7vh at 22% 34%,#fff 20%,#fff0),radial-gradient(12vw 8vh at 28% 40%,#fff 20%,#fff0),radial-gradient(8vw 5vh at 35% 44%,#fffc 20%,#fff0),radial-gradient(10vw 6vh at 66% 22%,#fffc 20%,#fff0),radial-gradient(13vw 8vh at 73% 28%,#fff 20%,#fff0),radial-gradient(8vw 5vh at 81% 33%,#fffc 20%,#fff0);animation:drift 46s ease-in-out infinite alternate}
+body::after{left:-12vw;right:-12vw;bottom:-34vh;height:80vh;background:radial-gradient(36% 48% at 16% 52%,#fff 30%,#fff0),radial-gradient(42% 54% at 52% 56%,#fffdf8 34%,#fff0),radial-gradient(36% 48% at 88% 50%,#fff 30%,#fff0);animation:drift 24s ease-in-out -9s infinite alternate-reverse}
+@keyframes drift{from{transform:translate3d(-5vw,0,0)}to{transform:translate3d(5vw,0,0)}}
+main{max-width:33em;margin:5vh 5vw;padding:1.7em 2em 1.8em;background:linear-gradient(#fffaf0,#fff1d6 30%);border-radius:1.2em;box-shadow:inset 0 .12em 0 #fff,0 .35em 0 #d9bd8a,0 1.1em 2.2em #2a4a7040;animation:pop .45s cubic-bezier(.3,1.7,.5,1)}@keyframes pop{from{transform:translateY(2em) scale(.96);opacity:0}}
+h1{margin:0 0 .4em;font:400 1.9em/1.1 "Lilita One",sans-serif;color:#1f2a47}p{margin:.6em 0}ol{margin:.5em 0;padding-left:1.3em}li{margin:.35em 0}li::marker{color:#c27a0e;font-weight:700}
+.name{display:block;margin:.45em 0 .9em;padding:.55em .8em;background:#ffffffb0;border-radius:.7em;font-weight:600;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
+small{display:block;margin-top:1em;color:#7a6f5c;font-size:.86em}
+button{margin:.7em .5em 0 0;padding:.42em 1.5em .5em;font:400 1.2em/1.2 "Lilita One",sans-serif;color:#2e333d;background:linear-gradient(#fffaf0,#f3dcb2);border:0;border-radius:.8em;box-shadow:0 .26em 0 #cfa86c;cursor:pointer}
+button:first-of-type{background:linear-gradient(#ffd272,#ffb52e 45%);box-shadow:0 .26em 0 #c27a0e}
+button:hover{filter:brightness(1.05)}button:focus-visible{outline:.16em solid #2e333d;outline-offset:.2em}button:active{transform:translateY(.2em) scale(.98,.95);box-shadow:0 .06em 0 #c27a0e}
+@media (prefers-reduced-motion:reduce){body::before,body::after,main{animation:none}}

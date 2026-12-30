@@ -1,6 +1,6 @@
 // Slop Party, standalone: opens the game in its own window, straight from the game folder on disk. No server, no network.
 const {app,BrowserWindow,protocol,session,ipcMain,screen,Menu,powerSaveBlocker}=require('electron');
-const fs=require('fs'),path=require('path'),os=require('os'),{execFile}=require('child_process'),{parse,isSoftware}=require('./switches.js');
+const fs=require('fs'),path=require('path'),os=require('os'),{execFile}=require('child_process'),{parse,isSoftware,tidy,stored,chromium}=require('./switches.js');
 const T0=Date.now(),O=parse(process.argv.slice(1),process.cwd()),HOME='slop://game/',PAGES='slop://app/';
 const GAME=O.game||[path.join(process.resourcesPath||'','game'),path.resolve(__dirname,'../..')].find(d=>fs.existsSync(path.join(d,'index.html')))||'';
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',png:'image/png',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml',ttf:'font/ttf',woff2:'font/woff2',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',glb:'model/gltf-binary',wasm:'application/wasm'};
@@ -17,7 +17,6 @@ S('disable-background-timer-throttling');S('disable-renderer-backgrounding');S('
 S('gpu-disk-cache-size-kb','262144');   // finished shaders stay on disk between starts; the default is so small that a few arenas push each other out
 S('js-flags','--max-semi-space-size=64');   // a bigger nursery: short-lived rubbish is cleared less often, so fewer tiny hitches
 S('disable-component-update');S('disable-background-networking');S('no-proxy-server');S('host-resolver-rules','MAP * ~NOTFOUND');   // no address on the internet can even be looked up
-if(O.uncapped){S('disable-frame-rate-limit');S('disable-gpu-vsync')}
 if(O.allowSoftware)S('enable-unsafe-swiftshader');
 Menu.setApplicationMenu(null);   // also removes Ctrl+W and Ctrl+R: crouching while walking must never close the game
 protocol.registerSchemesAsPrivileged([{scheme:'slop',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true,codeCache:true}}]);
@@ -28,6 +27,13 @@ function takeProfile(){const take=n=>{const d=path.join(base,n);fs.mkdirSync(d,{
  if(O.profile)return take(O.profile);if(!O.agent)return take('player');
  for(let i=1;i<=64;i++)if(take('agent-'+i))return true;return false}
 const mine=takeProfile();
+// choices made in the settings that only work from the very start: a small file next to the profile. The command line wins over the file, --uncapped over both
+const SWITCHES=path.join(base,R.profile+'.switches.json'),saved=stored((()=>{try{return fs.readFileSync(SWITCHES,'utf8')}catch{return''}})()),use={angle:O.angle??saved.angle,vsync:O.uncapped?false:O.vsync??saved.vsync};
+const store=more=>{try{fs.writeFileSync(SWITCHES,JSON.stringify({angle:saved.angle,vsync:saved.vsync,...more}))}catch(e){note('switches: '+e.message)}};
+if(saved.failed){note('The game never got a picture with '+saved.failed+' last time, so it draws the normal way again');if(mine)store()}
+for(const[k,v]of chromium(use))v===undefined?app.commandLine.appendSwitch(k):S(k,v);
+R.switches={...use,...(saved.failed&&{failed:saved.failed})};
+const trying=mine&&!O.angle&&!!saved.angle&&saved.angle!=='d3d11';if(trying)store({trying:true});   // taken back as soon as a graphics card has answered
 if(!mine){if(O.agent){note('The profile "'+R.profile+'" is already in use by another copy: give every copy its own --profile=name');finish(1)}else app.exit(0)}   // a second double click just brings the first window back
 else{app.on('second-instance',()=>{if(win&&!O.agent){if(win.isMinimized())win.restore();win.focus()}});app.on('window-all-closed',()=>finish());app.whenReady().then(start).catch(e=>{note('start: '+(e.stack||e));finish(1)})}
 
@@ -46,10 +52,11 @@ async function start(){
  const D=screen.getPrimaryDisplay();R.screen={width:D.size.width,height:D.size.height,scale:D.scaleFactor,hz:D.displayFrequency};
  R.computer={os:os.version()+' '+os.release(),cpu:os.cpus()[0]?.model.trim(),threads:os.cpus().length,memoryGB:Math.round(os.totalmem()/2**30)};
  const W=O.windowed,b=D.bounds;
- win=new BrowserWindow({title:'Slop Party'+(R.profile==='player'?'':' ('+R.profile+')'),backgroundColor:'#8fd0f5',show:false,autoHideMenuBar:true,icon:process.platform==='win32'?undefined:path.join(__dirname,'icon.png'),
+ win=new BrowserWindow({title:'Slop Party'+(R.profile==='player'?'':' ('+R.profile+')'),backgroundColor:'#7fbdee',show:false,autoHideMenuBar:true,icon:process.platform==='win32'?undefined:path.join(__dirname,'icon.png'),
   ...(W?{width:W.w,height:W.h,useContentSize:true,...(O.at||{}),center:!O.at}:{x:b.x,y:b.y,width:Math.min(1280,b.width),height:Math.min(720,b.height),fullscreen:true}),
-  webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,backgroundThrottling:false,spellcheck:false,devTools:O.devtools||DRIVEN,additionalArguments:['--slop-version='+app.getVersion()]}});
- const wc=win.webContents;wc.setAudioMuted(O.mute);wc.setWindowOpenHandler(()=>({action:'deny'}));wc.on('will-navigate',(e,u)=>{if(!String(e.url||u).startsWith('slop://'))e.preventDefault()});win.on('page-title-updated',e=>e.preventDefault());
+  webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,backgroundThrottling:false,spellcheck:false,devTools:O.devtools||DRIVEN,additionalArguments:['--slop-version='+app.getVersion(),'--slop-hz='+(D.displayFrequency||0),'--slop-switches='+JSON.stringify(R.switches)]}});
+ const wc=win.webContents;let hz=D.displayFrequency;const look=()=>{if(!win||win.isDestroyed())return;const h=screen.getDisplayMatching(win.getBounds()).displayFrequency;if(h&&h!==hz){hz=R.screen.hz=h;wc.send('slop:hz',h)}};screen.on('display-metrics-changed',look);screen.on('display-added',look);screen.on('display-removed',look);win.on('moved',look);   // the TV was switched from 30 to 60 Hz, or the window moved to another screen
+ wc.setAudioMuted(O.mute);wc.setWindowOpenHandler(()=>({action:'deny'}));wc.on('will-navigate',(e,u)=>{if(!String(e.url||u).startsWith('slop://'))e.preventDefault()});win.on('page-title-updated',e=>e.preventDefault());
  wc.on('before-input-event',(e,i)=>{if(i.type!=='keyDown'||i.isAutoRepeat)return;if(i.key==='F11'||(i.alt&&i.key==='Enter')){e.preventDefault();full(!win.isFullScreen())}else if(i.alt&&i.key==='F4'){e.preventDefault();finish()}else if(i.key==='F12'&&O.devtools)wc.openDevTools({mode:'detach'})});
  wc.on('console-message',e=>{if(e.level==='error')note(e.message)});
  wc.on('render-process-gone',(e,d)=>{note('the game page stopped: '+d.reason);if(O.agent)finish(1);else if(d.reason!=='clean-exit')crashed(d.reason)});
@@ -76,8 +83,11 @@ const cards=()=>new Promise(r=>{if(process.platform!=='win32')return r([]);execF
 // --- the bridge: only our own page may talk to us ---
 const ours=e=>e.senderFrame?.url.startsWith('slop://');
 ipcMain.on('slop:gpu',async(e,g)=>{if(!ours(e)||!e.senderFrame.url.startsWith(HOME))return;const r=String(g?.renderer||'');R.gpu={renderer:r||'none',vendor:String(g?.vendor||''),api:String(g?.api||''),software:isSoftware(r)};
+ if(trying&&!R.gpu.software)store();
  if(!R.gpu.software||O.allowSoftware)return;R.gpu.installed=await cards();note('No graphics card is drawing this game: '+(r||'no 3D at all'));if(O.agent)return finish(3);tell('nogpu',{gpu:r||'none',cards:R.gpu.installed.join('\n')})});
 ipcMain.on('slop:quit',e=>{if(ours(e))finish()});
+ipcMain.on('slop:restart',e=>{if(!ours(e)||O.agent||done)return;app.relaunch({args:process.argv.slice(1)});finish(0)});
+ipcMain.handle('slop:switch',(e,name,v)=>{if(!ours(e))return null;const t=tidy(name,v);if(t===undefined)return null;saved[name]=t;store();return{angle:saved.angle,vsync:saved.vsync}});   // for the next start; null = that was not a choice we know
 ipcMain.handle('slop:fullscreen',(e,on)=>ours(e)?full(on):false);
 ipcMain.handle('slop:report',(e,j)=>{if(!ours(e)||typeof j!=='string'||j.length>8e6)return null;const f=path.join(app.getPath('userData'),'reports',new Date().toISOString().replace(/[:.]/g,'-')+'.json');fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,j);return f});
 

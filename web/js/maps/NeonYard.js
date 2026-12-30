@@ -1,5 +1,5 @@
 // Neon Yard: a container harbour at dusk. Two double-stacked canyons to wall-run, a tunnel block in the middle, a gantry crane over it, a ship for a north wall.
-import {THREE,C,rbox,mesh,mat,matte,plastic,metal,glow,group,cyl,cylZ,ball,torus,tube,cone,lathe,extrude,canvasTex,bake} from '../kit.js';
+import {THREE,C,rbox,mesh,mat,matte,plastic,metal,glow,group,cyl,cylZ,ball,torus,tube,cone,lathe,extrude,canvasTex,bake} from './lean.js';
 import {surface,normalFromHeight} from '../surfaces.js';
 import {rng} from '../util.js';import {litGlass,puddleGeo} from './extras.js';
 const PI=Math.PI,H=3.5,W=3.2;                                    // one container: 12 or 6 long, 3.5 high, 3.2 wide
@@ -14,7 +14,7 @@ const wearTex=()=>wear||=canvasTex(1024,512,(g,w,h)=>{const r=rng(7);g.fillStyle
  for(let i=0;i<70;i++){const x=r()*w,l=40+r()*r()*300,ww=2+r()*7,q=g.createLinearGradient(0,0,0,l);q.addColorStop(0,'rgba(120,62,34,.42)');q.addColorStop(1,'rgba(120,62,34,0)');g.fillStyle=q;g.fillRect(x,0,ww,l)}
  let q=g.createLinearGradient(0,h*.72,0,h);q.addColorStop(0,'rgba(90,62,48,0)');q.addColorStop(1,'rgba(84,58,46,.42)');g.fillStyle=q;g.fillRect(0,0,w,h);
  for(let i=0;i<46;i++){const x=r()*w,y=r()<.5?r()*30:h-r()*46,s=2+r()*6;g.fillStyle='rgba(142,78,46,.6)';g.beginPath();g.ellipse(x,y,s,s*.6,r()*3,0,7);g.fill();g.fillStyle='rgba(255,246,232,.55)';g.fillRect(x-s,y-s*.75,s*1.6,2)}});
-const paint=c=>paints[c]||=new THREE.MeshStandardMaterial({color:c,map:wearTex(),roughness:.52,metalness:.05});
+let steelW;const paint=c=>{if(paints[c])return paints[c];const o={map:wearTex(),roughness:.52,metalness:.05};steelW||=new THREE.MeshStandardMaterial({...o,vertexColors:true});const m=paints[c]=new THREE.MeshStandardMaterial({color:c,...o});m.same=steelW;return m};   // same: the packer paints all colours with one material
 /** Pressed ribs facing +Z, w wide, h high, centred. */
 function ribs(w,h,d=.09,pitch=.6){const n=Math.round(w/pitch),p=w/n,X=[],pos=[],uv=[];for(let i=0;i<n;i++){const x=-w/2+i*p;X.push([x,0],[x+p*.36,0],[x+p*.5,-d],[x+p*.86,-d])}X.push([w/2,0]);
  for(let i=0;i<X.length-1;i++){const [a,az]=X[i],[b,bz]=X[i+1],u=a/w+.5,U=b/w+.5;pos.push(a,-h/2,az,b,-h/2,bz,b,h/2,bz,a,-h/2,az,b,h/2,bz,a,h/2,az);uv.push(u,0,U,0,U,1,u,0,U,1,u,1)}

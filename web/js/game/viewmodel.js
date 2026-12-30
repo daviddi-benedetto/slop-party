@@ -3,7 +3,7 @@
 // eye (which looks identical) so it stays inside the player's own body and never pokes through walls.
 import * as THREE from 'three';import * as kit from '../kit.js';
 import {bus,clamp,lerp,damp,rand,smooth,easeOut,easeIn,easeOutBack,wrapPi,Spring,TAU,DEG} from '../util.js';
-import {G,eyePos} from './state.js';import {WEAPONS} from '../weapons/index.js';
+import {G,eyePos} from './state.js';import {WEAPONS} from '../weapons/index.js';import {FRAME,holdOf,outline,fence,rest,narrow} from './hold.js';
 const {C}=kit,V=THREE.Vector3,Q=THREE.Quaternion;
 const LENS_HIP=60,LENS_ADS=48,REACH=.38;                       // gun lens (vertical degrees) and how far from the eye anything is really drawn
 const SIZE={pistol:.55,smg:.75,rifle:1,sniper:1.15,shotgun:1.15,heavy:1.4,staff:1.1,melee:1,thrown:.45};
@@ -59,35 +59,64 @@ function buildShield(team){const {mesh,lathe,torus,rbox,cyl,tube,extrude,star,pl
  g.add(mesh(tube([[-.05,0,.02],[-.034,0,.045],[0,0,.052],[.034,0,.045],[.05,0,.02]],.0115,20),plastic(C.charcoal)));       // grab handle
  g.add(mesh(extrude(star(.055,.026),.006,.004),plastic(C.cream),0,0,-.036));return kit.bake(g)}
 
-const all=[],vmOf=a=>all.find(v=>v.me===a);const _p=new V(),_q=new Q(),_v=new V(),_w=new V(),_e=new THREE.Euler(0,0,0,'YXZ'),_eye=new V(),_inv=new Q();
+const all=[],vmOf=a=>all.find(v=>v.me===a);const _f={x:0,y:0,l:0,t:0},_fp=new V(),_fq=new Q(),_Z=new V(0,0,1);const _p=new V(),_q=new Q(),_v=new V(),_w=new V(),_e=new THREE.Euler(0,0,0,'YXZ'),_eye=new V(),_inv=new Q(),_w4=new Q();
+// ---- one set of guns for the whole sofa: the first person who needs a gun gets it built, everybody else a twin with the same shapes and paint
+const FIRST=new Map(),SCRATCH=new Set(['Texture','CanvasTexture','DataTexture']);
+/** A copy of a built gun that moves on its own: shapes and still materials are shared; what its anim() touches (everything reachable from userData) is its own. */
+export function twin(src){const M=new Map(),A=[],kept=[],own=m=>{if(M.has(m))return M.get(m);const c=m.clone();M.set(m,c);
+   if(m.uniforms)for(const k in m.uniforms)c.uniforms[k]=deep(m.uniforms[k]);
+   if(Object.hasOwn(m,'onBeforeCompile')){c.onBeforeCompile=(sh,r)=>{m.onBeforeCompile(sh,r);for(const k in sh.uniforms)if(M.has(sh.uniforms[k]))sh.uniforms[k]=M.get(sh.uniforms[k])};c.customProgramCacheKey=()=>m.customProgramCacheKey()}   // same program, own numbers
+   return c},
+  shape=g=>{if(M.has(g))return M.get(g);const c=g.clone();M.set(g,c);for(const k in g.attributes){M.set(g.attributes[k],c.attributes[k]);if(g.attributes[k].array)M.set(g.attributes[k].array,c.attributes[k].array)}c.setDrawRange(g.drawRange.start,g.drawRange.count);return c},
+  deep=v=>{if(v===null||typeof v!=='object')return v;if(M.has(v))return M.get(v);let c;
+   if(v.isObject3D){const u=v.userData;v.userData={};c=v.clone();v.userData=u;M.set(v,c);c.userData=deep(u);return c}
+   if(v.isMaterial)return own(v);if(v.isBufferGeometry)return shape(v);if(v.isTexture||SCRATCH.has(v.constructor?.name))return v;
+   if(ArrayBuffer.isView(v))c=v.slice();else if(Array.isArray(v)){M.set(v,c=[]);for(const x of v)c.push(deep(x))}
+   else if(v instanceof Map){M.set(v,c=new Map());for(const[k,x]of v)c.set(deep(k),deep(x))}else if(v instanceof Set){M.set(v,c=new Set());for(const x of v)c.add(deep(x))}
+   else if(typeof v.clone==='function')c=v.clone();else{M.set(v,c=Object.create(Object.getPrototypeOf(v)));for(const k in v)c[k]=deep(v[k])}
+   M.set(v,c);return c};
+ src.traverse(o=>{A.push(o);kept.push(o.userData);o.userData={}});const g=src.clone(true),B=[];g.traverse(o=>B.push(o));A.forEach((o,i)=>{o.userData=kept[i];M.set(o,B[i]);if(o.isInstancedMesh)for(const k of['instanceMatrix','instanceColor'])if(o[k]){M.set(o[k],B[i][k]);M.set(o[k].array,B[i][k].array)}});
+ const live=new Set(),see=(v,d=0)=>{if(!v||typeof v!=='object'||d>4)return;if(v.isMesh){live.add(v);return}if(v.isBufferGeometry){shape(v);return}if(v.isObject3D||v.isMaterial||ArrayBuffer.isView(v))return;for(const x of Array.isArray(v)?v:v instanceof Map?v.values():Object.getPrototypeOf(v)===Object.prototype?Object.values(v):[])see(x,d+1)};
+ for(const u of kept)see(u);for(const m of live){if(!M.has(m))continue;const c=M.get(m);for(const x of Array.isArray(m.material)?m.material:[m.material])own(x);if(!m.isInstancedMesh&&m.geometry.attributes.position.count<9000)c.geometry=shape(m.geometry)}   // parts the anim() holds by name may be repainted or bent
+ A.forEach((o,i)=>{B[i].userData=deep(kept[i])});
+ A.forEach((o,i)=>{if(!o.isMesh)return;const c=B[i];c.material=Array.isArray(o.material)?o.material.map(m=>M.get(m)||m):M.get(o.material)||o.material;if(M.has(o.geometry))c.geometry=M.get(o.geometry)});return g}
+
+/** The knife and the shields: carved once, then copied. */
+const CARVED=new Map(),shared=(id,make)=>{const f=CARVED.get(id);if(f)return twin(f);const o=make();CARVED.set(id,o);return o};
+
 export class ViewModel{
  constructor(seat=G.seats[0]){all.push(this);this.seat=seat;                        // whose hands these are
   this.root=new THREE.Group();this.root.name='viewmodel';this.root.visible=false;this.cam=null;
   this.pose=new THREE.Group();this.inner=new THREE.Group();this.pose.add(this.inner);this.root.add(this.pose);
   this.guns=new Map();this.gun=null;this.def=null;this.old=null;this.swapT=9;this.riseTime=.2;this.t=rand(100);
-  this.knife=this.dress(buildKnife());this.knife.visible=false;this.root.add(this.knife);this.shields=new Map();this.shieldUp=0;
+  this.knife=this.dress(shared('knife',buildKnife));this.knife.visible=false;this.root.add(this.knife);this.shields=new Map();this.shieldUp=0;
   const S=(k,c)=>new Spring(k,c);
   this.kz=S(300,19);this.ky=S(260,17);this.krx=S(260,17);this.kry=S(260,16);this.krz=S(240,15);                    // recoil
   this.sy=S(150,17);this.sp=S(150,17);this.ix=S(120,14);this.iy=S(130,14);this.iz=S(130,15);this.ir=S(110,13);      // mouse sway, body inertia
   this.dy=S(190,14);this.dr=S(170,13);this.dz=S(170,14);this.sq=S(420,17);this.sb=S(220,14);                       // dips and thunks, squash, shield jolt
   this.springs=[this.kz,this.ky,this.krx,this.kry,this.krz,this.sy,this.sp,this.ix,this.iy,this.iz,this.ir,this.dy,this.dr,this.dz,this.sq,this.sb];
   this.sprint=this.slide=this.wall=this.air=this.tuck=this.crouch=this.bobA=0;this.phase=0;this.fire=0;this.swing=null;this.combo=0;this.kcombo=0;this.reT=1;this.reU=-1;this.tossed={x:0,y:0,z:0,rx:0,rz:0,roll:0,st:0};
-  this.throwT=9;this.throwD=.25;this.idle=0;this.fidget=-1;this.fidgetKind=0;this.nextFidget=5;this.lastShot=-1;this.yaw=0;this.pitch=0;this.ratio=1;this.shrink=1;
+  this.loose=0;this.throwT=9;this.throwD=.25;this.idle=0;this.fidget=-1;this.fidgetKind=0;this.nextFidget=5;this.lastShot=-1;this.yaw=0;this.pitch=0;this.ratio=1;this.shrink=1;
   this.s={t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0};this.mz=new V(0,-.1,-.8);this.mz2=new V(0,-.1,-.8);this.ej=new V(.2,-.1,-.45);this.camOff=new V();this.stamp=-1;this.A={p:new V(),q:new Q()};this.B={p:new V(),q:new Q()};this.from={p:new V(),q:new Q()};this.last={p:new V(),q:new Q()};
   this.makeSwoosh();this.listen();this.warm()}
  get me(){return this.seat.actor}
  /** Nothing on screen casts shadows (the shadow map is far too coarse for it) and nothing is culled. */
  dress(o){o.traverse(m=>{if(m.isMesh){m.castShadow=false;m.frustumCulled=false}});return o}
- get(def){let e=this.guns.get(def);if(e)return e;let g;try{g=def.build(kit)}catch(err){console.error('viewmodel build '+def.id,err);g=new THREE.Group()}
-  this.dress(g);const b=new THREE.Box3().setFromObject(g);if(b.isEmpty())b.set(new V(-.03,-.05,-.3),new V(.03,.06,.1));const u=g.userData;
-  const muzzle=u.muzzle?.clone()||new V(0,(b.min.y+b.max.y)/2,b.min.z),sight=u.sight?.clone()||new V(0,b.max.y+.012,0),S=SIZE[def.cls]||1;
-  e={g,muzzle,muzzle2:u.muzzle2?.clone()||null,sight,S,eject:new V(b.max.x*.8,muzzle.y+.01,Math.min(-.03,muzzle.z*.3)),axis:new V((b.min.x+b.max.x)/2,lerp(muzzle.y,(b.min.y+b.max.y)/2,.45),(b.min.z+b.max.z)/2),len:Math.max(.3,-b.min.z),back:Math.max(0,b.max.z),   // axis = what it rolls about
-   hip:new V(...(def.hip||[.2,-.2,-.42])),hq:new Q().setFromEuler(new THREE.Euler(...(def.hipRot||[0,0,0]))),ads:new V(-sight.x,-sight.y,-(def.adsDist||.32)-sight.z),
-   zoomAim:def.aim?def.aim==='zoom':def.cls==='staff',style:def.melee?.style||'slash',melee:def.cls==='melee'||!!def.melee,kick:def.kick??1,tip:new V(0,muzzle.y,b.min.z),base:new V(0,muzzle.y,lerp(0,b.min.z,def.melee?.style==='slash'?.3:.72))};
-  g.visible=false;this.inner.add(g);this.guns.set(def,e);return e}
+ get(def){let e=this.guns.get(def);if(e)return e;let f=FIRST.get(def),g;
+  if(f)try{g=twin(f.g)}catch(err){console.error('viewmodel twin '+def.id,err)}
+  if(!g){try{g=def.build(kit)}catch(err){console.error('viewmodel build '+def.id,err);g=new THREE.Group()}try{def.anim?.(g,{t:0,fire:0,spin:0,reload:-1,ammo:1,charge:0,shots:0},.016)}catch{}}   // in its resting shape before it is measured
+  this.dress(g);
+  if(!f){const b=new THREE.Box3().setFromObject(g);if(b.isEmpty())b.set(new V(-.03,-.05,-.3),new V(.03,.06,.1));const u=g.userData,h=holdOf(def),
+   muzzle=u.muzzle?.clone()||new V(0,(b.min.y+b.max.y)/2,b.min.z),sight=u.sight?.clone()||new V(0,b.max.y+.012,0),S=SIZE[def.cls]||1;
+   f={g,muzzle,muzzle2:u.muzzle2?.clone()||null,sight,S,eject:new V(b.max.x*.8,muzzle.y+.01,Math.min(-.03,muzzle.z*.3)),axis:new V((b.min.x+b.max.x)/2,lerp(muzzle.y,(b.min.y+b.max.y)/2,.45),(b.min.z+b.max.z)/2),len:Math.max(.3,-b.min.z),back:Math.max(0,b.max.z),   // axis = what it rolls about
+    h,P:outline(g),pair:!!u.muzzle2,hq:new Q().setFromEuler(new THREE.Euler(...h.rot)),ads:new V(-sight.x,-sight.y,-(def.adsDist||.32)-sight.z),
+    zoomAim:def.aim?def.aim==='zoom':def.cls==='staff',style:def.melee?.style||'slash',melee:def.cls==='melee'||!!def.melee,kick:def.kick??1,tip:new V(0,muzzle.y,b.min.z),base:new V(0,muzzle.y,lerp(0,b.min.z,def.melee?.style==='slash'?.3:.72))};FIRST.set(def,f)}
+  e={...f,g,asp:0,at:{p:new V(),k:1},low:new V()};g.visible=false;this.inner.add(g);this.guns.set(def,e);return e}
+ /** Where this gun rests in a view this wide, and where it goes when aimed without sights: to the middle, below the ring. */
+ settle(e,asp){if(e.asp===asp)return;e.asp=asp;rest(e.h,e.P,e.hq,asp,e.at,e.pair);const p=e.low.set(-e.axis.x*e.at.k,e.at.p.y,e.at.p.z);_q.identity();for(let i=0;i<4;i++){fence(e.P,p,_q,e.at.k,asp,-9,FRAME.top+.03,_f);p.y-=_f.y}}
  /** Build guns behind the loading screen and let them be drawn once there, so no swap ever stutters. */
- warm(){const t0=performance.now(),want=[...(this.me?.slots||[]).map(i=>WEAPONS[i]),this.me?.weapon?.def,...(this.seat===G.seats[0]?Object.values(WEAPONS):[])];   // the others at this screen sew only what they hold: @gunpos
-  for(const d of want){if(!d)continue;if(!this.guns.has(d))this.get(d).g.visible=true;if(performance.now()-t0>700)break}
+ warm(){const t0=performance.now(),want=[...(this.me?.slots||[]).map(i=>WEAPONS[i]),this.me?.weapon?.def,...Object.values(WEAPONS)];   // seat 0 sews them all, the others get twins, which takes a blink
+  for(const d of want){if(!d)continue;if(!this.guns.has(d)){const twin=FIRST.has(d);this.get(d).g.visible=!twin}if(performance.now()-t0>1600)break}
   this.attach();this.root.visible=true;this.warming=true}
  attach(){const c=this.seat.camera;if(!c||this.cam===c)return;this.cam=c;c.add(this.root);if(!c.parent)G.scene?.add(c)}
  makeSwoosh(){const n=this.N=18,g=new THREE.BufferGeometry(),ix=[];this.sPos=new Float32Array(n*6);this.sCol=new Float32Array(n*8);
@@ -121,7 +150,8 @@ export class ViewModel{
   this.kz.x+=back*.7;this.kz.kick(back*10);this.ky.kick(lerp(back*3,0,ads));this.krx.x+=up*.6;this.krx.kick(up*13);
   this.kry.kick(rand(-1,1)*up*7);this.krz.kick((rand(-1,1)*up*12+(K>1.6?up*6:0)));this.sq.kick(-(.7+.55*K)*share);
   this.kz.x=Math.min(this.kz.x,.17);this.krx.x=Math.min(this.krx.x,.75)}
- strike(e){this.calm();const d=e.def,w=this.def,own=this.gun?.melee&&(d===w||!d||d.id===w?.id),sp=e.a.stats?.meleeSpeed||1;
+ strike(e){if(this.swing&&!this.swing.knife&&this.swing.t<this.swing.d*.85&&e.a.melee?.t>.05)return;this.calm();   // a held trigger never restarts a swing that is still on its way
+  const d=e.def,w=this.def,own=this.gun?.melee&&(d===w||!d||d.id===w?.id),sp=e.a.stats?.meleeSpeed||1;
   if(own){const set=SWING[this.gun.style]||SWING.slash,sw=set[this.combo++%set.length];this.from.p.copy(this.last.p);this.from.q.copy(this.last.q);
    this.swing={sw,t:0,d:clamp(e.a.melee?.dur||e.time||(w.melee?.time||.5)/sp,.2,1.4),knife:false,thud:sw.thud||0};this.fire=1}
   else this.swing={sw:KNIFE[this.kcombo++%KNIFE.length],t:0,d:clamp(e.a.melee?.dur||e.time||.5/sp,.28,.7),knife:true}}
@@ -138,7 +168,7 @@ export class ViewModel{
    this.reU=-1;this.throwT=9;this.swing=null;this.fire=0;this.landed=false;for(const k in this.tossed)this.tossed[k]=0;this.calm()}
   const g0=this.gun;if(!g0){this.pose.visible=false;return}this.pose.visible=true;
   let dropping=false;if(this.swapT<9){this.swapT+=dt;dropping=this.old&&this.swapT<.075;if(!dropping&&this.old){this.old.g.visible=false;this.old=null}}
-  const e=dropping?this.old:g0;if(!dropping&&this.old)this.old.g.visible=false;if(dropping)g0.g.visible=false;e.g.visible=true;
+  const e=dropping?this.old:g0,K0=e.at.k;if(!dropping&&this.old)this.old.g.visible=false;if(dropping)g0.g.visible=false;e.g.visible=true;
   const ads=smooth(a.ads||0),gunAds=e.melee||e.zoomAim?0:ads,calmer=Math.max(gunAds,ads*.7),free=1-gunAds*.93,S=e.S;
 
   // --- body: speed, footsteps, sprint, slide, wall, air
@@ -157,14 +187,14 @@ export class ViewModel{
   const br=lerp(1,.16,calmer);x+=(Math.sin(t*.83)*.0032+Math.sin(t*1.9+1)*.0011)*br;y+=(Math.sin(t*1.55)*.0046+Math.sin(t*.71+2)*.002)*br;rx+=Math.sin(t*1.55-.7)*.011*br;rY+=Math.sin(t*.67+.5)*.012*br;rz+=(Math.sin(t*.93+1.4)*.017+Math.sin(t*2.3)*.003)*br;   // breathing
   const ph=this.phase,b=this.bobA*lerp(1,.1,calmer),run=1+this.sprint*.75;x+=Math.sin(ph)*.0135*b*run;y+=(Math.cos(2*ph)*.0092-.004)*b*run;z+=Math.cos(2*ph+.6)*.005*b;rz+=-Math.sin(ph)*.032*b*run;rx+=Math.cos(2*ph+.9)*.015*b*run;rY+=Math.sin(ph-.35)*.02*b*run;   // footsteps, a figure of eight
   x+=(this.ix.x-this.sy.x*.16)*free;y+=(this.iy.x+this.dy.x*.9+this.sp.x*.12)*free;z+=(this.iz.x+this.dz.x)*free;rY+=this.sy.x*lerp(1,.12,gunAds);rx+=this.sp.x*lerp(1,.12,gunAds)+this.dr.x*lerp(.62,.1,gunAds);rz+=this.ir.x*lerp(1,.3,gunAds)+this.sy.x*.5*free;
-  const q=this.sprint*free;x+=-.03*q;y+=-.022*q;z+=.03*q;rY+=.5*q;rx+=.13*q;rz+=.2*q;
-  const sl=this.slide*free;x+=-.035*sl;y+=.018*sl;rz+=.5*sl;rY+=.07*sl;rx+=.05*sl;if(slideOn){x+=Math.sin(t*47)*.0012*sl;y+=Math.sin(t*61)*.0015*sl}
+  const q=this.sprint*free;x+=-.03*q;y+=-.022*q;z+=.03*q;rY+=(e.pair?.06:.5)*q;rx+=(e.pair?-.25:.13)*q;rz+=(e.pair?0:.2)*q;
+  const sl=this.slide*free;x+=-.035*sl;y+=.018*sl;rz+=(e.pair?.12:.5)*sl;rY+=.07*sl;rx+=.05*sl;if(slideOn){x+=Math.sin(t*47)*.0012*sl;y+=Math.sin(t*61)*.0015*sl}
   const wl=this.wall*free;x+=-.035*wl;y+=.014*Math.abs(wl);rz+=.32*wl;rY+=.06*wl;
   y+=.01*this.air*free;rx+=.045*this.air*free;x-=.012*this.crouch*free;y+=.008*this.crouch*free;rz+=.075*this.crouch*free;
   z+=this.kz.x;y+=this.ky.x*free*.6;rx+=this.krx.x;rY+=this.kry.x*lerp(1,.35,gunAds);rz+=this.krz.x*lerp(.5,.18,gunAds);
   if(def.spinup||wp.spin>.02){const v=(wp.spin||0)*(def.spinup?1:.35)*lerp(1,.4,gunAds);x+=Math.sin(t*173)*.0011*v*free;y+=Math.sin(t*211+1)*.0013*v*free;rz+=Math.sin(t*157)*.006*v;z+=.008*v}   // motors shake the gun
 
-  if(e.zoomAim&&!e.melee){const tall=def.cls==='staff'?1:0;y-=(.042+.05*tall)*ads;x+=(.012+.05*tall)*ads;z+=.02*ads;rz-=(.05+.07*tall)*ads}                                                // no sights: the view zooms, the gun only makes room for the ring
+  const low=e.zoomAim&&!e.melee&&e.h.ads!=='side';if(e.zoomAim&&!e.melee&&!low){const tall=def.cls==='staff'?1:0;y-=(.012+.02*tall)*ads;x+=(.01+.02*tall)*ads;rz-=(.05+.05*tall)*ads}                                                // no sights: the view zooms, the gun only makes room for the ring
 
   if(a.jet){x+=Math.sin(t*121)*.0016*free;y+=(Math.sin(t*97)*.002+.012)*free;rx+=.05*free}if(a.slam)this.dr.kick(-26*dt);
 
@@ -180,7 +210,7 @@ export class ViewModel{
   if(re>=0&&!dropping){const two=this.reT>1.75,cut=.4,first=two&&re<cut,u=first?re/cut:two?(re-cut)/(1-cut):re;if(two&&this.reU>=0&&this.reU<cut&&re>=cut)this.thunk(.5*S);
    toss(u,this.reT*(first?cut:two?1-cut:1),S,!first);for(const i in R)R[i]=T[i];this.reU=re}
   else{if(this.reU>.88)this.thunk(clamp(.55+.45*S,.7,1.15));this.reU=-1;R.roll=Math.abs(wrapPi(R.roll))<.6?wrapPi(R.roll):0;for(const i in R)R[i]=damp(R[i],0,24,dt)}
-  x+=R.x;y+=R.y;z+=R.z;rx+=R.rx;rz+=R.rz;roll+=R.roll;str+=R.st;
+  x+=R.x*K0;y+=R.y*(R.y>0?.6*K0:1);z+=R.z;rx+=R.rx;rz+=R.rz;roll+=R.roll;str+=R.st;
 
   // --- thrown weapons: flick it away, the next one comes up from below
   if(this.throwT<9){this.throwT+=dt;const u=this.throwT/this.throwD;if(u>=1)this.throwT=9;else if(u<.34){const f=out(u/.34);z-=.2*f;y+=.05*bump(f)-.03*f;rx-=.9*f;x-=.06*f;str+=.2*f}else{const f=1-easeOutBack(seg(u,.34,1));y-=.3*f;rx-=.7*f;rz-=.5*f}}
@@ -196,19 +226,24 @@ export class ViewModel{
   const sh=this.shieldUp=damp(this.shieldUp,a.shield?.on?1:0,a.shield?.on?22:12,dt);if(!e.melee){x+=.035*sh*free;y-=.03*sh*free;rY+=.1*sh*free;rz-=.16*sh*free}
 
   // --- base pose: hip, sight on the exact centre of the screen, guard, or a swing
-  const asp=c.aspect||1.6,nx=clamp(asp/1.45,.42,1),B=this.B,P=this.A;B.p.set(e.hip.x*nx,e.hip.y,e.hip.z);B.q.copy(e.hq);
-  if(e.melee){const gd=GUARD[e.style]||GUARD.slash;if(ads>0){B.p.lerp(gd.p,ads);B.q.slerp(gd.q,ads)}}else{B.p.lerp(e.ads,gunAds);B.q.slerp(_q.identity(),gunAds)}
+  const asp=c.aspect||1.6,nx=clamp(asp/1.45,.42,1),B=this.B,P=this.A;this.settle(e,asp);let K=e.at.k;B.p.copy(e.at.p);B.q.copy(e.hq);if(low){B.p.lerp(e.low,ads);B.q.slerp(_q.identity(),ads)}
+  if(e.melee){const gd=GUARD[e.style]||GUARD.slash;if(ads>0){B.p.lerp(gd.p,ads);B.q.slerp(gd.q,ads)}}else{B.p.lerp(_w.copy(e.ads).multiplyScalar(K),gunAds);B.q.slerp(_q.identity(),gunAds)}
   P.p.copy(B.p);P.q.copy(B.q);let swU=-1;
   if(sw){sw.t+=dt;if(a.melee?.t>=0&&a.melee.dur>0){sw.d=a.melee.dur;sw.t=Math.min(a.melee.t*sw.d,sw.d*.999)}   // the picture and the hit are the same moment
-   swU=sw.t/sw.d;if(!kn){if(swU<1){swingPose(sw.sw,swU,this.from,B,P.p,P.q);const h=sw.sw.hit,f=bump(seg(swU,h[0],h[1]));str+=.1*f;const m=1-.8*bump(swU);x*=m;y*=m;rx*=m;rY*=m;rz*=m;
+   swU=sw.t/sw.d;if(!kn){if(swU<1){K=lerp(K,Math.max(K,.85*narrow(asp)),smooth(clamp(swU*6,0,1))*(1-smooth(seg(swU,.6,1))));swingPose(sw.sw,swU,this.from,B,P.p,P.q);const h=sw.sw.hit,f=bump(seg(swU,h[0],h[1]));str+=.1*f;const m=1-.8*bump(swU);x*=m;y*=m;rx*=m;rY*=m;rz*=m;
      if(sw.thud&&swU>=sw.thud){sw.thud=0;this.dy.kick(.9);this.dr.kick(3.5);this.krz.kick(rand(-3,3));this.sq.kick(-2.4)}}}
    if(swU>=1){this.swing=null;swU=-1}}
   this.last.p.copy(P.p);this.last.q.copy(P.q);
 
   // --- compose: offsets turn the gun about its grip, or about its sight when aiming so the sight never leaves the centre
-  const pv=_v.copy(e.sight).multiplyScalar(gunAds);_q.setFromEuler(_e.set(rx,rY,rz)).multiply(P.q);
-  _p.copy(pv).applyQuaternion(P.q).add(P.p);_p.x+=x;_p.y+=y;_p.z=Math.min(_p.z+z,-.12);_p.sub(_w.copy(pv).applyQuaternion(_q));this.pose.position.copy(_p);this.pose.quaternion.copy(_q);
+  const pv=_v.copy(e.sight).multiplyScalar(gunAds*K);_q.setFromEuler(_e.set(rx,rY,rz)).multiply(P.q);
+  _p.copy(pv).applyQuaternion(P.q).add(P.p);_p.x+=x;_p.y+=y;_p.z=Math.min(_p.z+z,-.12);_p.sub(_w.copy(pv).applyQuaternion(_q));
   str=clamp(str,-.2,.25);const I=this.inner,wd=1-str*.45,cr=Math.cos(roll),sr=Math.sin(roll),A=e.axis;I.scale.set(wd,wd,1+str);I.rotation.set(0,0,roll);I.position.set(A.x-(cr*A.x-sr*A.y)*wd,A.y-(sr*A.x+cr*A.y)*wd,0);
+  // the fence: whatever the springs, the sprint and the toss do, the gun is led back into its corner; only a reload may look over it for a moment
+  const swinging=swU>=0&&!kn;this.loose=damp(this.loose,re>=0||this.fidget>=0?1:0,re>=0?16:9,dt);const hold=swinging||e.melee&&ads>0?0:.8*(1-Math.min(1,gunAds*2.5));
+  if(hold>0){_fq.copy(_q).multiply(_w4.setFromAxisAngle(_Z,roll));_fp.copy(I.position).multiplyScalar(K).applyQuaternion(_q).add(_p);
+   fence(e.P,_fp,_fq,K,asp,e.pair?-9:lerp(FRAME.left-.05*this.loose,0,low?ads:0),FRAME.top-.07*this.loose,_f);_p.x+=_f.x*hold;_p.y-=_f.y*hold}
+  this.pose.position.copy(_p);this.pose.quaternion.copy(_q);this.pose.scale.setScalar(K);
 
   // --- the toy's own moving parts
   this.fire=Math.max(0,this.fire-dt/.15);const s=this.s,mag=a.stats?.mag||def.mag||1;s.t=t;s.fire=dropping?0:this.fire;s.spin=wp.spin||0;s.reload=re;s.shots=wp.shots||0;s.ammo=clamp((wp.ammo??mag)/mag,0,1);s.charge=wp.charge??s.spin;
@@ -217,22 +252,22 @@ export class ViewModel{
   // --- knife, shield, blade trail
   this.knife.visible=!!kn&&swU>=0;if(this.knife.visible){swingPose(sw.sw,swU,sw.sw.k[0],sw.sw.k[sw.sw.k.length-1],_p,_q);this.knife.position.copy(_p);this.knife.position.z+=this.kz.x*.5;this.knife.quaternion.copy(_q);const f=bump(seg(swU,...sw.sw.hit));this.knife.scale.set(1.18,1.18,1.18*(1+.14*f))}
   this.drawSwoosh(sw,swU,e,def);
-  if(sh>.01){const sm=this.shieldFor(a.team),j=this.sb.x,o=a.shield?.on?easeOutBack(sh):sh;sm.visible=true;sm.position.set(lerp(-.34,-.165,o)*nx,lerp(-.42,-.13,o)+this.dy.x*.5+y*.4,-.4+j*.5);sm.rotation.set(lerp(-1,.1,o)+j*1.6,lerp(1,.3,o)+rY*.4,lerp(.9,.12,o)+j*.8)}else if(this.shieldNow)this.shieldNow.visible=false;
+  if(sh>.01){const sm=this.shieldFor(a.team),j=this.sb.x,o=a.shield?.on?easeOutBack(sh):sh;sm.visible=true;const n1=narrow(asp);sm.scale.setScalar(.88*n1);sm.position.set(lerp(-.4,-.215,o)*nx,lerp(-.44,-.175*(2-n1)**.5,o)+this.dy.x*.5+Math.min(0,y*.4),-.4+j*.35);sm.rotation.set(lerp(-1,.1,o)+j*1.6,lerp(1,.3,o)+rY*.4,lerp(.9,.12,o)+j*.8)}else if(this.shieldNow)this.shieldNow.visible=false;
 
   // --- lens and shrink
   const len=kn?.75:Math.max(.62,-_minZ(this.pose,e)),ratio=tan(c.fov||60)/(c.zoom||1)/tan(lerp(LENS_HIP,LENS_ADS,gunAds)),near=c.near||.03,sk=Math.max(Math.min(1,REACH/len),Math.min(.8,near*8));
   this.ratio=ratio;this.shrink=sk;this.root.scale.set(ratio*sk,ratio*sk,sk);
-  _w.copy(e.muzzle).applyMatrix4(I.matrix.compose(I.position,I.quaternion,I.scale)).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.mz.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.2));
-  this.twin=!!e.muzzle2;if(this.twin){_w.copy(e.muzzle2).applyMatrix4(I.matrix).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.mz2.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.2))}
-  _w.copy(e.eject).applyMatrix4(I.matrix).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.ej.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.15));
+  _w.copy(e.muzzle).applyMatrix4(I.matrix.compose(I.position,I.quaternion,I.scale)).multiplyScalar(K).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.mz.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.2));
+  this.twin=!!e.muzzle2;if(this.twin){_w.copy(e.muzzle2).applyMatrix4(I.matrix).multiplyScalar(K).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.mz2.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.2))}
+  _w.copy(e.eject).applyMatrix4(I.matrix).multiplyScalar(K).applyQuaternion(this.pose.quaternion).add(this.pose.position);this.ej.set(_w.x*ratio,_w.y*ratio,Math.min(_w.z,-.15));
   c.updateMatrixWorld();this.camOff.copy(c.position).sub(eyePos(a,_eye));this.stamp=G.time}
  muzzleWorld(o){return muzzleWorld(o,false,this.me)}
  /** Where spent shells pop out: the right side of the gun, just ahead of the grip. */
  ejectWorld(o=new V()){return toWorld(this,this.ej,o)}
- shieldFor(team){let m=this.shields.get(team);if(!m){m=this.dress(buildShield(team));this.shields.set(team,m);this.root.add(m)}if(this.shieldNow&&this.shieldNow!==m)this.shieldNow.visible=false;return this.shieldNow=m}
+ shieldFor(team){let m=this.shields.get(team);if(!m){m=this.dress(shared('shield'+team,()=>buildShield(team)));this.shields.set(team,m);this.root.add(m)}if(this.shieldNow&&this.shieldNow!==m)this.shieldNow.visible=false;return this.shieldNow=m}
  /** The arc of light a blade leaves: rebuilt from the swing curve itself, so it is smooth at any frame rate. */
  drawSwoosh(sw,u,e,def){const m=this.swoosh;if(!sw||u<0){m.visible=false;return}const h=sw.sw.hit,span=.17,fade=1-seg(u,h[1],h[1]+.14);if(u<h[0]||fade<=0||(!sw.knife&&e.style==='stab')){m.visible=false;return}m.visible=true;
-  const n=this.N,ks=sw.sw.k,A=sw.knife?ks[0]:this.from,Bp=sw.knife?ks[ks.length-1]:this.B,tip=sw.knife?this.knife.userData.tip:e.tip,base=sw.knife?this.knife.userData.base:e.base,sc=sw.knife?1.18:1;this.sc.setHex(sw.knife?0xffffff:def.proj?.color??0xffffff);if(!sw.knife)this.sc.lerp(_white,.35);
+  const n=this.N,ks=sw.sw.k,A=sw.knife?ks[0]:this.from,Bp=sw.knife?ks[ks.length-1]:this.B,tip=sw.knife?this.knife.userData.tip:e.tip,base=sw.knife?this.knife.userData.base:e.base,sc=sw.knife?1.18:Math.max(this.pose.scale.x,.01);this.sc.setHex(sw.knife?0xffffff:def.proj?.color??0xffffff);if(!sw.knife)this.sc.lerp(_white,.35);
   for(let i=0;i<n;i++){const v=clamp(Math.min(u,h[1])-i/(n-1)*span,h[0],1);swingPose(sw.sw,v,A,Bp,_p,_q);const o=i*6,al=(1-i/(n-1))**1.35*fade*.8;
    _w.copy(tip).multiplyScalar(sc).applyQuaternion(_q).add(_p);this.sPos[o]=_w.x;this.sPos[o+1]=_w.y;this.sPos[o+2]=Math.min(_w.z,-.08);_w.copy(base).multiplyScalar(sc).applyQuaternion(_q).add(_p);this.sPos[o+3]=_w.x;this.sPos[o+4]=_w.y;this.sPos[o+5]=Math.min(_w.z,-.08);
    const r=i*8,L=this.sCol;L[r]=L[r+4]=this.sc.r;L[r+1]=L[r+5]=this.sc.g;L[r+2]=L[r+6]=this.sc.b;L[r+3]=al;L[r+7]=al*.12}
@@ -240,7 +275,7 @@ export class ViewModel{
 }
 const _white=new THREE.Color(1,1,1),_m=new V();
 /** Most distant point of the gun along the view (its barrel tip or its butt). */
-function _minZ(pose,e){let z=_m.set(0,e.muzzle.y,-e.len).applyQuaternion(pose.quaternion).z;z=Math.min(z,_m.set(0,0,e.back).applyQuaternion(pose.quaternion).z);return z+pose.position.z}
+function _minZ(pose,e){let z=_m.set(0,e.muzzle.y,-e.len).multiplyScalar(pose.scale.x).applyQuaternion(pose.quaternion).z;z=Math.min(z,_m.set(0,0,e.back).multiplyScalar(pose.scale.x).applyQuaternion(pose.quaternion).z);return z+pose.position.z}
 /** A point of the lens-corrected gun -> world, correct whether or not the camera has moved yet this frame; pulled in when a wall is closer. */
 function toWorld(VM,p,o){const a=VM.me,c=VM.seat.camera;if(!a||!c)return o.set(0,0,0);if(VM.stamp<0)return eyePos(a,o);
  if(VM.stamp===G.time)o.copy(p).applyQuaternion(c.quaternion).add(_eye.copy(c.position));

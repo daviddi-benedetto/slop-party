@@ -17,9 +17,9 @@ function skin(k,geo,color){const g=geo.index?geo.toNonIndexed():geo,p=g.attribut
  g.setAttribute('uv',new k.THREE.BufferAttribute(uv,2));
  if(color!==undefined){const C=new k.THREE.Color(color),a=new Float32Array(n*9);for(let i=0;i<n*3;i++)C.toArray(a,i*3);g.setAttribute('color',new k.THREE.BufferAttribute(a,3))}return g}
 export default {id:'Tripler',name:'Tripler',desc:'Three-round bursts\nland all three, close or far',tier:1,cls:'rifle',
- auto:true,aim:'sight',recoil:[.7,.2],burst:3,rpm:360,damage:22,head:1.9,mag:24,reload:1.6,equip:.35,spread:1.3,pellets:1,knock:.55,range:90,
+ auto:false,aim:'sight',recoil:[.95,.25],burst:3,rpm:264,damage:30,head:1.9,mag:24,reload:1.6,equip:.35,spread:1.3,pellets:1,knock:.55,range:90,
  proj:{kind:'hitscan',color:0xff9238,length:1.7,radius:.028},
- hip:[.205,-.215,-.42],hipRot:[.095,.25,-.03],adsDist:.18,zoom:.5,kick:.95,
+ hip:[.205,-.215,-.42],hipRot:[.095,.25,-.03],adsDist:.18,zoom:.5,kick:1.2,
  build(k){const {C,THREE,cylZ:cz,ball:bl,tube,mesh,metal,glow,glass,bake}=k,V=THREE.Vector3,g=new THREE.Group(),PM=paint(k),steel=metal(0xb4bfcd),brass=metal(C.gold);
   const S=new THREE.Group(),FAT=1.16,cyl=(a,b,l,n=14)=>k.cyl(a,b,l,n),cylZ=(a,b,l,n=14)=>cz(a,b,l,n),ball=(R,n=10)=>bl(R,n),torus=(R,q,n=24)=>new THREE.TorusGeometry(R,q,6,n),lathe=(a,n=28)=>k.lathe(a,n),
    extrude=(p,depth,b,seg=2,cs=6)=>{const s=p instanceof THREE.Shape?p:new THREE.Shape(p.map(q=>new THREE.Vector2(q[0],q[1])));return new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelSize:b,bevelThickness:b,bevelSegments:seg,curveSegments:cs}).translate(0,0,-depth/2)},

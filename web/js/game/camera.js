@@ -1,6 +1,8 @@
 // The eyes of the game: first-person view, view kicks, shake, freeze frames, slow motion, death camera and victory orbit.
 // Rule: a shot really turns the player's aim (recoil() moves actor.yaw/pitch, so bullets always go to the middle of the ring) and then
 // gives 90% of it back. Everything else about a shot (roll, push, field of view, shake) moves only the picture.
+// One rig per person at the screen. Angles are written the way the setting is: degrees across a 16:9 picture; verticalFov() fits them to any view.
+// Several views: half the size, half the shake (view.size), nobody's hit stops the world, everybody sees the same winner.
 import {Vector3,Quaternion,Matrix4} from 'three';
 import {bus,clamp,damp,lerp,smooth,easeOut,wrapPi,Spring,DEG,TAU} from '../util.js';
 import {G} from './state.js';
@@ -8,15 +10,16 @@ import {G} from './state.js';
 // ---------------------------------------------------------------- tuning (metres, seconds, degrees where it says deg)
 const T={
  stepRate:15, stepMax:.55, eyeRate:20,                                 // stairs and crouch smoothing
- sprintFov:5, speedFov:9, slideFov:3, dashFov:7, padFov:7,             // deg on top of settings.fov
- slideRoll:4, wallRoll:14, strafeRoll:.9,                              // deg
+ sprintFov:3.5, speedFov:6.5, slideFov:2.5, dashFov:6, padFov:6, wideMax:12,   // deg on top of settings.fov, and the most they add up to
+ slideRoll:3.5, wallRoll:12, strafeRoll:.9, stepRoll:.24,              // deg; stepRoll: a sprint rocks from foot to foot
  landDip:.2, landPitch:1.1,                                            // at a 15 m/s landing
  kickRoll:.6, kickFov:1.1, kickBack:.021, kickShake:.15,               // per point of weapon kick (the climb is the weapon's own recoil:[up,side] in deg)
+ slowGun:.3,                                                           // guns with a long wait between shots (a pump, a fireball) hit the view up to this much harder
  heaveBack:.03,                                                        // slow second push of big guns, per point above 1
  climbIn:38, climbOut:7, climbKeep:.1, climbMax:7,                     // recoil: how fast it hits, how fast it settles, the part that stays, where a long burst stops climbing (deg)
  shakePitch:.8, shakeRoll:3.6, shakePos:.075, shakeRate:15, shakeFade:1.7,
  koStop:.05, heavyStop:.025, slashStop:.045, slamStop:.06, meleeKoStop:.06, heavyDmg:60,
- deadDist:3.4, winDist:4.7};
+ deadDist:3.4, winDist:5};
 
 /** A spring you kick by the height you want it to reach. w = speed (rad/s), z = damping (1 = no bounce). */
 class Kick extends Spring{
@@ -27,8 +30,12 @@ class Kick extends Spring{
 /** Smooth noise -1..1, one lane per seed. */
 const hash=(i,s)=>{const x=Math.sin(i*127.1+s*311.7)*43758.5453;return(x-Math.floor(x))*2-1};
 const noise=(t,s)=>{const i=Math.floor(t),f=t-i;return clamp(1.6*lerp(hash(i,s),hash(i+1,s),f*f*(3-2*f)),-1,1)};
-/** Horizontal degrees -> vertical degrees. Wider than 16:9 shows more at the sides, narrower keeps the width (up to a limit). */
-export const verticalFov=(h,aspect)=>clamp(2*Math.atan(Math.tan(h*DEG/2)/Math.min(aspect||16/9,16/9))/DEG,20,100);
+/** The setting (degrees across at 16:9) -> vertical degrees for a view of this shape. Wider pictures see more at the sides. Narrower ones (2 people side by side, 6 in a grid,
+ *  a phone held upright) keep the angle from corner to corner: a little less at the sides, a little more above and below, never a pipe and never a fish eye. */
+const WIDE=16/9;
+export const verticalFov=(h,aspect)=>{const a=aspect||WIDE,t=Math.tan(clamp(h,20,150)*DEG/2);return clamp(2*Math.atan(a>=WIDE?t/WIDE:t*Math.hypot(1,1/WIDE)/Math.hypot(1,a))/DEG,15,105)};
+/** How much further back a camera must stand in a narrow view to show the same width as at 16:9. */
+const reach=aspect=>{const a=Math.min(aspect||WIDE,WIDE);return Math.min(2,Math.hypot(1,a)/(a*Math.hypot(1,1/WIDE)))};
 
 const gap=e=>e.a.stats?.interval||60/(e.def?.rpm||300);     // seconds between this gun's shots
 const V=()=>new Vector3(),v1=V(),v2=V(),v3=V(),v4=V(),UP=new Vector3(0,1,0),M=new Matrix4(),Q=new Quaternion();
@@ -41,14 +48,14 @@ const rigs=[],first=()=>rigs.find(r=>r.seat===G.seats[0]);
 export function shake(amount,a){for(const r of rigs)if(r.me&&(!a||r.me===a))r.shake(amount)}
 /** Freeze the world for a moment (real seconds). One at a time: the longer one wins. Never in split screen: one person's hit must not stop the others. */
 export function hitstop(sec,scale=.04){first()?.hitstop(sec,scale)}
-/** Slow motion: hold at scale for sec real seconds, then ease back to normal over ease seconds. */
+/** Slow motion (one person only, like hitstop): hold at scale for sec real seconds, then ease back to normal over ease seconds. */
 export function slowmo(scale,sec,ease=.4){first()?.slowmo(scale,sec,ease)}
 
 export class CameraRig{
  constructor(seat=G.seats[0]){rigs.push(this);this.seat=seat;                  // whose eyes these are
   this.third=false;                                                    // true while we look at our own toy from outside
   this.mode='eye';this.t=0;                                            // eye | dead | win, and seconds in it
-  this.trauma=0;this.clock=0;this.speedFov=0;this.roll=0;this.step=0;this.climb=0;this.eye=1.42;this.ads=0;this.show=null;this.side=1;this.slideSide=1;this.sinceShot=9;this.shotTime=-1;
+  this.trauma=0;this.clock=0;this.speedFov=0;this.roll=0;this.step=0;this.climb=0;this.eye=1.42;this.ads=0;this.show=null;this.side=1;this.slideSide=this.foot=1;this.sinceShot=9;this.shotTime=-1;
   this.kr=new Kick(26,.6,5*DEG);this.kf=new Kick(26,.8,9);this.kb=new Kick(30,.8,.09);   // shots
   this.hb=new Kick(13,.9,.12);           // slow heave of big guns
   this.fp=new Kick(20,.75,2.2*DEG);this.fr=new Kick(15,.55,6*DEG);this.sx=new Kick(18,.7,.1);this.sz=new Kick(18,.7,.1);  // being shoved
@@ -62,22 +69,26 @@ export class CameraRig{
 
  get me(){return this.seat.actor}
  get cam(){return this.seat.camera}
+ /** 1 = the whole screen, .7 = half of it, .5 = a quarter, .4 = a sixth. */
+ get size(){const v=this.seat.view;return v?Math.sqrt(v.w*v.h):1}
+ /** Kicks that belong to your own hands shrink less than shaking does: you still have to feel your gun on a sixth of a TV. */
+ get feel(){return .55+.45*this.size}
 
  // -------------------------------------------------------------- public tools
  shake(n){this.trauma=clamp(this.trauma+n,0,1)}
  hitstop(sec,scale=.04){if(G.seats.length>1)return;if(this.stop.cool>0&&this.stop.t<=0)return;if(sec>this.stop.t){this.stop.t=sec;this.stop.scale=scale}this.stop.cool=sec+.09}
- slowmo(scale,sec,ease=.4){Object.assign(this.slo,{t:sec+ease,scale,ease:Math.max(.01,ease),len:sec})}
+ slowmo(scale,sec,ease=.4){if(G.seats.length>1)return;Object.assign(this.slo,{t:sec+ease,scale,ease:Math.max(.01,ease),len:sec})}
  /** Forget every kick and start clean in the player's eyes (spawn, new match, teleport). */
  reset(){for(const s of this.springs)s.set(0);Object.assign(this.rc,{up:0,back:0,pend:0,side:0,after:null});this.kickX=this.kickY=0;this.trauma=this.speedFov=this.roll=this.step=this.climb=0;this.fresh=true;this.mode='eye';this.t=0;this.third=false}
 
  // -------------------------------------------------------------- what the world does to the view
  listen(){const me=a=>!!a&&a===this.me,on=(n,f)=>bus.on(n,e=>e&&f(e));
   on('shot',e=>{if(!me(e.a)||e.def?.cls==='melee'||this.shotTime===G.time)return;this.shotTime=G.time;
-   const k=e.def?.kick??1,rest=Math.min(this.sinceShot,gap(e)),soft=clamp(rest/.12,.6,1),slow=clamp(rest/.6,0,1),z=this.zoomScale()*(1-.35*this.ads);this.sinceShot=0;
+   const k=e.def?.kick??1,rest=Math.min(this.sinceShot,gap(e)),soft=clamp(rest/.12,.6,1),slow=clamp(rest/.6,0,1),w=1+T.slowGun*clamp((gap(e)-.2)/.6,0,1),z=this.zoomScale()*(1-.35*this.ads),K=k*soft*w;this.sinceShot=0;
    this.side=Math.random()<.7?-this.side:this.side;                    // mostly left, right, left, right
-   this.recoil(e.def,k);this.kr.to(T.kickRoll*k*soft*z*this.side*DEG);this.kf.to(T.kickFov*k*soft*(1-.5*this.ads));this.kb.to(T.kickBack*k*soft);
-   this.trauma=Math.max(this.trauma,Math.min(.62,this.trauma*.6+T.kickShake*(.6+k)*soft*(1-.4*this.ads)));   // one bang jolts, a burst rattles, neither piles up
-   if(k>1)this.hb.to(T.heaveBack*(k-1)*slow)});
+   this.recoil(e.def,k);this.kr.to(T.kickRoll*K*z*this.side*DEG);this.kf.to(T.kickFov*K*(1-.5*this.ads));this.kb.to(T.kickBack*K);
+   this.trauma=Math.max(this.trauma,Math.min(.62,this.trauma*.6+T.kickShake*(.6+k)*soft*w*(1-.4*this.ads)));   // one bang jolts, a burst rattles, neither piles up
+   if(k>1)this.hb.to(T.heaveBack*(k-1)*slow*w)});
   on('hit',e=>{if(me(e.v)&&e.dmg>0)this.shoved(e.dir,clamp(e.dmg/45,e.dmg<8?.03:.18,1.3)*(e.melee?1.35:1));   // burn and poison ticks barely nudge
    if(!me(e.a)||me(e.v))return;const d=e.dmg||0;
    if(e.killed){this.kf.to(-3);return}                                 // the ko event does the freeze
@@ -85,23 +96,23 @@ export class CameraRig{
    else if(d>=T.heavyDmg&&e.kind!=='burn'&&e.kind!=='poison'){this.hitstop(T.heavyStop,.08);this.shake(.08)}});
   on('ko',e=>{if(me(e.v)){this.killer=e.a&&e.a!==e.v?e.a:null;this.shake(.5);return}
    if(me(e.a)){this.hitstop(e.melee?T.meleeKoStop:T.koStop);this.shake(e.melee?.28:.18)}});
-  on('explode',e=>{if(!e.pos||!this.cam)return;const r=e.r||3,d=v1.copy(e.pos).sub(this.cam.position).length(),near=clamp(1-(d-r*.4)/(r*2.6+4),0,1);if(near<=0)return;
+  on('explode',e=>{if(!e.pos||!this.me)return;const r=e.r||3,d=v1.copy(e.pos).sub(this.cam.position).length(),near=clamp(1-(d-r*.4)/(r*2.6+4),0,1);if(near<=0)return;
    const big=clamp(r/3.2,.55,1.3)*near**1.4;this.shake(.8*big);if(this.mode==='eye'&&d>.05)this.shoved(v1.multiplyScalar(-1/d),1.1*big)});
   on('land',e=>{if(!me(e.a))return;const s=clamp(((e.speed||0)-2)/13,0,1.35);if(s<=0)return;const m=this.motion();
    this.dip.to(-(.018+T.landDip*s)*m*Math.min(1.3,this.me.scale||1));this.dp.to(-T.landPitch*s*this.zoomScale()*m*DEG);if(s>.6)this.shake(.3*(s-.6))});
   on('jump',e=>{if(!me(e.a))return;const m=this.motion();this.dip.to((e.n>1?-.045:-.03)*m);if(e.n>1)this.boost.to(1.5*m)});
   on('walljump',e=>{if(me(e.a)){this.kr.to(-2*(this.me.wall?.side||1)*this.motion()*DEG);this.boost.to(2.5*this.motion())}});
-  on('step',e=>{if(me(e.a)){const s=this.me.sprint?1:.55;this.dip.to(-.011*s*this.motion()*(1-this.ads))}});   // footsteps you feel more than see
+  on('step',e=>{if(me(e.a)){const s=this.me.sprint?1:.55;this.dip.to(-.011*s*this.motion()*(1-this.ads));if(this.me.sprint)this.fr.to((this.foot=-this.foot)*T.stepRoll*this.motion()*(1-this.ads)*DEG)}});   // footsteps you feel more than see
   on('dash',e=>{if(!me(e.a))return;const m=this.motion();this.boost.to(T.dashFov*m);this.kr.to(-this.local(this.me.vel,v2).x/26*2.4*m*DEG)});
   on('pad',e=>{if(me(e.a)){this.boost.to(T.padFov*this.motion());this.dip.to(-.13*this.motion())}});
-  on('slam',e=>{if(!e.pos||!this.cam)return;const n=clamp(1-e.pos.distanceTo(this.cam.position)/9,0,1);this.shake((me(e.a)?.6:.5)*n);if(me(e.a)){this.dip.to(-.26*this.motion());this.hitstop(.04)}});
+  on('slam',e=>{if(!e.pos||!this.me)return;const n=clamp(1-e.pos.distanceTo(this.cam.position)/9,0,1);this.shake((me(e.a)?.6:.5)*n);if(me(e.a)){this.dip.to(-.26*this.motion());this.hitstop(.04)}});
   on('slide',e=>{if(!me(e.a)||!e.on)return;const x=this.local(this.me.vel,v2).x;this.slideSide=Math.abs(x)>2?-Math.sign(x):-this.slideSide;this.dip.to(-.05*this.motion())});
   on('swing',e=>{if(me(e.a)){const slam=e.def?.melee?.style==='slam';this.kr.to((slam?-.8:1.5)*this.side*this.motion()*DEG);this.kf.to(-1.2);this.side=-this.side}});
   on('block',e=>{if(me(e.a)){this.kb.to(.05);this.shake(.16);this.kr.to(1.2*this.side*DEG)}});
   on('reloaded',e=>{if(me(e.a))this.dip.to(-.012*this.motion())});     // the gun lands back in your paw
   on('spawn',e=>{if(me(e.a)&&!e.podium&&G.phase!=='over'){this.reset();this.boost.to(-6*this.motion())}});
   on('levelready',()=>{this.reset();this.show=null;this.calm()});on('menu',()=>{this.reset();this.show=null;this.calm()});
-  on('finalko',()=>this.slowmo(.2,.85,.5));                             // the winning knockout, enjoyed slowly
+  on('finalko',()=>this.slowmo(.2,.85,.5));                             // the winning knockout, enjoyed slowly (alone at the screen)
   on('matchend',e=>{this.show={who:e.winner||G.match?.leader||this.me,at:e.podium?.pos||null,yaw:e.podium?.yaw}});
   on('vault',e=>{if(me(e.a)){this.climb=.12;this.dip.to(-.06*this.motion());this.kr.to(1.6*this.side*this.motion()*DEG)}})}
  /** Pushed along dir (world): the view rocks away from it. Mostly roll, so you can still shoot back. */
@@ -148,10 +159,10 @@ export class CameraRig{
   cam.updateMatrixWorld()}
  setFov(cam,f){if(Math.abs(cam.fov-f)>.005||cam.aspect!==this.aspect){cam.fov=f;this.aspect=cam.aspect;cam.updateProjectionMatrix()}}
  /** Shake for this frame: out.x pitch, out.y yaw, out.z roll (radians); this.off = metres in view space. */
- rattle(out,k=1){const s=this.trauma*this.trauma*shakeSetting()*k,t=this.clock*T.shakeRate,p=T.shakePitch*DEG*s;
+ rattle(out,k=1){const s=this.trauma*this.trauma*shakeSetting()*this.size*k,t=this.clock*T.shakeRate,p=T.shakePitch*DEG*s;
   this.off=(this.off||V()).set(noise(t,4)*T.shakePos*s,noise(t,5)*T.shakePos*s,0);return out.set(noise(t,1)*p,noise(t,2)*p,noise(t*.9,3)*T.shakeRoll*DEG*s)}
 
- eyeView(a,cam,dt){const S=shakeSetting(),m=Math.min(1,S),sc=a.scale||1,grounded=!!a.onGround,tight=a.eye||1.42*sc;
+ eyeView(a,cam,dt){const S=shakeSetting(),m=Math.min(1,S),K=S*this.feel,sc=a.scale||1,grounded=!!a.onGround,tight=a.eye||1.42*sc;
   if(this.fresh||this.last.distanceToSquared(a.pos)>9){this.fresh=false;this.step=0;this.eye=tight;this.ads=a.ads||0}      // spawned or teleported: no gliding
   else{const dx=a.pos.x-this.last.x,dy=a.pos.y-this.last.y,dz=a.pos.z-this.last.z,n=a.groundNormal;
    // Height the ground slope or the fall explains; anything more is a kerb, a stair or a vault, and the eye glides over it.
@@ -164,19 +175,19 @@ export class CameraRig{
   const ads=smooth(this.ads),zoom=clamp(a.zoomFov||1,.1,1.2),zs=this.zoomScale(),hip=1-.75*ads,l=this.local(a.vel,v1);
   // Lean: wall run away from the wall, slide to one side, a breath of tilt when strafing.
   let lean=-clamp(l.x/10,-1.3,1.3)*T.strafeRoll;if(a.wall?.on)lean=(a.wall.side||1)*T.wallRoll;else if(a.slide?.on)lean=this.slideSide*T.slideRoll;else lean+=(a.wall?.lean||0)*T.wallRoll*.35;
-  this.roll=damp(this.roll,lean*DEG*m*(1-.6*ads),a.wall?.on?9:8,dt);
+  this.roll=damp(this.roll,lean*DEG*m*this.feel*(1-.6*ads),a.wall?.on?9:8,dt);
   // Field of view: opens with speed. Fast in, slow out.
   const sp=Math.hypot(l.x,l.z),fall=Math.max(0,-a.vel.y-9)*.35;let want=clamp((sp-10.5)/3,0,1)*(l.z<0?T.sprintFov:T.sprintFov*.4)+clamp((sp+fall-13.5)/11,0,1)*T.speedFov+(a.slide?.on?T.slideFov:0);
   this.speedFov=damp(this.speedFov,want*m,want>this.speedFov?9:5,dt);
-  const base=verticalFov(clamp(+(G.settings?.fov)||85,50,130),cam.aspect);
-  let f=clamp(base+(this.speedFov+this.boost.x)*.75*hip+this.kf.x*Math.min(1,.4+S*.6)*zs,25,122);
+  const set=clamp(+(G.settings?.fov)||85,50,130),room=clamp((135-set)/50,.3,1);                                           // who already looks wide needs less widening
+  let f=clamp(verticalFov(set+Math.min(T.wideMax,this.speedFov+this.boost.x)*room*hip,cam.aspect)+this.kf.x*Math.min(1,.4+S*.6)*this.feel*zs,20,110);
   f=2*Math.atan(Math.tan(f*DEG/2)*zoom)/DEG;this.setFov(cam,f);
   // Direction: the player's aim plus kicks.
-  const r=this.rattle(v2,zs*(1-.45*ads)),k=S;
+  const r=this.rattle(v2,zs*(1-.45*ads)),k=K;
   const pitch=clamp(a.pitch+this.fp.x*Math.min(1.2,.35+k*.65)+this.dp.x+r.x,-1.565,1.565),rot=this.roll+(this.kr.x+this.fr.x)*k+r.z;
   cam.rotation.set(pitch,a.yaw+r.y,rot);
   // Position: feet, smoothed eye height, dips, and pushes in view space. The eye never leaves the body or enters a ceiling.
-  const px=this.sx.x*k+this.off.x,pz=(this.kb.x+this.hb.x)*(1-.4*ads)+this.sz.x*k,lim=(a.radius||.4)*.45;
+  const px=this.sx.x*k+this.off.x,pz=(this.kb.x+this.hb.x)*this.feel*(1-.4*ads)+this.sz.x*k,lim=(a.radius||.4)*.45;
   v3.set(clamp(px,-lim,lim),this.off.y,clamp(pz,-lim,lim)).applyEuler(cam.rotation);
   let h=this.eye+this.step+this.dip.x+v3.y;h=clamp(h,Math.min(.45*sc,tight),(a.height||1.65*sc)+.1);
   if(h>tight+.04&&G.world?.ray){v4.set(a.pos.x,a.pos.y+tight*.8,a.pos.z);const hit=G.world.ray(v4,UP,h-tight*.8+.15);if(hit)h=Math.max(tight,tight*.8+hit.dist-.15)}
@@ -201,8 +212,8 @@ export class CameraRig{
    this.lift(this.pivot);const seen=k&&(!w?.los||w.los(this.pivot,k));this.yaw=this.pickYaw(this.pivot,y+.38,.42,T.deadDist,seen?1.5:.6);this.rise=.42;this.blend=.5;this.max=T.deadDist}
   else{                                                                // the podium: a clean cut, then glide in
    this.rise=.12;this.blend=0;this.max=T.winDist;this.lift(this.pivot);this.yaw=S.yaw!=null?S.yaw+Math.PI:this.pickYaw(this.pivot,(who.yaw||0)+Math.PI,this.rise,T.winDist);
-   this.dist=this.free(this.pivot,this.dir(this.yaw,this.rise,v1),T.winDist*1.6);this.trauma=0;for(const k of this.springs)k.set(0)}
-  this.max*=clamp(Math.sqrt(who.scale||1),.75,1.7)*(cam.aspect<1?1.35:1);this.yaw0=this.yaw}
+   this.dist=this.free(this.pivot,this.dir(this.yaw,this.rise,v1),T.winDist*1.6*reach(cam.aspect));this.trauma=0;for(const k of this.springs)k.set(0)}
+  this.max*=clamp(Math.sqrt(who.scale||1),.75,1.7);this.yaw0=this.yaw}
  /** The middle of what we film: the podium if there is one, else the toy itself. */
  stage(who,out){const S=this.mode==='win'&&this.show;return S&&S.at?out.copy(S.at).setY(S.at.y+1.05):bodyOf(who,out)}
  /** Keep the point we film out of the floor. */
@@ -215,12 +226,12 @@ export class CameraRig{
   this.lift(body);const q=1-Math.exp(-9*dt);if(this.pivot.distanceToSquared(body)>64)this.pivot.copy(body);else if(!G.world?.los||G.world.los(this.pivot,body))this.pivot.lerp(body,win?q*.6:q);   // never dragged through a wall
   // Where to stand. Death: beyond the toy, with whoever did it in the back of the picture. Victory: in front, circling.
   const k=!win&&this.killer?.alive?bodyOf(this.killer,v4):null;let look=0;
-  if(win)this.yaw=!this.show?.at&&this.wide?this.yaw+dt*.3*smooth((t-.8)/1.5):this.yaw0+(this.show?.at?.3:.55)*Math.sin(Math.max(0,t-.6)*.45);   // three faces: swing in front of them; one toy: all the way round
+  if(win)this.yaw=!this.show?.at&&this.wide?this.yaw+dt*.3*smooth((t-.8)/1.5):this.yaw0+(this.show?.at?.22:.55)*Math.sin(Math.max(0,t-.6)*.45);   // three faces: swing in front of them; one toy: all the way round
   else if(k){const dx=this.pivot.x-k.x,dz=this.pivot.z-k.z,d=Math.hypot(dx,dz);look=clamp(d*.3,0,1.3);if(d>1&&t>this.blend&&this.wide)this.yaw+=clamp(wrapPi(Math.atan2(dx,dz)+.38-this.yaw),-.6,.6)*dt*.9}
   else if(this.wide)this.yaw+=dt*.16;else this.yaw=this.yaw0+.35*Math.sin(t*.4);
   const at=this.at||=V();at.copy(this.pivot);if(k&&look){v1.copy(k).sub(this.pivot).setY(clamp(k.y-this.pivot.y,-2,3)).normalize();at.addScaledVector(v1,look*b)}
   const eye=this.eyeP||=V();eye.lerpVectors(this.from,this.pivot,this.blend?easeOut(clamp(t/this.blend,0,1)):1);                                                    // pull back out of our own eyes
-  const D=this.dvec||=V();this.dir(this.yaw,this.rise,D);const glide=win&&t<3,open=this.free(eye,D,this.max*(glide?1.6:1)),aim=this.blend?open*easeOut(clamp(t/(this.blend*1.3),0,1)):Math.min(open,this.max);
+  const D=this.dvec||=V();this.dir(this.yaw,this.rise,D);const back=reach(cam.aspect),max=this.max*(win?back:Math.sqrt(back)),glide=win&&t<3,open=this.free(eye,D,max*(glide?1.6:1)),aim=this.blend?open*easeOut(clamp(t/(this.blend*1.3),0,1)):Math.min(open,max);   // live: the picture may change shape when the winner fills the screen
   this.dist=aim<this.dist?Math.max(aim,damp(this.dist,aim,glide?2.2:30,dt)):damp(this.dist,aim,this.blend&&t<1?30:3,dt);
   if(this.dist>open)this.dist=open;                                    // a wall always wins
   cam.position.copy(eye).addScaledVector(D,this.dist);

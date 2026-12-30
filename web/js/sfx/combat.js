@@ -1,9 +1,12 @@
 // Combat sounds: shots, hit confirms, knockouts, blasts, impacts by material, reloads, blades, shields, pain and heartbeat.
 // It has its own small mixer inside the sfx bus: world, own (your gun), conf (your hits) and me (your body). Every confirmed hit
 // carves a hole at 1 to 4 kHz in world and own for a moment, so the hit tick cuts through any noise without being louder than it.
+// Several people: own, conf and me lean to that person's side of the screen, and nobody's pain or low health dulls the sound for the others.
+// Slow guns breathe: after the shot comes a tail as long as the wait, then a pump, bolt, cylinder or gem that ends exactly when the gun is ready.
+// Zombies (and other crowds) have their own channel with their own voice limit: see horde() at the end.
 import {bus,clamp,lerp,rand} from '../util.js';
-import {Voice,actx,defSound,duck} from '../audio.js';
-import {G} from '../game/state.js';
+import {Voice,actx,defSound,duck,hear,people,earAt,seatPan,share,worldShare} from '../audio.js';
+import {G} from '../game/state.js';import {seatOf} from '../game/seats.js';
 const now=()=>actx()?.currentTime??0;
 // ---------------------------------------------------------------- mixer
 let mx=null;
@@ -16,32 +19,33 @@ function mix(){const c=actx();if(!c)return null;if(mx)return mx;
  const gain=(to,v=1)=>{const g=c.createGain();g.gain.value=v;g.connect(to);return g},eq=(to,type,f,q=1)=>{const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.connect(to);return b};
  mx={c};mx.conf=gain(root,1);mx.me=gain(root,1);
  mx.ownD=gain(root,.8);mx.ownE=eq(mx.ownD,'peaking',2100,.7);mx.own=gain(mx.ownE);
- mx.worldD=gain(root,.8);mx.worldE=eq(mx.worldD,'peaking',2100,.7);mx.worldL=eq(mx.worldE,'lowpass',18000,.5);mx.world=gain(mx.worldL);
+ mx.worldD=gain(root,.8);mx.worldE=eq(mx.worldD,'peaking',2100,.7);mx.worldL=eq(mx.worldE,'lowpass',18000,.5);mx.world=gain(mx.worldL);mx.horde=gain(mx.world,.85);
  const v=c.createConvolver();v.buffer=room(c);v.connect(mx.worldE);mx.rev=gain(v,.9);return mx}
 /** Pull a parameter to v at once, then let it drift back to base after hold seconds. */
 function dip(p,v,base,hold,back){const n=mx.c.currentTime;p.cancelScheduledValues(n);p.setTargetAtTime(v,n,.004);p.setTargetAtTime(base,n+hold,back)}
-const carve=(k=1)=>{if(!mx)return;dip(mx.ownE.gain,-9*k,0,.05,.05);dip(mx.worldE.gain,-13*k,0,.07,.07);dip(mx.worldD.gain,lerp(.8,.5,k),.8,.06,.08);dip(mx.ownD.gain,lerp(.8,.62,k),.8,.04,.05)};
+const carve=(k=1)=>{if(!mx)return;k*=share()**2;dip(mx.ownE.gain,-9*k,0,.05,.05);dip(mx.worldE.gain,-13*k,0,.07,.07);dip(mx.worldD.gain,lerp(.8,.5,k),.8,.06,.08);dip(mx.ownD.gain,lerp(.8,.62,k),.8,.04,.05)};
 let boomT=-9;
-const shock=(k)=>{if(!mx)return;dip(mx.ownD.gain,.8-.5*k,.8,.1+.12*k,.12);dip(mx.worldL.frequency,lerp(9000,900,k),muffled?4200:18000,.12+.35*k,.25)};   // a close blast dulls the world for a moment
+const shock=(k)=>{if(!mx)return;k/=people();dip(mx.ownD.gain,.8-.5*k,.8,.1+.12*k,.12);dip(mx.worldL.frequency,lerp(9000,900,k),muffled?4200:18000,.12+.35*k,.25)};   // a close blast dulls the world for a moment
 let muffled=false;
-// Where a sound is, seen from the camera: distance, side (-1..1) and how much it is behind you.
-function ear(p){const m=G.camera?.matrixWorld?.elements;if(!m)return{d:0,side:0,back:0};const x=p.x-m[12],y=p.y-m[13],z=p.z-m[14],d=Math.hypot(x,y,z)||1e-4;return{d,side:(x*m[0]+y*m[1]+z*m[2])/d,back:clamp((x*m[8]+y*m[9]+z*m[10])/d,0,1)}}
-let live=0;
+// Where a sound is for the nearest person: {d, side, back, pan}. i = only that pair of ears.
+const ear=(p,i)=>hear(p,{},i);
+let live=0,mob=0;
 /** One sound of ours. It can do everything a Voice can, plus: p = pitch factor for all layers, layers = how many it may use (far away needs fewer). */
 class CVoice extends Voice{
  static make(b,o){const c=mx.c,v=Object.create(CVoice.prototype);v.t=c.currentTime+(o.delay||0);v.p=(o.p||1)*(G.phase==='over'?lerp(.62,1,clamp(G.slow,0,1)):1);v.left=o.layers||99;v.far=0;v.g=c.createGain();let g=o.vol??1,n=v.g;
-  if(o.pos){const e=ear(o.pos),far=clamp(e.d/55,0,1);v.far=far;g*=1/(1+e.d*(o.fall||.11))*(1-far*.55);const lp=c.createBiquadFilter(),pan=c.createStereoPanner();lp.type='lowpass';lp.frequency.value=(17000*(1-far)**2+650)*(1-e.back*.6);
-   pan.pan.value=clamp(e.side*(e.d<1.2?e.d/1.2:1),-1,1)*.85;n.connect(lp);lp.connect(pan);n=pan}
+  if(o.pos){const e=ear(o.pos,o.seat?G.seats.indexOf(o.seat):-1),far=clamp(e.d/55,0,1);v.far=far;g*=(o.seat?share():worldShare())/(1+e.d*(o.fall||.11))*(1-far*.55);const lp=c.createBiquadFilter(),pan=c.createStereoPanner();lp.type='lowpass';lp.frequency.value=(17000*(1-far)**2+650)*(1-e.back*.6);
+   pan.pan.value=e.pan;n.connect(lp);lp.connect(pan);n=pan}
+  else if(o.seat&&people()>1){const pan=c.createStereoPanner();pan.pan.value=seatPan(o.seat);g*=share();n.connect(pan);n=pan}
   v.g.gain.value=g;n.connect(mx[b]);let s=null;if(o.send){s=c.createGain();s.gain.value=o.send;n.connect(s);s.connect(mx.rev)}
-  live++;setTimeout(()=>{live--;n.disconnect();s?.disconnect()},(o.life||1)*1000+(o.delay||0)*1000);return v}
+  const crowd=b==='horde';crowd?mob++:live++;setTimeout(()=>{crowd?mob--:live--;n.disconnect();s?.disconnect()},(o.life||1)*1000+(o.delay||0)*1000);return v}
  tone(o={}){return this.left-->0?super.tone({...o,f:(o.f||440)*this.p,f2:o.f2&&o.f2*this.p}):this}
  noise(o={}){return this.left-->0?super.noise({...o,f:(o.f||1200)*this.p,f2:o.f2&&o.f2*this.p}):this}
   /** o.fade = seconds until the recording has died away (raw files stop dead, which sounds cut off). */
  sample(n,o={}){if(this.left--<=0)return this;const g=this.g;if(o.fade){const e=mx.c.createGain(),s=this.t+(o.delay||0);e.gain.setValueAtTime(1,s);e.gain.setTargetAtTime(0,s+o.fade*.12,o.fade*.24);e.connect(g);this.g=e}super.sample(n,{...o,rate:(o.rate||1)*this.p});this.g=g;return this}}
 const gaps={};
-/** Play fn on a mixer channel. o:{pos,vol,p,send,layers,life,delay,arg,gap:[key,seconds],must}. Crowded? Everything without must is dropped first. */
-function go(b,fn,o={}){if(!mix()||(!o.must&&live>46))return null;if(o.gap){const t=now();if(t-(gaps[o.gap[0]]??-9)<o.gap[1])return null;gaps[o.gap[0]]=t}
- try{const v=CVoice.make(b,o);fn(v,o.arg||{});return v}catch(e){console.warn('combat sound',e);return null}}
+/** Play fn on a mixer channel. o:{pos,seat,vol,p,send,layers,life,delay,arg,gap:[key,seconds],must}; seat = the person it belongs to. Crowded? Everything without must is dropped first. */
+function go(b,fn,o={}){if(!mix()||(!o.must&&live>46)||live>120)return null;if(o.gap){const t=now();if(t-(gaps[o.gap[0]]??-9)<o.gap[1])return null;gaps[o.gap[0]]=t}
+ try{const v=CVoice.make(b,o);fn(v,o.arg||{},o.x,o.y);return v}catch(e){console.warn('combat sound',e);return null}}
 const hush=v=>{if(v&&mx)v.g.gain.setTargetAtTime(0,mx.c.currentTime,.02)};
 // ---------------------------------------------------------------- the sounds
 const PENTA=[0,2,4,7,9,12,14,16,19,21,24],HEAVY={pistol:.45,smg:.4,rifle:.65,sniper:.9,shotgun:.95,heavy:1.15,staff:.6,melee:.6,thrown:.25};
@@ -142,71 +146,111 @@ export function surfaceAt(p,n){if(!p)return null;const x=n?.x||0,y=n?n.y:1,z=n?.
 const NEAR=[[0,0,0],[.5,0,0],[-.5,0,0],[0,0,.5],[0,0,-.5],[0,.6,0],[0,-.6,0]];
 bus.on('levelready',e=>scan(e.level));
 // ---------------------------------------------------------------- listeners
-const mine=a=>!!a&&a===G.me,weight=d=>HEAVY[d?.cls]??.5,isTick=k=>/burn|fire|frost|poison|tick|dot/.test(k||'');
+const who=a=>a?seatOf(a)||(a===G.me?G.seat||{i:0}:null):null,weight=d=>HEAVY[d?.cls]??.5,isTick=k=>/burn|fire|frost|poison|tick|dot/.test(k||'');
+/** What each person's ears remember: reload whoosh, the gun's answer, hit streak, shield streak, motor. */
+const mem=[],of=s=>mem[s.i]||={toss:null,mech:null,last:0,run:0,ring:0,ringT:0,motor:null},quiet=m=>{hush(m.toss);hush(m.mech);m.toss=m.mech=null};
 const chest=a=>({x:a.pos.x,y:a.pos.y+(a.height||1.6)*.6,z:a.pos.z});
 // One frame can bring eight pellets: gather them and play one sound with their total, right after the simulation step.
-let q=null;const later=()=>q||(queueMicrotask(flush),q={hits:new Map(),imp:new Map(),hurt:0,from:null});
-function flush(){const b=q;q=null;let best=null;for(const h of b.hits.values())if(!best||h.killed>best.killed||(h.killed===best.killed&&h.dmg>best.dmg))best=h;
- if(best)confirm(best);for(const i of b.imp.values())impact(i);
- if(b.hurt>.5)go('me',S.hurt,{arg:{dmg:b.hurt},pos:b.from,fall:.02,vol:.95,p:rand(.95,1.05),must:1,life:.7,gap:['hurt',.05]})}
-let lastHit=0,run=0;
-function confirm({v,dmg,head,killed}){const t=now();run=t-lastHit<.45?Math.min(run+.34,3):0;lastHit=t;if(!mix())return;                       // m: do not hollow out your own rocket's blast
- if(killed){carve(t-boomT<.15?.35:1);go('conf',S.kill,{arg:{head},vol:.8,must:1,life:.7});return}
- const m=t-boomT<.15?.3:1,low=v?1-clamp(v.hp/(v.maxHp||100),0,1):0,n=clamp(dmg/12,0,6)+low*2.2+run;                                      // harder hits, weaker targets and streaks all climb
- carve((head?1:.75)*m);go('conf',S.hit,{arg:{n,head,k:clamp(dmg/70,0,1)},vol:head?.82:.74,p:rand(.992,1.008),must:1,life:.5,gap:['hit',.028]})}
-function impact({e,n}){const own=mine(e.a),d=e.def,x=ear(e.pos);if(!own&&x.d>28)return;if(d?.proj?.explode&&!e.melee)return;                       // blasts speak for themselves
+let q=null;const later=()=>q||(queueMicrotask(flush),q={hits:new Map(),imp:new Map(),hurt:new Map()});
+function flush(){const b=q;q=null;for(const[s,m]of b.hits){let best=null;for(const h of m.values())if(!best||h.killed>best.killed||(h.killed===best.killed&&h.dmg>best.dmg))best=h;confirm(s,best)}
+ for(const i of b.imp.values())impact(i);
+ for(const[s,h]of b.hurt)if(h.dmg>.5)go('me',S.hurt,{seat:s,arg:{dmg:h.dmg},pos:h.from,fall:.02,vol:.95,p:rand(.95,1.05),must:1,life:.7,gap:['hurt'+s.i,.05]})}
+function confirm(s,{v,dmg,head,killed}){const t=now(),u=of(s);u.run=t-u.last<.45?Math.min(u.run+.34,3):0;u.last=t;if(!mix())return;                       // m: do not hollow out your own rocket's blast
+ if(killed){carve(t-boomT<.15?.35:1);go('conf',S.kill,{seat:s,arg:{head},vol:.8,must:1,life:.7});return}
+ const m=t-boomT<.15?.3:1,low=v?1-clamp(v.hp/(v.maxHp||100),0,1):0,n=clamp(dmg/12,0,6)+low*2.2+u.run;                                      // harder hits, weaker targets and streaks all climb
+ carve((head?1:.75)*m);go('conf',S.hit,{seat:s,arg:{n,head,k:clamp(dmg/70,0,1)},vol:head?.82:.74,p:rand(.992,1.008),must:1,life:.5,gap:['hit'+s.i,.028]})}
+function impact({e,n}){const own=!!who(e.a),d=e.def,x=ear(e.pos);if(!own&&x.d>28)return;if(d?.proj?.explode&&!e.melee)return;                       // blasts speak for themselves
  const k=clamp(((d?.damage||20)*Math.sqrt(n))/75,.12,1);go('world',S.impact,{pos:e.pos,arg:{mat:e.mat||e.surface||surfaceAt(e.pos,e.normal)||'stone',k},vol:own?.95:.5,layers:own?9:3,p:rand(.94,1.06),life:.6,gap:own?['imp',.04]:['impO',.08]});}
-/** Volume per gun, from rendering all 28 and measuring them: light and fast ones were lost, the ship's cannon drowned everything. */
-const LEVEL={PirateCannon:.74,Cluster:.9,Magnum:.92,Longshot:.86,Flamethrower:.8,GumballCannon:.95,RocketLauncher:1.12,BananaBlaster:1.05,PopcornSMG:1.5,Zapper:1.45,ThrowingKnives:1.5,Twins:1.3,Tripler:1.4,Minigun:1.2,AssaultRifle:1.1,StormStaff:1.4,FrostStaff:1.25,WarHammer:1.6,Spear:1.2,LaserKatana:1.2};
+/** Volume per gun, from rendering all 28 and measuring them: light and fast ones were lost, the ship's cannon drowned everything. Measured again with the slower rates of 1.3. */
+const LEVEL={PirateCannon:.74,Cluster:.9,Magnum:1.02,Longshot:1.02,Flamethrower:.8,GumballCannon:.95,RocketLauncher:1.12,BananaBlaster:1.05,PopcornSMG:1.5,Zapper:1.45,ThrowingKnives:1.95,Twins:1.3,Tripler:1.4,Minigun:1.4,AssaultRifle:1.1,StormStaff:1.9,FrostStaff:1.65,WarHammer:1.6,Spear:1.6,LaserKatana:1.5};
+// ---- What a gun does while you wait. T = seconds until it can fire again, w = weight. Every time below is a share of T, so upgrades that speed a gun up speed its hands up too.
+// The last click always falls at .88 T: after a few shots your finger knows it, and the wait has a rhythm instead of a hole.
+const clack=(v,d,f=1,g=1)=>v.noise({f:2500*f,q:2.4,t:.028,g:.4*g,delay:d}).tone({type:'square',f:290*f,f2:150*f,t:.045,g:.17*g,delay:d,lp:1700}).thump(.3*g,185*f,.07,d);      // two steel parts meet
+const tick=(v,d,f=1,g=1)=>v.noise({f:3300*f,q:5,t:.014,g:.34*g,delay:d}).tone({type:'triangle',f:1350*f,f2:980*f,t:.024,g:.11*g,delay:d});                                 // a small spring or pawl
+const slide=(v,d,t,f=1,g=1)=>v.noise({f:760*f,f2:1700*f,q:1.8,t,g:.17*g,delay:d,a:t*.4});                                                                                  // metal over metal
+const shell=(v,d,f=1)=>{let t=d;for(let i=0;i<3;i++){v.tone({f:(2150+i*170)*f,t:.05,g:.075-.02*i,delay:t}).noise({f:3000*f,q:3,t:.01,g:.12-.03*i,delay:t});t+=.085-.022*i}};   // an empty case skips over the floor
+const BREATH={
+ /** Six-shooter: the cylinder walks one chamber on, the hammer comes back in two clicks. */
+ cylinder(v,T){for(let i=0;i<3;i++)tick(v,T*(.5+i*.07),.8+.07*i,.75);tick(v,T*.76,.7,1);clack(v,T*.88,1.15,.7)},
+ /** Pump gun: its own pump is in its shot; this is the case on the floor and the lock dropping in. */
+ pump(v,T){shell(v,T*.62,.62);clack(v,T*.88,.8,.75)},
+ /** Bolt rifle: brass far away on stone, the barrel ticks as it cools, the bolt handle locks. */
+ bolt(v,T){shell(v,T*.6);tick(v,T*.72,1.5,.35);tick(v,T*.79,1.42,.25);clack(v,T*.88,.72,.95)},
+ /** Launchers and cannons: something heavy rolls into the breech and a big latch shuts. */
+ breech(v,T,w){slide(v,T*.52,T*.16,.55,1.5);v.thump(.42*w,118,.13,T*.68).noise({type:'lowpass',f:900,f2:260,t:.09,g:.34,delay:T*.68});tick(v,T*.79,.7,.7);clack(v,T*.88,.62,1.1)},
+ /** Drums of jars and gumballs: a ratchet that slows down and a soft wooden stop. */
+ drum(v,T){for(let i=0;i<5;i++)tick(v,T*(.5+.3*(i/5)**1.35),.62+.03*i,.6);v.tone({type:'triangle',f:330,f2:250,t:.07,g:.24,delay:T*.88}).noise({f:1300,q:1.6,t:.025,g:.32,delay:T*.88}).thump(.32,150,.08,T*.88)},
+ /** Staffs: the stone breathes in, two glass notes rise with it, a small bell says ready. */
+ gem(v,T,w,f=1){v.noise({f:380*f,f2:1900*f,q:1.6,t:T*.5,g:.15,delay:T*.36,a:T*.42}).tone({f:392*f,f2:523*f,t:T*.46,g:.06,delay:T*.38,a:T*.3}).tone({f:588*f,f2:784*f,t:T*.42,g:.04,delay:T*.42,a:T*.3}).tone({f:1046*f,t:.3,g:.13,delay:T*.88}).tone({f:1046*2.76*f,t:.09,g:.05,delay:T*.88}).noise({f:3400*f,q:3,t:.014,g:.2,delay:T*.88})},
+ /** Little toy guns: a spring runs home. */
+ spring(v,T){tick(v,T*.62,1.15,.7);tick(v,T*.86,.88,.95)},
+ /** Blades and hammers come back to the shoulder: cloth, a hand closing on the grip. w = weight. */
+ grip(v,T,w){v.noise({f:900,f2:430,q:1,t:.13,g:.2*w+.05,delay:T*.64,a:.05}).thump(.2+.34*w,lerp(190,115,clamp(w,0,1)),.08,T*.86).noise({f:1200,q:1.4,t:.022,g:.24,delay:T*.86})}};
+/** Who answers how. Not listed = by class. Colour of a gem: fire low, ice high. */
+const ANSWER={Magnum:'cylinder',PumpShotgun:'pump',Longshot:'bolt',GumballCannon:'drum',Sticky:'drum',Cluster:'drum',Ripper:'drum',Vortex:'gem'},BYCLASS={pistol:'spring',sniper:'bolt',shotgun:'pump',heavy:'breech',staff:'gem',melee:'grip',rifle:'spring',thrown:'grip'},GEM={FlameStaff:.75,FrostStaff:1.5,StormStaff:1.12,Vortex:.5};
+/** The long end of a slow shot: the bang rolls away and the ground keeps humming. Grows with the wait, so 60 a minute sounds twice as big as 300. */
+function tail(v,T,w){const t=clamp(T*.95,.2,1.15),g=clamp(T,.2,1)*(.45+.55*w);v.noise({type:'lowpass',f:1150,f2:110,t,g:.4*g,delay:.045,a:.03}).tone({f:lerp(96,58,clamp(w,0,1)),f2:33,t:t*.8,g:.42*g,delay:.03,a:.02})}
 const fired=new WeakMap();
-function gun(e,vol=1){const d=e.def,a=e.a;if(!d?.fire||!a)return;const own=mine(a),t=now();if(t-(fired.get(a)||-9)<(own?.03:.075))return;fired.set(a,t);const w=weight(d);vol*=LEVEL[d.id]||1;
- if(own){if(toss){hush(toss);toss=null}if(e.last||e.empower)go('own',S.charged,{vol:.75,must:1,life:.6});go('own',d.fire,{vol,p:rand(.975,1.025),send:.05+.16*w,must:1,life:1.8});return}
+function gun(e,vol=1){const d=e.def,a=e.a;if(!d?.fire||!a)return;const s=who(a),t=now();if(t-(fired.get(a)||-9)<(s?.03:.075))return;fired.set(a,t);const w=weight(d),T=clamp(a.stats?.interval||60/(d.rpm||300),.03,2),n=people();vol*=LEVEL[d.id]||1;
+ if(s){const m=of(s);quiet(m);if(e.last||e.empower)go('own',S.charged,{seat:s,vol:.75,must:1,life:.6});
+  go('own',d.fire,{seat:s,vol,p:rand(.975,1.025),send:.05+.16*w+(T>.3?.06:0),must:1,life:n>2&&T<.2?.7:1.8,layers:n>2&&T<.15?6:99});
+  if(T>.3&&d.cls!=='melee')go('own',tail,{seat:s,arg:T,x:w,vol:.8,send:.18,must:n<4,life:T+.6});
+  if(T>.19)m.mech=go('own',BREATH[ANSWER[d.id]||BYCLASS[d.cls]||'spring'],{seat:s,arg:T,x:w,y:GEM[d.id],vol:1.05,must:1,life:T+.6});return}
  const p=e.muzzle||e.pos||a.pos,x=ear(p);if(x.d>75)return;const near=x.d<14;if(!near&&live>30)return;                         // in a crowd the near guns win
- go('world',d.fire,{pos:p,vol:.78*vol,p:rand(.95,1.05),layers:near?6:x.d<32?4:2,send:near?0:.12+.1*w,life:1.4,delay:Math.min(x.d/340,.12)})}
+ go('world',d.fire,{pos:p,vol:.78*vol,p:rand(.95,1.05),layers:near?6:x.d<32?4:2,send:near?0:.12+.1*w,life:1.4,delay:Math.min(x.d/340,.12)});
+ if(T>.45&&x.d<9&&d.cls!=='melee')go('world',BREATH[ANSWER[d.id]||BYCLASS[d.cls]||'spring'],{pos:p,arg:T,x:w,y:GEM[d.id],vol:.6,layers:9,life:T+.5})}     // close by you hear a rival's hands too: now it's your turn
 bus.on('shot',e=>gun(e));
-bus.on('swing',e=>{const d=e.def,own=mine(e.a),w=d?.cls==='melee'?weight(d)+(d.melee?.style==='slam'?.4:0):.3;if(d?.cls==='melee')gun(e,.9);
- go(own?'own':'world',S.swing,{pos:own?null:e.a&&chest(e.a),arg:{w:clamp(w,0,1),style:d?.melee?.style},vol:own?.75:.5,p:rand(.94,1.06),life:.6,must:own});if(own&&toss){hush(toss);toss=null}});
-bus.on('hit',e=>{const own=mine(e.a)&&!mine(e.v),b=later();
- if(isTick(e.kind)){if(!e.killed){const near=e.v?.pos&&(mine(e.v)?null:chest(e.v)),frost=/frost/.test(e.kind);if(!frost)go(mine(e.v)?'me':'world',/poison/.test(e.kind)?S.poison:S.sizzle,{pos:near,vol:.7,life:.5,gap:['dot'+(e.v?.id||''),.16]});return}}
- if(own){const h=b.hits.get(e.v)||{v:e.v,dmg:0,head:false,killed:false};h.dmg+=e.dmg||0;h.head||=!!e.head;h.killed||=!!e.killed;b.hits.set(e.v,h)}
- if(e.melee||e.kind==='melee'){const w=e.def?.cls==='melee'?weight(e.def)+(e.def.melee?.style==='slam'?.4:0):.3;go(own?'own':'world',S.thwack,{pos:own?null:e.pos,arg:{w:clamp(w,0,1),head:e.head},vol:own?.95:.7,send:.1,must:own,life:.7,gap:own?['thw',.04]:null})}
- if(mine(e.v)){b.hurt+=e.dmg||0;b.from=side(e)}});
+bus.on('swing',e=>{const d=e.def,s=who(e.a),own=!!s,w=d?.cls==='melee'?weight(d)+(d.melee?.style==='slam'?.4:0):.3;if(own)quiet(of(s));if(d?.cls==='melee')gun(e,.9);
+ go(own?'own':'world',S.swing,{seat:s,pos:own?null:e.a&&chest(e.a),arg:{w:clamp(w,0,1),style:d?.melee?.style},vol:own?.75:.5,p:rand(.94,1.06),life:.6,must:own})});
+bus.on('hit',e=>{const s=e.a!==e.v?who(e.a):null,vs=who(e.v),own=!!s,b=later();
+ if(isTick(e.kind)){if(!e.killed){const near=e.v?.pos&&(vs?null:chest(e.v)),frost=/frost/.test(e.kind);if(!frost)go(vs?'me':'world',/poison/.test(e.kind)?S.poison:S.sizzle,{seat:vs,pos:near,vol:.7,life:.5,gap:['dot'+(e.v?.id||''),.16]});return}}
+ if(own){let m=b.hits.get(s);if(!m)b.hits.set(s,m=new Map());const h=m.get(e.v)||{v:e.v,dmg:0,head:false,killed:false};h.dmg+=e.dmg||0;h.head||=!!e.head;h.killed||=!!e.killed;m.set(e.v,h)}
+ if(e.melee||e.kind==='melee'){const w=e.def?.cls==='melee'?weight(e.def)+(e.def.melee?.style==='slam'?.4:0):.3;go(own?'own':'world',S.thwack,{seat:s,pos:own?null:e.pos,arg:{w:clamp(w,0,1),head:e.head},vol:own?.95:.7,send:.1,must:own,life:.7,gap:own?['thw'+s.i,.04]:null})}
+ if(vs){const h=b.hurt.get(vs)||{dmg:0,from:null};h.dmg+=e.dmg||0;h.from=side(e,vs);b.hurt.set(vs,h)}});
 /** Where the pain came from, moved to arm's length so the pan is clear however far the shooter is. */
-function side(e){const v=e.v,s=e.a&&e.a!==v&&e.kind!=='explode'?e.a.pos:null,x=s?s.x-v.pos.x:-(e.dir?.x||0),z=s?s.z-v.pos.z:-(e.dir?.z||0),l=Math.hypot(x,z),c=G.camera?.position||v.pos;return l<.05?null:{x:c.x+x/l*2,y:c.y,z:c.z+z/l*2}}
-bus.on('ko',e=>{const p=e.pos||(e.v&&chest(e.v)),own=mine(e.a)&&!mine(e.v),frozen=e.v?.status?.frost>.3;
- if(mine(e.v)){muffled=false;hush(toss);toss=null;go('me',S.death,{vol:.95,must:1,life:1.4});duck(.35,.7);return}
- go(own?'own':'world',S.ko,{pos:own?null:p,arg:{big:own?1:.8},vol:own?.85:.75,delay:own?.012:0,p:rand(.94,1.07),send:.2,must:own,life:1.1});if(own)duck(.6,.25);
+function side(e,vs){const v=e.v,s=e.a&&e.a!==v&&e.kind!=='explode'?e.a.pos:null,x=s?s.x-v.pos.x:-(e.dir?.x||0),z=s?s.z-v.pos.z:-(e.dir?.z||0),l=Math.hypot(x,z),c=vs.camera?.position||v.pos;return l<.05?null:{x:c.x+x/l*2,y:c.y,z:c.z+z/l*2}}
+bus.on('ko',e=>{const p=e.pos||(e.v&&chest(e.v)),s=e.a!==e.v?who(e.a):null,vs=who(e.v),own=!!s,frozen=e.v?.status?.frost>.3,alone=people()<2;
+ if(vs){if(alone)muffled=false;quiet(of(vs));go('me',S.death,{seat:vs,vol:.95,must:1,life:1.4});duck(alone?.35:.7,alone?.7:.4);return}
+ go(own?'own':'world',S.ko,{seat:s,pos:own?null:p,arg:{big:own?1:.8},vol:own?.85:.75,delay:own?.012:0,p:rand(.94,1.07),send:.2,must:own,life:1.1});if(own)duck(alone?.6:.8,.25);
  if(frozen)go('world',S.shatter,{pos:p,vol:.8,life:.9})});
 bus.on('explode',e=>{const r=e.r||3,x=ear(e.pos),near=clamp(1-x.d/28,0,1),P=e.def?.proj||{},el=P.pull?'void':P.frost?'frost':P.burn||P.kind==='flame'?'fire':P.sticky?'goo':null;if(!mix())return;if(e.wave){go('world',S.wave,{pos:e.pos,fall:.05,vol:.9,send:.2,life:1.2,must:1,gap:['wave',.05]});return}if(r>2&&x.d<30)boomT=now();
  const v=go('world',S.boom,{pos:e.pos,arg:{r,near,el},fall:.055/clamp(r/4,.6,1.8),vol:clamp(.62+r*.07,.65,1.15),p:rand(.93,1.07),send:.22+.05*r*(1-near*.5),must:r>2.5,life:2.8,delay:Math.min(x.d/340,.16),gap:['boom'+(r>2.5?'':'s'),r>2.5?.035:.06]});
  if(v&&r>2.5&&x.d<r*2.2){const k=clamp(1-x.d/(r*2.2),0,1);duck(1-.65*k,.35);if(k>.35)shock(k*clamp(r/6,.3,1))}});
 bus.on('impact',e=>{if(!e.pos)return;const m=later().imp,i=m.get(e.a);if(i)i.n++;else m.set(e.a,{e,n:1})});
 bus.on('bounce',e=>{if(e.pos&&ear(e.pos).d<30)go('world',S.bounce,{pos:e.pos,arg:{k:clamp((e.def?.damage||20)/80,0,1)},vol:.75,p:rand(.92,1.1),life:.5,gap:['bnc',.045]})});
-// a shot that passes close to your head
-bus.on('tracer',e=>{const c=G.camera?.position;if(!c||mine(e.a)||!e.from||!e.to||e.chain)return;const f=e.from,x=e.to.x-f.x,y=e.to.y-f.y,z=e.to.z-f.z,L=x*x+y*y+z*z,t=L?((c.x-f.x)*x+(c.y-f.y)*y+(c.z-f.z)*z)/L:0;if(t<=.05||t>=.98)return;
- const p={x:f.x+x*t,y:f.y+y*t,z:f.z+z*t};if(Math.hypot(p.x-c.x,p.y-c.y,p.z-c.z)<2.2)go('world',S.whizz,{pos:p,vol:.8,p:rand(.85,1.2),life:.4,gap:['whz',.09]})});
-let toss=null;
-bus.on('reload',e=>{const d=e.a?.weapon?.def,t=e.time||d?.reload||1,w=weight(d);if(mine(e.a)){toss=go('own',S.whoosh,{arg:{t,w},vol:1.7,life:t+.4,must:1});if(d?.reloadSound){const r=go('own',d.reloadSound,{vol:.8,life:t+1,must:1}),a=toss;toss={g:{gain:{setTargetAtTime:(...k)=>{a?.g.gain.setTargetAtTime(...k);r?.g.gain.setTargetAtTime(...k)}}}}}}
+// a shot that passes close to somebody's head (not the shooter's own)
+bus.on('tracer',e=>{if(!e.from||!e.to||e.chain)return;const f=e.from,x=e.to.x-f.x,y=e.to.y-f.y,z=e.to.z-f.z,L=x*x+y*y+z*z;if(!L)return;let best=2.2,bp=null;
+ for(let i=0;i<people();i++){const c=earAt(i);if(c.seat?c.seat.actor===e.a:who(e.a))continue;const t=((c.x-f.x)*x+(c.y-f.y)*y+(c.z-f.z)*z)/L;if(t<=.05||t>=.98)continue;const px=f.x+x*t,py=f.y+y*t,pz=f.z+z*t,d=Math.hypot(px-c.x,py-c.y,pz-c.z);if(d<best){best=d;bp={x:px,y:py,z:pz}}}
+ if(bp)go('world',S.whizz,{pos:bp,vol:.8,p:rand(.85,1.2),life:.4,gap:['whz',.09]})});
+bus.on('reload',e=>{const d=e.a?.weapon?.def,t=e.time||d?.reload||1,w=weight(d),s=who(e.a);if(s){const m=of(s);quiet(m);m.toss=go('own',S.whoosh,{seat:s,arg:{t,w},vol:1.7,life:t+.4,must:1});if(d?.reloadSound)m.mech=go('own',d.reloadSound,{seat:s,vol:.8,life:t+1,must:1})}
  else if(e.a&&ear(e.a.pos).d<9)go('world',S.whoosh,{pos:chest(e.a),arg:{t,w},vol:.45,life:t+.4})});
 bus.on('finalko',()=>{go('me',S.final,{vol:.75,send:.4,must:1,life:2.6});duck(.2,1.6)});
-bus.on('reloaded',e=>{const w=weight(e.a?.weapon?.def);if(mine(e.a)){hush(toss);toss=null;go('own',S.catch,{arg:{w},vol:e.instant?.6:.85,must:1,life:.7})}else if(e.a&&ear(e.a.pos).d<9)go('world',S.catch,{pos:chest(e.a),arg:{w},vol:.5,layers:4,life:.7})});
-bus.on('dry',e=>{if(mine(e.a))go('own',S.dry,{vol:1.2,must:1,life:.3,gap:['dry',.16]})});
-bus.on('equip',e=>{if(!mine(e.a))return;hush(toss);toss=null;if(G.phase==='play'||G.phase==='countdown')go('own',S.equip,{arg:{cls:e.def?.cls,w:weight(e.def)},vol:.7,p:rand(.97,1.03),must:1,life:.8,gap:['eq',.06]})});
-const up=new Map();let ring=0,ringT=0;
-bus.on('shield',e=>{const own=mine(e.a),o={pos:own?null:e.a&&chest(e.a),vol:own?.7:.5,life:.8,must:own},b=own?'own':'world';if(e.on){up.set(e.a,1);go(b,S.shieldUp,o)}else if(up.delete(e.a)&&e.a?.alive)go(b,e.broken?S.shatter:S.shieldDown,o)});
-bus.on('block',e=>{const own=mine(e.a),t=now(),pos=own?null:e.pos||(e.a&&chest(e.a));if(e.bubble){go(own?'me':'world',S.bubble,{pos,vol:.85,must:own,life:.5});return}
- if(e.protect){if(own||mine(e.by)||ear(pos).d<12)go(mine(e.by)?'conf':'world',S.dud,{pos,vol:mine(e.by)?1.5:.7,life:.3,gap:['dud',.07]});return}
- if(e.guard||e.parry){go(own?'conf':'world',S.clang,{pos,arg:{k:.6},vol:own?.7:.6,p:rand(.95,1.06),send:.12,must:own,life:.7,gap:['clg'+own,.05]});if(own)carve(.6);return}
- if(own){ring=t-ringT<1.2?ring+1:0;ringT=t}go(own?'conf':'world',S.block,{pos,arg:{n:own?ring:2,k:clamp((e.dmg||30)/80,0,1)},vol:own?.62:.6,send:.15,must:own,life:1,gap:['blk'+own,.045]});if(own)carve(.6);else if(mine(e.by))go('conf',S.block,{arg:{n:0,k:.2},vol:.26,life:.8,gap:['blkBy',.08]})});
+bus.on('reloaded',e=>{const w=weight(e.a?.weapon?.def),s=who(e.a);if(s){quiet(of(s));go('own',S.catch,{seat:s,arg:{w},vol:e.instant?.6:.85,must:1,life:.7})}else if(e.a&&ear(e.a.pos).d<9)go('world',S.catch,{pos:chest(e.a),arg:{w},vol:.5,layers:4,life:.7})});
+bus.on('dry',e=>{const s=who(e.a);if(s)go('own',S.dry,{seat:s,vol:1.2,must:1,life:.3,gap:['dry'+s.i,.16]})});
+bus.on('equip',e=>{const s=who(e.a);if(!s)return;quiet(of(s));if(G.phase==='play'||G.phase==='countdown')go('own',S.equip,{seat:s,arg:{cls:e.def?.cls,w:weight(e.def)},vol:.7,p:rand(.97,1.03),must:1,life:.8,gap:['eq'+s.i,.06]})});
+const up=new Map();
+bus.on('shield',e=>{const s=who(e.a),own=!!s,o={seat:s,pos:own?null:e.a&&chest(e.a),vol:own?.7:.5,life:.8,must:own},b=own?'own':'world';if(e.on){up.set(e.a,1);go(b,S.shieldUp,o)}else if(up.delete(e.a)&&e.a?.alive)go(b,e.broken?S.shatter:S.shieldDown,o)});
+bus.on('block',e=>{const s=who(e.a),by=who(e.by),own=!!s,t=now(),pos=own?null:e.pos||(e.a&&chest(e.a)),id=own?s.i:'';if(e.bubble){go(own?'me':'world',S.bubble,{seat:s,pos,vol:.85,must:own,life:.5});return}
+ if(e.protect){if(own||by||ear(pos).d<12)go(by?'conf':'world',S.dud,{seat:by||s,pos:by?null:pos,vol:by?1.1:.7,life:.3,gap:['dud',.07]});return}
+ if(e.guard||e.parry){go(own?'conf':'world',S.clang,{seat:s,pos,arg:{k:.6},vol:own?.7:.6,p:rand(.95,1.06),send:.12,must:own,life:.7,gap:['clg'+id,.05]});if(own)carve(.6);return}
+ let n=2;if(own){const u=of(s);n=u.ring=t-u.ringT<1.2?u.ring+1:0;u.ringT=t}go(own?'conf':'world',S.block,{seat:s,pos,arg:{n,k:clamp((e.dmg||30)/80,0,1)},vol:own?.62:.6,send:.15,must:own,life:1,gap:['blk'+id,.045]});if(own)carve(.6);else if(by)go('conf',S.block,{seat:by,arg:{n:0,k:.2},vol:.26,life:.8,gap:['blkBy'+by.i,.08]})});
 // ---------------------------------------------------------------- things with no event: heartbeat, catching fire, freezing, motor whir
-let beat=0,motor=null;const was=new WeakMap();
-function whir(sp){const c=mx.c;if(!motor){if(sp<.02)return;const g=c.createGain(),lp=c.createBiquadFilter(),o=c.createOscillator(),o2=c.createOscillator();o.type='sawtooth';o2.type='triangle';lp.type='lowpass';lp.Q.value=2;g.gain.value=0;o.connect(lp);o2.connect(lp);lp.connect(g);g.connect(mx.own);o.start();o2.start();motor={g,lp,o,o2,idle:0}}
- const n=c.currentTime,m=motor;m.g.gain.setTargetAtTime(sp*.15,n,.05);m.o.frequency.setTargetAtTime(48+sp*125,n,.07);m.o2.frequency.setTargetAtTime(150+sp*395,n,.07);m.lp.frequency.setTargetAtTime(300+sp*1100,n,.07);
- m.idle=sp<.02?m.idle+1:0;if(m.idle>8){m.o.stop();m.o2.stop();m.g.disconnect();motor=null}}
+let beat=0;const was=new WeakMap();
+/** The minigun's motor, one per person. sp = how fast it turns, 0..1. */
+function whir(s,sp){const u=of(s),c=mx.c;let m=u.motor;if(!m){if(sp<.02)return;const g=c.createGain(),lp=c.createBiquadFilter(),o=c.createOscillator(),o2=c.createOscillator(),p=c.createStereoPanner();o.type='sawtooth';o2.type='triangle';lp.type='lowpass';lp.Q.value=2;g.gain.value=0;o.connect(lp);o2.connect(lp);lp.connect(g);g.connect(p);p.connect(mx.own);o.start();o2.start();m=u.motor={g,lp,o,o2,p,idle:0}}
+ const n=c.currentTime;m.p.pan.value=seatPan(s);m.g.gain.setTargetAtTime(sp*.15*share(),n,.05);m.o.frequency.setTargetAtTime(48+sp*125,n,.07);m.o2.frequency.setTargetAtTime(150+sp*395,n,.07);m.lp.frequency.setTargetAtTime(300+sp*1100,n,.07);
+ m.idle=sp<.02?m.idle+1:0;if(m.idle>8){m.o.stop();m.o2.stop();m.p.disconnect();u.motor=null}}
 /** Runs 12 times a second by itself; also exported so a test can step it. */
-export function pulse(){if(!mix())return;const me=G.me,on=G.phase==='play'&&!G.paused;whir(on&&me?.alive&&me.weapon?.def?.spinup?me.weapon.spin||0:0);if(!on)return;const t=now();
- for(const a of G.actors){const s=a.status;if(!s)continue;let w=was.get(a);if(!w)was.set(a,w={b:false,f:false});const b=a.alive&&s.burn>0,f=a.alive&&s.frost>.05,o={pos:mine(a)?null:chest(a),vol:mine(a)?.75:.65,life:1.1,must:mine(a),gap:['st'+a.id,.05]},c=mine(a)?'me':'world';
+export function pulse(){if(!mix())return;const on=G.phase==='play'&&!G.paused,alone=G.seats.length<2;let weak=null,hp=.3;
+ for(const s of G.seats){const a=s.actor;whir(s,on&&a?.alive&&a.weapon?.def?.spinup?a.weapon.spin||0:0);const h=on&&a?.alive?a.hp/(a.maxHp||100):1;if(h<hp){hp=h;weak=s}}
+ if(!on)return;const t=now();
+ for(const a of G.actors){const s=a.status;if(!s)continue;let w=was.get(a);if(!w)was.set(a,w={b:false,f:false});const b=a.alive&&s.burn>0,f=a.alive&&s.frost>.05;if(b===w.b&&f===w.f)continue;
+  const p=who(a),o={seat:p,pos:p?null:chest(a),vol:p?.75:.65,life:1.1,must:!!p,gap:['st'+a.id,.05]},c=p?'me':'world';
   if(b&&!w.b)go(c,S.ignite,o);if(f&&!w.f)go(c,S.freeze,o);else if(w.f&&!f&&a.alive)go(c,S.shatter,{...o,arg:{k:.45}});w.b=b;w.f=f}
- const hp=me?.alive?me.hp/(me.maxHp||100):1,low=hp<.3;if(low!==muffled){muffled=low;mx.worldL.frequency.setTargetAtTime(low?4200:18000,mx.c.currentTime,.25)}
- if(low&&t>beat){beat=t+lerp(.56,.95,hp/.3);go('me',S.heart,{arg:{k:lerp(1,.65,hp/.3)},vol:.42,must:1,life:.6})}}
+ const low=!!weak&&alone;if(low!==muffled){muffled=low;mx.worldL.frequency.setTargetAtTime(low?4200:18000,mx.c.currentTime,.25)}    // alone: low health dulls the world. Together: never, the others are fine
+ if(weak&&t>beat){beat=t+lerp(.56,.95,hp/.3)*(alone?1:1.25);go('me',S.heart,{seat:weak,arg:{k:lerp(1,.65,hp/.3)},vol:alone?.42:.36,must:1,life:.6})}}   // one heart at a time, the weakest one: six would be a drum roll
 if(typeof window!=='undefined')setInterval(pulse,80);
+// ---------------------------------------------------------------- a clean place for crowds (zombies)
+/** Sounds of a horde, in their own file (js/sfx/zombies.js): horde(v=>v.tone({…}).noise({…}),{pos,vol,p,life,send,gap:['groan',.12]}).
+ *  Placed at the nearest person, at most 14 at once so guns and hits always have room, and hits carve through them. near = nothing beyond that many metres. */
+export function horde(fn,o={}){if(!o.pos||mob>=14||ear(o.pos).d>(o.near||34))return null;return go('horde',fn,{layers:6,life:1.2,...o})}

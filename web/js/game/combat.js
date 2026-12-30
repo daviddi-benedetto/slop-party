@@ -10,8 +10,9 @@ const V=()=>new Vector3(),UP=new Vector3(0,1,0);
 const eye=V(),aim=V(),dir=V(),muz=V(),t1=V(),t2=V(),t3=V(),ax=V(),ay=V(),org=V(),end=V(),chest=V(),push=V(),hp0=V(),hp1=V();   // scratch
 const KNOCK=3.5,LEAP=9,SHIELD_COS=Math.cos(75*DEG),GUARD_COS=Math.cos(60*DEG);
 const SOFT=new Set(['burn','poison','thorns']);               // no shove, not blockable, sets nothing else off
-import {seatOf} from './seats.js';
+import {seatOf} from './seats.js';import {scale,spare} from './fair.js';
 let viewMuzzle=null;import('./viewmodel.js').then(m=>viewMuzzle=m.muzzleWorld||null).catch(()=>{});
+const RUSH=1.35;                                             // all fire-rate cards and Adrenaline together: this much faster at most, what is left over becomes damage
 const BUFFER=.2;                                              // a press this early (s) still counts
 const later=[];const after=(t,fn)=>later.push({t,fn});        // rare delayed things (echo shield, chain-reaction blasts)
 
@@ -81,11 +82,11 @@ export function damage(v,amount,o={}){
   if(g===2){caught(v,a,pos,true);amount*=.25}
   if(v.status.bubble>0){v.status.bubble=0;v.status.bubbleT=0;v.protect=Math.max(v.protect,.12);blockFx(v,a,pos,{bubble:true});return 0}
   if(a&&as?.giantSlayer&&!self&&isLeader(v))amount*=1+as.giantSlayer}
- amount*=(s.taken??1)*(v.isMe&&a?.bot?.t?.dmg||1);                                  // Easy bots hit you softer, Brutal ones harder
+ amount*=(s.taken??1)*scale(a,v);amount=spare(v,amount,o);      // fair.js: how hard rivals may hit people, and no knockout out of nowhere
  let killed=amount>=v.hp;
  if(killed&&endless(v)){amount=Math.max(0,v.hp-1);killed=false}                   // Practice: you never go down
  else if(killed&&v.status.winds>0){v.status.winds--;amount=Math.max(0,v.hp-1);killed=false;v.protect=Math.max(v.protect,.8);v.status.burn=v.status.poison=0;
-  if(v.isMe)bus.emit('notice',{text:'Second wind',sub:'Still standing',color:'#ffb52e'});bus.emit('heal',{a:v,amount:1,wind:true})}
+  if(v.isMe)bus.emit('notice',{a:v,text:'Second wind',sub:'Still standing',color:'#ffb52e'});bus.emit('heal',{a:v,amount:1,wind:true})}
  v.hp-=amount;v.hurtT=G.time;if(a&&!self){v.lastHitBy=a;v.lastHitT=G.time}
  if(!soft){const w=o.knock??1,big=amount>=38||w>=1.5||o.throwBy>5;
   if(o.throwBy||o.up)shove(v,d,o.throwBy||0,o.up||0);else shove(v,d,w*KNOCK);
@@ -266,11 +267,14 @@ export function giveWeapon(a,id){const def=typeof id==='string'?WEAPONS[id]:id;i
  w.def=def;refreshStats(a);Object.assign(w,{ammo:a.stats.mag,reload:-1,cool:0,spin:0,fireT:0,equip:0,bloom:0,shots:0,burstLeft:0,buf:0});a.guard=false;if(a.melee.def)a.melee.t=-1;
  bus.emit('equip',{a,def});return true}
 function startReload(a){const w=a.weapon,s=a.stats;if(w.reload>=0||s.melee||w.ammo>=s.mag&&!endless(a))return;w.reload=0;w.burstLeft=0;bus.emit('reload',{a,time:s.reload})}
+/** Seconds between two shots (or swings), and the damage that makes up for rate cards beyond the limit. base = rpm of the bare weapon. */
+const beat=(s,iv,rpm,h=1)=>Math.max(iv/h,60/rpm/RUSH),surplus=(iv,rpm)=>Math.max(1,60/rpm/RUSH/iv);
+const KNIFE=120;                                                 // the pocket knife: swings a minute
 /** One pull of the trigger. */
 function fireShot(a,def,s){const w=a.weapon,free=endless(a);
  const last=s.overcharge>0&&(free?(w.shots+1)%s.mag===0:w.ammo===1),empower=!!a.status.empower;a.status.empower=false;
  eyePos(a,eye);lookDir(a,aim);muzzle(a,muz);
- const o=eye.clone(),d0=aim.clone(),from=muz.clone(),dmg=s.damage*damageMult(a,null,{last,empower}),kind=def.proj?.kind||'hitscan',cone=spreadOf(a)*DEG;
+ const o=eye.clone(),d0=aim.clone(),from=muz.clone(),dmg=s.damage*surplus(s.interval,def.rpm||300)*damageMult(a,null,{last,empower}),kind=def.proj?.kind||'hitscan',cone=spreadOf(a)*DEG;
  w.shots++;w.fireT=1;if(!free)w.ammo--;a.protect=0;                                // shooting ends spawn protection
  bus.emit('shot',{a,def,pos:o,dir:d0,muzzle:from,last,empower});
  if(kind==='flame')flame(a,def,s,dmg);
@@ -281,15 +285,15 @@ function fireShot(a,def,s){const w=a.weapon,free=endless(a);
    if(kind==='hitscan'&&!s.physical)ray(a,def,s,o,d,dmg,from);else launch(a,def,s,o,d,dmg,from)}}
  w.bloom=Math.min(1.6,w.bloom+clamp(s.interval*1.6,.1,.5)*(1-.5*a.ads))}
 function stepGun(a,def,s,dt){const w=a.weapon,I=a.intent;
- if(a.bot&&!s.auto&&w.reload<0){w.tap=(w.tap||0)-dt;if(I.fireHeld&&!I.fire&&w.tap<=0&&w.cool<=.03){I.fire=true;w.tap=rand(.13,.26)}}   // bots have fingers too: one press per shot, five or six a second at best
- const hold=!!s.auto&&!!(I.fireHeld||I.fire);                                    // only automatic weapons listen to a held trigger
+ if(a.bot&&!def.auto&&w.reload<0){w.tap=(w.tap||0)-dt;if(I.fireHeld&&!I.fire&&w.tap<=0&&w.cool<=.03){I.fire=true;w.tap=rand(.13,.26)}}   // bots have fingers too: one press per shot, five or six a second at best
+ const hold=!!def.auto&&!!(I.fireHeld||I.fire);                                  // ONE PULL, ONE SHOT: only a weapon that is automatic by itself listens to a held trigger, no card changes that
  w.cool-=dt;w.fireT=Math.max(0,w.fireT-dt/.15);w.bloom=damp(w.bloom,0,w.cool>-.05?2.5:9,dt);if(w.equip<1)w.equip=Math.min(1,w.equip+dt/Math.max(.05,def.equip||.25));
  if(I.fire){w.buf=BUFFER;I.fire=false;if(w.reload>=0){if(w.ammo>0&&!a.bot&&w.reload<.8)w.reload=-1;else if(w.ammo<=0)bus.emit('dry',{a})}}else w.buf=Math.max(0,(w.buf||0)-dt);   // a fresh press cuts a reload short
  if(I.reload){I.reload=false;startReload(a)}
  if(w.reload>=0){w.reload+=dt/s.reload;if(w.reload>=1){w.reload=-1;w.ammo=s.mag;bus.emit('reloaded',{a})}}
  const free=w.reload<0&&w.equip>=.85&&a.melee.t<0&&playing()&&!(a.stagger>0&&a.bot),want=free&&(hold||w.buf>0||w.burstLeft>0);
  if(s.spinup>0){w.spin=clamp(w.spin+(want||a.ads>.5&&free?dt/s.spinup:-dt/.7),0,1)}else w.spin=damp(w.spin,want?1:0,want?16:7,dt);
- if(want&&(s.spinup<=0||w.spin>=1)){const step=s.interval/haste(a);
+ if(want&&(s.spinup<=0||w.spin>=1)){const step=beat(s,s.interval,def.rpm||300,haste(a));
   for(let n=0;w.cool<=0&&n<4&&(w.ammo>0||endless(a));n++){
    if(!(w.burstLeft>0))w.burstLeft=s.burst;
    if(w.cool<-dt)w.cool=0;                                                        // idle time is not saved up
@@ -300,7 +304,7 @@ function stepGun(a,def,s,dt){const w=a.weapon,I=a.intent;
 // ---------------------------------------------------------------- knife and blades
 const HIT_AT={slash:.3,stab:.3,slam:.45};
 function swing(a,def,s){const m=a.melee,q=def?.melee;if(m.t>=0)return;
- m.side=G.time-(m.endT??-9)<.6?-(m.side||1):1;m.t=0;m.hit=false;m.def=def||null;m.dur=Math.max(.12,(def||!s.melee?s.meleeCd:.5)/haste(a));m.cd=m.dur;m.lunge=0;a.protect=0;
+ m.side=G.time-(m.endT??-9)<.6?-(m.side||1):1;m.t=0;m.hit=false;m.def=def||null;m.dur=beat(s,def||!s.melee?s.meleeCd:60/KNIFE,def?.rpm||KNIFE,haste(a));m.cd=m.dur;m.lunge=0;a.protect=0;
  if(!def)a.weapon.burstLeft=0;else{a.weapon.shots++;a.weapon.fireT=1}
  if(a.weapon.reload>=0&&!def)a.weapon.reload=Math.min(a.weapon.reload,.75);
  bus.emit('swing',{a,def:def||null,side:m.side});
@@ -314,8 +318,8 @@ function swing(a,def,s){const m=a.melee,q=def?.melee;if(m.t>=0)return;
 function stepMelee(a,def,s,dt){const m=a.melee,I=a.intent;m.cd=Math.max(0,m.cd-dt);
  if(I.melee){I.melee=false;m.buf=.18}else m.buf=Math.max(0,(m.buf||0)-dt);
  const ok=m.t<0&&playing()&&!(a.stagger>0&&a.bot);
- if(I.fire&&s.melee)m.buf=BUFFER;
- if(ok&&s.melee&&a.weapon.equip>=.85&&((s.auto||a.bot)&&I.fireHeld||m.buf>0)){I.fire=false;m.buf=0;swing(a,def,s)}
+ if(I.fire&&s.melee){I.fire=false;m.buf=BUFFER}                                    // one pull, one swing
+ if(ok&&s.melee&&a.weapon.equip>=.85&&(a.bot&&I.fireHeld||m.buf>0)){m.buf=0;swing(a,def,s)}
  else if(ok&&m.buf>0&&!s.melee){m.buf=0;swing(a,null,s)}
  if(m.t<0)return;
  if(m.lunge>0){m.lunge-=dt;const gap=m.stop?.alive?Math.hypot(m.stop.pos.x-a.pos.x,m.stop.pos.z-a.pos.z)-.95:99,near=gap<.1,go=m.lunge>0&&!near?Math.min(m.speed,Math.max(5,gap/dt)):Math.max(m.keep,near?4:5),now=a.vel.x*m.dir.x+a.vel.z*m.dir.z;
@@ -331,7 +335,7 @@ function parry(a,r,cos){eyePos(a,eye);lookDir(a,aim);for(const p of projectiles)
 /** The moment the blade lands. */
 function cut(a,def,s){eyePos(a,eye);lookDir(a,aim);const o=eye.clone(),d=aim.clone(),q=def?.melee,knife=!def,style=q?.style||'slash';
  const reach=knife&&s.melee?1.9:s.meleeReach,half=(knife?45:(q?.arc||70)/2)*DEG,empower=!!a.status.empower;a.status.empower=false;
- const dmg=(knife&&s.melee?55:s.meleeDamage)*damageMult(a,null,{empower}),kn=knife?1:s.knock,F=s.meleeKnock;let any=null,near=1e9;
+ const dmg=(knife&&s.melee?55:s.meleeDamage*surplus(s.meleeCd,def?.rpm||KNIFE))*damageMult(a,null,{empower}),kn=knife?1:s.knock,F=s.meleeKnock;let any=null,near=1e9;
  for(const v of G.actors.slice()){if(!v.alive||v===a)continue;const c=V().set(v.pos.x,clamp(o.y+d.y*1.2,v.pos.y+.25,v.pos.y+v.height*.9),v.pos.z),to=c.clone().sub(o),dist=to.length();if(dist-v.radius>reach)continue;
   const an=Math.acos(clamp(to.dot(d)/Math.max(dist,.01),-1,1))-Math.asin(clamp(v.radius/Math.max(dist,v.radius),0,1));if(an>half&&dist>v.radius+.5)continue;if(!los(o,c))continue;
   const flat=to.clone().setY(0).normalize();if(!flat.lengthSq())flat.set(d.x,0,d.z).normalize();

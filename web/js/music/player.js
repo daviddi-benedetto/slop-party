@@ -1,5 +1,6 @@
 // The four songs of the Unreal game (Kevin MacLeod, CC BY 4.0; credits in Settings). start('menu' | 'match'), next().
 // Two <audio> decks stream the files (a song is never decoded as a whole): deck -> fade -> [soft low-pass -> level] -> music bus.
+// With several people at the screen it only goes dull when all of them are down or choosing cards; one person's bad luck is not everybody's.
 // The music listens to the match: muffled behind the loading door and the countdown, wide open on FIGHT, dull while you are down or paused, lower under the cards.
 import {bus} from '../util.js';import {actx,musicBus,startAudio,volumes} from '../audio.js';import {G} from '../game/state.js';
 
@@ -37,7 +38,8 @@ function turn(){const d=spare(),o=cur;if(d.stop){clearTimeout(d.stop);d.stop=0;i
 // ---------------------------------------------------------------- what the match does to it: [name, cutoff Hz, level, seconds to get there]
 function mood(){const p=G.phase;if(document.hidden)return['away',20000,0,.3];if(p==='menu')return['menu',20000,1,.25];if(G.paused)return['pause',620,.6,.1];
  if(p==='loading')return['door',1500,.75,.3];if(p==='countdown')return['ready',900,.8,.12];if(p==='over')return['over',20000,.8,.3];
- if(G.draft)return['cards',850,.5,.15];if(G.me&&!G.me.alive)return['down',700,.8,.07];return G.match?.point?['point',20000,1.18,.05]:['fight',20000,1,.05]}
+ const n=G.seats?.length||1;if(n>1){if(G.seats.every(s=>s.busy||(s.actor&&!s.actor.alive)))return['down',900,.8,.1]}
+ else if(G.draft)return['cards',850,.5,.15];else if(G.me&&!G.me.alive)return['down',700,.8,.07];return G.match?.point?['point',20000,1.18,.05]:['fight',20000,1,.05]}
 const silent=()=>volumes.music*volumes.master<=0;
 let quiet=0;
 function tick(){if(!want||!actx()||!build())return;const m=mood();if(m[0]!==feel){feel=m[0];ramp(lp.frequency,m[1],m[3]);ramp(out.gain,m[2]*LEVEL,m[3])}
@@ -64,9 +66,11 @@ export const playing=()=>cur&&{song:SONGS[cur.id],at:cur.el.currentTime,of:cur.e
 // ---------------------------------------------------------------- "Now playing": a little record slides in for four seconds
 const CSS=`.np{position:absolute;left:calc(1.5rem + env(safe-area-inset-left));top:5.2rem;z-index:20;display:flex;align-items:center;gap:.7rem;padding:.3rem 1.1rem .35rem .4rem;border-radius:1.7rem;pointer-events:none;color:#fff1d6;background:linear-gradient(rgba(72,80,94,.92),rgba(44,49,59,.92) 45%);box-shadow:inset 0 .1rem 0 rgba(255,255,255,.2),0 .2rem 0 rgba(20,22,28,.9),0 .5rem .8rem rgba(20,14,6,.3);transform:translateX(-24rem);transition:transform .4s cubic-bezier(.5,0,.8,.4)}
 .np.on{transform:none;transition:transform .5s cubic-bezier(.2,1.4,.4,1)}.np i{width:2.7rem;height:2.7rem;border-radius:50%;background:radial-gradient(circle,#2e333d 0 8%,#ffb52e 9% 34%,#c9831a 35% 37%,transparent 38%),conic-gradient(from 20deg,#fff3 0 6%,transparent 12% 50%,#fff3 56%,transparent 62%),repeating-radial-gradient(circle,#23272f 0 .09rem,#363c48 .1rem .17rem);box-shadow:0 .12rem 0 #14161c;animation:np-turn 1.8s linear infinite}
-.np b{display:block;font:400 1.15rem/1.15 var(--num)}.np small{display:block;font:500 .82rem/1.1 var(--font);opacity:.8}@keyframes np-turn{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.np i{animation:none}.np{transition:none!important}}`;
+.np b{display:block;font:400 1.15rem/1.15 var(--num)}.np small{display:block;font:500 .82rem/1.1 var(--font);opacity:.8}
+.np[data-n='2'],.np[data-n='3']{left:50%;top:1.2rem;font-size:80%;transform:translate(-50%,-8rem)}.np[data-n='3']{top:50%;opacity:0;transform:translate(-50%,-50%) scale(.7);transition:transform .4s,opacity .4s}.np[data-n='2'].on{transform:translateX(-50%) scale(.85)}.np[data-n='3'].on{opacity:1;transform:translate(-50%,-50%) scale(.85)}   /* shared: on the seam between the views */
+@keyframes np-turn{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.np i{animation:none}.np{transition:none!important}}`;
 let box,boxT=0;
 function note(song){if(silent())return;if(!box){const s=document.createElement('style');s.textContent=CSS;document.head.append(s);box=document.createElement('div');box.className='np';box.append(document.createElement('i'),document.createElement('span'));(document.getElementById('ui')||document.body).append(box)}
- const b=document.createElement('b'),m=document.createElement('small');b.textContent=song;m.textContent=ARTIST;box.lastChild.replaceChildren(b,m);box.hidden=false;void box.offsetWidth;box.classList.add('on');clearTimeout(boxT);boxT=setTimeout(drop,4000)}
+ const b=document.createElement('b'),m=document.createElement('small');b.textContent=song;m.textContent=ARTIST;box.lastChild.replaceChildren(b,m);box.dataset.n=Math.min(3,G.seats?.length||1);box.hidden=false;void box.offsetWidth;box.classList.add('on');clearTimeout(boxT);boxT=setTimeout(drop,4000)}
 function drop(){clearTimeout(boxT);box?.classList.remove('on');boxT=setTimeout(()=>{if(box)box.hidden=true},500)}
 bus.on('menu',drop);bus.on('matchend',drop);

@@ -1,5 +1,5 @@
 // Castle: golden-hour courtyard. A keep you can run through (stairs, bridges, roof), battlement walk all round, two roofed towers, a market, a windmill on the hill.
-import {THREE,C,mat,matte,plastic,metal,glow,mesh,group,rbox,cyl,ball,cone,lathe,torus,extrude,tube,canvasTex} from '../kit.js';
+import {THREE,C,mat,matte,plastic,metal,glow,mesh,group,rbox,cyl,ball,cone,lathe,torus,extrude,tube,canvasTex,bake} from './lean.js';
 import {rng} from '../util.js';import {ivy,ivyProto,tuft} from './extras.js';
 const PI=Math.PI,X=19,Z=16.5,OX=23,OZ=20,W=4,R=7.6;     // courtyard half size, outer half size, walkway height, roof height
 export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the roof.',bot:5,
@@ -129,7 +129,7 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
 
   /* ---- props with character ---- */
   const crate=group(mesh(rbox(1.06,1.06,1.06,.05,1),wood,0,.55,0),...[-1,1].flatMap(s=>[mesh(rbox(1.16,.16,1.16,.04,1),dark,0,.55+s*.48,0),...[-1,1].map(t=>mesh(rbox(.17,1.1,.17,.04,1),dark,s*.52,.55,t*.52))]),...[-1,1].flatMap(t=>[mesh(rbox(.15,1.24,.07,.02,1),dark,0,.55,t*.54,0,0,PI/4),mesh(rbox(.07,1.24,.15,.02,1),dark,t*.54,.55,0,PI/4,0,0)]));
-  const barrel=group(mesh(lathe([[0,0],[.36,0],[.46,.3],[.49,.55],[.46,.8],[.36,1.1],[.3,1.1],[.3,1.04],[0,1.04]],18),wood),...[[.16,.42],[.38,.485],[.72,.485],[.94,.42]].map(([y,q])=>mesh(new THREE.TorusGeometry(q,.035,4,18).rotateX(PI/2),iron,0,y,0)));
+  const barrel=group(mesh(lathe([[0,0],[.36,0],[.46,.3],[.49,.55],[.46,.8],[.36,1.1],[.3,1.1],[.3,1.04],[0,1.04]],18),wood),...[[.16,.42],[.38,.485],[.72,.485],[.94,.42]].map(([y,q])=>mesh(new THREE.TorusGeometry(q,.035,3,14).rotateX(PI/2),iron,0,y,0)));
   const wisps=(n,w,h,d)=>Array.from({length:n},(_,i)=>{const e=i%4;return mesh(new THREE.ConeGeometry(.022,.3+r()*.2,4),straw,e<2?(e?1:-1)*w/2:(r()-.5)*w,r()*h,e<2?(r()-.5)*d:(e===2?1:-1)*d/2,(e<2?0:e===2?1:-1)*(.7+r()),0,(e>1?0:e?-1:1)*(.7+r()))});
   const hay=group(mesh(rbox(1.5,.85,.95,.1,2),straw,0,.43,0),...[-.4,.4].map(x=>mesh(rbox(.04,.88,.98,.09,1),twine,x,.43,0)),...wisps(22,1.46,.8,.92));
   const sack=group(mesh(lathe([[0,0],[.34,.02],[.42,.22],[.36,.5],[.14,.66],[.1,.72],[.2,.84],[0,.8]],16),S('fabric',0xe6cd9c)),mesh(torus(.12,.035,14).rotateX(PI/2),red,0,.7,0));
@@ -169,7 +169,7 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
    e(128,262,46,38);e(74,212,17,24,-.4);e(110,186,18,27,-.1);e(148,186,18,27,.1);e(184,212,17,24,.4);g.beginPath();g.moveTo(74,140);g.lineTo(66,82);g.lineTo(99,108);g.lineTo(128,68);g.lineTo(157,108);g.lineTo(190,82);g.lineTo(182,140);g.closePath();g.fill();for(let i=0;i<3;i++)e(128,350+i*42,9,13)});
   const bm=[emblem('#d63f34','#ffd86b'),emblem('#2b6fc0','#ffe9b8')].map(t=>new THREE.MeshStandardMaterial({map:t,roughness:.8,side:THREE.DoubleSide}));
   const bgeo=(w,h)=>{const g=new THREE.PlaneGeometry(w,h,10,14).translate(0,-h/2,0),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),k=-p.getY(i)/h;p.setZ(i,Math.sin(x*7/w+k*2)*.09*k+.05);if(k>.99)p.setY(i,-h-(Math.abs(x)/w-.25)*.9)}g.computeVertexNormals();return g},ban=[];
-  const banner=(x,y,z,ry,w,h,k)=>{const g=group(mesh(bgeo(w,h),bm[k]),mesh(cyl(.06,.06,w+.35,10),brass,0,0,.04,0,0,PI/2),mesh(ball(.11,10),brass,-w/2-.2,0,.04),mesh(ball(.11,10),brass,w/2+.2,0,.04));g.position.set(x,y,z);g.rotation.order='YXZ';g.rotation.y=ry;ban.push(g);L.dynamic.add(g)};
+  const banner=(x,y,z,ry,w,h,k)=>{const g=bake(group(mesh(bgeo(w,h),bm[k]),mesh(cyl(.06,.06,w+.35,10),brass,0,0,.04,0,0,PI/2),mesh(ball(.11,10),brass,-w/2-.2,0,.04),mesh(ball(.11,10),brass,w/2+.2,0,.04)));g.position.set(x,y,z);g.rotation.order='YXZ';g.rotation.y=ry;ban.push(g);L.dynamic.add(g)};
   banner(-2.35,R-.75,1.2,0,1.15,3,0);banner(2.35,R-.75,1.2,0,1.15,3,0);banner(-7.18,3.5,-4,-PI/2,1.3,2.7,1);banner(7.18,R-.75,-6,PI/2,1.4,3.2,1);banner(-13,3.7,Z-.1,PI,1.4,2.8,1);banner(13,3.7,Z-.1,PI,1.4,2.8,0);banner(-6,3.7,.1-Z,0,1.4,2.8,0);banner(6,3.7,.1-Z,0,1.4,2.8,1);
   L.tick.push(t=>{for(let i=0;i<ban.length;i++)ban[i].rotation.x=-.03+Math.sin(t*1.4+i*1.9)*.028});
   // pennants: one waving shape, many copies
@@ -217,7 +217,7 @@ export default {id:'Castle',name:'Castle',blurb:'Storm the keep, slide off the r
   for(let i=0;i<16;i++){const a=i/16*PI*2+r()*.2,h=34+r()*34,g=new THREE.ConeGeometry(48+r()*22,h,9,4),p=g.attributes.position;for(let k=0;k<p.count;k++)p.setXYZ(k,p.getX(k)*(1+.15*Math.sin(k*3.1)),p.getY(k)+2*Math.sin(k*1.7),p.getZ(k)*(1+.12*Math.cos(k*2.3)));g.computeVertexNormals();const m=mesh(g,matte(i%2?0x8fa9b8:0xa3b5b4),Math.sin(a)*300,h/2-6,Math.cos(a)*300);m.castShadow=false;L.group.add(m)}
   // windmill on the hill behind the keep, sails turning; smoke from the village
   {const x=-34,z=-72,y=hill(x,z);L.add(group(mesh(lathe([[4,0],[3.6,3],[2.7,10],[2.5,10.6]],22),matte(0xfff0d2)),mesh(shingles(3.1,3.4,6,22),matte(0xd8583c),0,10.6,0),mesh(rbox(1.5,2.6,.3,.08,1),dark,0,1.4,3.85),mesh(cyl(4.4,4.6,.4,22),dark,0,3.2,0)),x,y,z);
-   const s=group(mesh(ball(.55,12),brass));for(let i=0;i<4;i++){const b=group(mesh(rbox(.24,8,.2,.05,1),dark,0,4.2,0),mesh(rbox(1.7,6,.08,.03,1),cream,.95,4.9,0));for(let k=0;k<5;k++)b.add(mesh(rbox(1.8,.12,.16,.03,1),dark,.95,2.4+k*1.25,0));b.rotation.z=i*PI/2;s.add(b)}s.position.set(x+.9,y+10,z+3.6);s.rotation.order='YXZ';s.rotation.y=.3;L.live(s,t=>{s.rotation.z=t*.45})}
+   const s0=group(mesh(ball(.55,12),brass));for(let i=0;i<4;i++){const b=group(mesh(rbox(.24,8,.2,.05,1),dark,0,4.2,0),mesh(rbox(1.7,6,.08,.03,1),cream,.95,4.9,0));for(let k=0;k<5;k++)b.add(mesh(rbox(1.8,.12,.16,.03,1),dark,.95,2.4+k*1.25,0));b.rotation.z=i*PI/2;s0.add(b)}const s=bake(s0);s.position.set(x+.9,y+10,z+3.6);s.rotation.order='YXZ';s.rotation.y=.3;L.live(s,t=>{s.rotation.z=t*.45})}
   {const n=12,I=new THREE.InstancedMesh(ball(1,10),new THREE.MeshStandardMaterial({color:0xfff3e0,roughness:1}),n),M=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(),src=[H[1],H[9],H[13]];I.frustumCulled=false;L.live(I,t=>{for(let i=0;i<n;i++){const k=(t*.07+(i/3|0)/4+(i%3)*.09)%1,h=src[i%3],w=Math.sin(k*PI)*(.6+k*1.6);I.setMatrixAt(i,M.compose(p.set(h[0]+k*5,h[1]+8+k*12,h[2]),q,s.set(w,w,w)))}I.instanceMatrix.needsUpdate=true})}
   for(const k in N)L.scatter(parts[k],N[k]);
  }};

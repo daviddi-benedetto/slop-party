@@ -30,7 +30,8 @@ const I={
  dash:['#58c7ff','M14.500 5.500L27.500 16 14.500 26.500v-6.800h-3v-7.400h3z','3.800|M4.500 11.500h2.500M3.500 16h3M4.500 20.500h2.500'],
  knife:['#dfe6ee','M28 4C28.600 12 24 18.400 17.600 22L10 14.400C13.600 8 20 3.400 28 4z','4|M7.600 16.800l7.600 7.600','5.600|M8.400 23.600L4.800 27.200'],
  clock:['#fff1d6',circ(16,16,12.600)+circ(16,16,8.600),'3.200|M16 11.600V16.400l3.200 2.200'],
- play:['#7bd14e','4|M10 7L25 16 10 25z','M10 7L25 16 10 25z'],
+ play:['#7bd14e','7.400|M11.300 8.300L25 16 11.300 23.700z','M11.300 8.300L25 16 11.300 23.700z'],   // fat and round; its centre of weight, not its box, sits in the middle
+ infinity:['#fff1d6','4.800|M16 16c-2.700-3.800-4.900-5.600-7.600-5.600a5.600 5.600 0 0 0 0 11.200c2.700 0 4.900-1.800 7.600-5.600s4.900-5.600 7.600-5.600a5.600 5.600 0 0 1 0 11.200c-2.700 0-4.900-1.800-7.600-5.600z'],
  gear:['#c9d2dc',cog()],
  home:['#ffb52e','M16 3.800L29 15h-3.600v12.500H19v-7.700h-6v7.700H6.600V15H3z'],
  back:['#fff1d6','M14 5L3.500 16 14 27v-6.700h14v-8.600H14z'],
@@ -141,9 +142,12 @@ export const device=()=>dev;
 export function setDevice(d,nav){if(d&&d!==dev){dev=d;root.dataset.device=d;bus.emit('device',{device:d})}if(nav)root.dataset.nav=nav}
 const seen=e=>e.isConnected&&e.getClientRects().length>0;
 const top=()=>{for(let i=S.length-1;i>=0;i--)if(seen(S[i].el))return S[i];return null};
+/** Does this scope have the controls, with nothing opened over it? Reads no layout, so it may run every frame. */
+export const onTop=s=>!!s&&S[S.length-1]===s;
 const items=s=>[...s.el.querySelectorAll('[data-f]')].filter(e=>seen(e)&&e.getAttribute('aria-disabled')!=='true'&&!e.closest('[inert]'));
 const cur=s=>{const a=document.activeElement;return a?.dataset?.f!==undefined&&s.el.contains(a)&&seen(a)?a:null};
-/** focusScope(el,{back(),first:element,tabs:tabsEl,key(e)->true if handled,horizontal:true (up/down unused)}) puts keys and gamepad in charge of el until s.release(). Scopes stack; hidden ones are skipped. */
+/** focusScope(el,{back(),first:element,tabs:tabsEl,key(e)->true if handled,only:()=>seat}) puts keys and gamepad in charge of el until s.release(). Scopes stack; hidden ones are skipped.
+ *  only: keys and clicks that carry another person's seat (e.seat, from input.js and cursor.js) are refused; an element with el._seat belongs to that person alone. */
 export function focusScope(el,o={}){boot();const s={el,...o,release(){const i=S.indexOf(s);if(i>=0)S.splice(i,1);if(el.contains(document.activeElement))document.activeElement.blur();const t=top();if(t?.last&&seen(t.last))t.last.focus({preventScroll:true})},focus(e){(e||s.last||o.first||items(s)[0])?.focus({preventScroll:true})}};
  const t=top();if(t)t.last=cur(t)||t.last;S.push(s);s.focus(o.first);return s}
 function move(s,dx,dy){const a=cur(s),L=items(s);if(!L.length)return;if(!a){s.focus();return}
@@ -158,7 +162,8 @@ const act=s=>{const a=cur(s);if(!a){s.focus();return}press(a);a.click()};
 const goBack=s=>{if(s.back){sfx('back');s.back()}};
 const tab=(s,d)=>{const t=s.tabs||s.el.querySelector('.sp-tabs');if(t&&seen(t)){t._shift(d);return true}};
 const DIR={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
-function onKey(e){const s=top();if(!s||e.ctrlKey||e.metaKey||e.altKey)return;if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&e.code!=='Escape')return;setDevice(e.isTrusted?'kb':'pad');
+const stranger=(s,e,f)=>{const own=f?._seat||s?.only?.();return!!(e.seat&&own&&e.seat!==own)};
+function onKey(e){const s=top();if(!s||e.ctrlKey||e.metaKey||e.altKey)return;if(stranger(s,e)){e.preventDefault();e.stopPropagation();return}if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&e.code!=='Escape')return;setDevice(e.isTrusted?'kb':'pad');
  const eat=()=>{e.preventDefault();e.stopPropagation()};if(s.key?.(e)){eat();return}
  const d=DIR[e.code];if(d){eat();root.dataset.nav='keys';move(s,...d);return}
  if(e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space'){eat();root.dataset.nav='keys';if(!e.repeat)act(s)}
@@ -167,12 +172,12 @@ function onKey(e){const s=top();if(!s||e.ctrlKey||e.metaKey||e.altKey)return;if(
  else if(e.code==='Tab'){eat();root.dataset.nav='keys';const L=items(s),i=L.indexOf(cur(s));L[(i+(e.shiftKey?-1:1)+L.length)%L.length]?.focus()}}
 // The gamepad arrives here as ordinary key presses: js/input.js turns stick, d-pad, A, B, LB, RB into arrows, Enter, Escape, Q, E while a menu is open (made-up events have isTrusted=false, that is how we know to show pad buttons)
 function boot(){if(ready)return;ready=1;addEventListener('keydown',onKey,true);addEventListener('keyup',e=>{if(top()&&e.code==='Space'&&!/^(INPUT|TEXTAREA)$/.test(e.target.tagName))e.preventDefault()},true);
- addEventListener('pointermove',e=>{if(e.movementX||e.movementY){setDevice('kb','mouse')}},true);
- addEventListener('pointerdown',e=>{setDevice('kb','mouse')},true)}
+ addEventListener('pointermove',e=>{if(e.seat)setDevice('pad');else if(e.movementX||e.movementY)setDevice('kb','mouse')},true);
+ addEventListener('pointerdown',e=>{if(e.seat)setDevice('pad');else setDevice('kb','mouse')},true)}   // e.seat: the ring of a gamepad (cursor.js), not a mouse
 // hover and click sounds for everything focusable; disabled things shake their head
 let hot=null;
 addEventListener('pointerover',e=>{const f=e.target.closest?.('[data-f]');if(f===hot)return;hot=f;if(!f||e.pointerType==='touch'||f.getAttribute('aria-disabled')==='true')return;sfx('hover');if(!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName))f.focus({preventScroll:true})});
-addEventListener('click',e=>{const f=e.target.closest?.('[data-f]');if(!f)return;if(f.getAttribute('aria-disabled')==='true'){e.stopPropagation();e.preventDefault();replay(f,'sp-no');sfx('error');return}const n=f.dataset.sfx||'click';if(n!=='none')sfx(n)},true);
+addEventListener('click',e=>{const f=e.target.closest?.('[data-f]');if(!f)return;const s=top();if(f.getAttribute('aria-disabled')==='true'||s?.el.contains(f)&&stranger(s,e,f)){e.stopPropagation();e.preventDefault();replay(f,'sp-no');sfx('error');return}const n=f.dataset.sfx||'click';if(n!=='none')sfx(n)},true);
 addEventListener('focusin',e=>{const s=top();if(!s||!s.el.contains(e.target))return;if(e.target.dataset?.f!==undefined){if(s.last&&s.last!==e.target&&root.dataset.nav==='keys')sfx('hover');s.last=e.target}});
 
 /** Gallery for view.html?kind=ui&file=kit&state=controls|cards|icons */

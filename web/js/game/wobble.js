@@ -1,10 +1,10 @@
 // The spring body of every toy: hips, belly, chest and head hang on each other with damped springs, so a hit or a sharp stop runs up the body and the head arrives last.
 // Plain numbers only (no three.js), nothing is allocated after the constructor. Angles in radians: x tips the head toward +Z (backwards), z tips it toward -X (its left).
 const {sin,cos,abs,min,max,sqrt,exp,hypot,random,PI,ceil}=Math,D2R=PI/180,cl=(v,a,b)=>v<a?a:v>b?b:v;
-/** Live tuning (type WOB.hit=2 in the console): hit = strength of hits, move = starts, stops and turns, soft = belly, cheeks and hats, side = how much of a hit goes sideways, max = furthest bend in degrees. */
-export const WOB={hit:1,move:1,soft:1,side:.9,max:48,again:.22};if(typeof self!=='undefined')self.WOB=WOB;
+/** Live tuning (type WOB.hit=2 in the console): hit = strength of hits, move = starts, stops and turns, soft = belly, cheeks and hats, side = how much of a hit goes sideways, jelly = how the trunk buckles on landing and swings on turning, max = furthest bend in degrees. */
+export const WOB={hit:1,move:1,soft:1,side:.9,max:48,again:.22,jelly:1};if(typeof self!=='undefined')self.WOB=WOB;
 // spring to the link below, how much the link above pulls back, friction inside the joint, friction against the air
-const K=[520,330,235,170],BACK=.3,C=[15,7.5,4.6,3.6],AIR=.9,H=[0,.17,.38,.26],HT=.81,W=[[.35,.8,1.1,1],[.12,.35,.85,2.1]],WM=[.12,.5,.9,1.25];
+const K=[520,300,185,150],BACK=.3,C=[15,7,3.9,3.3],AIR=.9,H=[0,.17,.38,.26],HT=.81,W=[[.35,.8,1.1,1],[.12,.35,.85,2.1]],WM=[.12,.5,.9,1.25];
 /** How far (degrees, hips to head) a hit of so much damage folds a toy: 10 -> 14, 20 -> 24, 40 -> 35, 100 -> 44. */
 export const bendOf=d=>45*(1-exp(-max(0,d)/26));
 const MX=12;
@@ -24,9 +24,9 @@ export class Wobble{
   this.drunk=min(1.2,this.drunk+now/40);this.stumble=min(1,this.stumble+now/34);this.quiet=.12;const k=now*D2R,v=this.v;v[BX]+=px*k*2.6;v[BZ]+=pz*k*2.6;v[JX]+=px*k*2.2;v[JY]+=k*1.6;v[HS]-=k*(head?7:3.5);v[TW]+=-this.side*k*5;v[TH]+=this.side*k*(head?9:3);for(let i=0;i<this.nj;i++){this.ux[i]+=pz*k*14;this.uz[i]-=px*k*14}this.hop(k*(head?5:2.4))}
  /** (Running alone never bends it far: every start or turn uses up a budget that refills in about a second, so a dodging rival stays fair to aim at.)
   The toy's own speed just changed by this much (m/s, own frame): what hangs on it keeps going the old way for a moment. */
- shift(dx,dy,dz){const q=(this.quiet>0?.15:1)*WOB.move,h=hypot(dx,dz);if(h>12){dx*=12/h;dz*=12/h}dy=cl(dy,-14,14);{const f=max(.04,1-this.used/24);this.used+=min(h,12)*q*f*1.8;this.push(-dx*q*f,-dz*q*f,1.8,WM)};const v=this.v,s=WOB.soft;v[BX]-=dx*.075*s*q;v[BZ]-=dz*.075*s*q;v[BY]-=dy*.1*s;v[JX]-=dx*.055*s*q;v[JY]-=dy*.075*s;v[NY]-=dy*.1;v[HS]-=max(0,dy)*.24;for(let i=0;i<this.nj;i++){this.ux[i]+=(-dz*q*.95-dy*.5)*s;this.uz[i]+=(dx*q*.95+dy*.18*(i&1?1:-1))*s}if(dy>3)this.hop(dy*.14)}
+ shift(dx,dy,dz){const q=(this.quiet>0?.15:1)*WOB.move,h=hypot(dx,dz);if(h>12){dx*=12/h;dz*=12/h}dy=cl(dy,-14,14);{const f=max(.04,1-this.used/24);this.used+=min(h,12)*q*f*1.8;this.push(-dx*q*f,-dz*q*f,1.8,WM)};const v=this.v,s=WOB.soft;v[BX]-=dx*.075*s*q;v[BZ]-=dz*.075*s*q;v[BY]-=dy*.1*s;v[JX]-=dx*.055*s*q;v[JY]-=dy*.075*s;v[NY]-=dy*.1;v[HS]-=max(0,dy)*.24;for(let i=0;i<this.nj;i++){this.ux[i]+=(-dz*q*.95-dy*.5)*s;this.uz[i]+=(dx*q*.95+dy*.18*(i&1?1:-1))*s}if(dy>3){this.hop(dy*.14);const j=min(dy,13)*WOB.jelly*(this.quiet>0?.2:1),s=this.side,S=this.vx,Z=this.vz;S[1]+=j*.13;S[2]-=j*.52;S[3]+=j*.2;Z[1]+=s*j*.1;Z[2]-=s*j*.42;Z[3]+=s*j*.16;this.side=-s}}
  /** Turned by dy radians: chest and head stay behind and swing after. */
- turn(dy){this.v[TW]-=dy*3.2*WOB.move;this.v[TH]-=dy*3.6*WOB.move;this.v[LX]+=dy*3;for(let i=0;i<this.nj;i++)this.uz[i]+=dy*2.4*WOB.soft}
+ turn(dy){this.v[TW]-=dy*3.2*WOB.move;this.v[TH]-=dy*3.6*WOB.move;this.v[LX]+=dy*3;{const j=cl(dy,-.3,.3)*WOB.jelly*max(.1,1-this.used/24);this.used+=abs(j)*4;this.vz[1]+=j*.5;this.vz[2]+=j*1.7;this.vz[3]+=j*1.2}for(let i=0;i<this.nj;i++)this.uz[i]+=dy*2.4*WOB.soft}
  /** Hats jump off the head. */
  hop(v){for(let i=0;i<this.nj;i++)if(this.hat[i])this.uy[i]=min(1.9,max(this.uy[i],0)+v*(this.hat[i]===1?1:.25))}
  /** A shot of its own: one short jerk back. */

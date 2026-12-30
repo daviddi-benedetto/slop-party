@@ -49,11 +49,11 @@ vFB=mat3(modelViewMatrix);
 
 const animals=new Map(),guns=new Map();
 /** One animal in one team colour: shared geometry, the bare skeleton and which node is which part. */
-function animal(id,team,look){const key=id+team+(look?JSON.stringify(look):'');let A=animals.get(key);if(A)return A;const def=G.chars?.[id]||G.chars?.Bear||Object.values(G.chars||{})[0];if(!def)return null;const c=def.build({team,kit,look}),p=c.parts,E=p.eyes||{},root=c.root,chest=new THREE.Group(),belly=new THREE.Group(),jowl=new THREE.Group();
+function animal(id,team,look){const key=id+team+(look?JSON.stringify(look):'');let A=animals.get(key);if(A){animals.delete(key);animals.set(key,A);return A}      /* used again: last in the queue to be forgotten */ const def=G.chars?.[id]||G.chars?.Bear||Object.values(G.chars||{})[0];if(!def)return null;const c=def.build({team,kit,look}),p=c.parts,E=p.eyes||{},root=c.root,chest=new THREE.Group(),belly=new THREE.Group(),jowl=new THREE.Group();
  // three extra bones: a chest that bends over the belly (head, arms, gun and scarves move over to it), a tummy and a pair of cheeks
  root.updateMatrixWorld(true);{const up=[p.head,p.armL,p.armR,p.hand],bi=p.body.matrixWorld.clone().invert(),holds=(o,x)=>{for(;x;x=x.parent)if(x===o)return true};for(const j of p.jiggle||[])if(v.setFromMatrixPosition(j.matrixWorld).applyMatrix4(bi).y>.2)up.push(j);for(const o of[...p.body.children])if(up.some(x=>holds(o,x)))chest.add(o)}
- p.body.add(chest,belly);belly.position.set(0,.1,-.1);p.head.add(jowl);jowl.position.set(0,.05,-.12);const named={hips:p.hips,body:p.body,chest,belly,jowl,head:p.head,armL:p.armL,armR:p.armR,legL:p.legL,legR:p.legR,hand:p.hand,tail:p.tail,earL:p.earL,earR:p.earR,eyeOpen:E.open,eyeKo:E.ko,eyeLid:E.lids};
- (p.jiggle||[]).forEach((g,i)=>named['jig'+i]=g);root.position.set(0,0,0);root.rotation.set(0,0,0);root.scale.setScalar(1);const eyeSet=new Set([E.open,E.ko,E.lids]),bones=[root],index=new Map([[root,0]]);for(const k in named)if(named[k]&&!index.has(named[k])&&named[k]!==p.hand){index.set(named[k],bones.length);bones.push(named[k])}
+ p.body.add(chest,belly);belly.position.set(0,.1,-.1);p.head.add(jowl);jowl.position.set(0,.05,-.12);const named={hips:p.hips,body:p.body,chest,belly,jowl,head:p.head,armL:p.armL,armR:p.armR,legL:p.legL,legR:p.legR,hand:p.hand,tail:p.tail,earL:p.earL,earR:p.earR,eyeOpen:E.open,eyeKo:E.ko,eyeLid:E.lids,mCalm:p.mouths?.calm,mOh:p.mouths?.oh,mGrin:p.mouths?.grin};
+ (p.jiggle||[]).forEach((g,i)=>named['jig'+i]=g);root.position.set(0,0,0);root.rotation.set(0,0,0);root.scale.setScalar(1);const eyeSet=new Set([E.open,E.ko,E.lids,...Object.values(p.mouths||{})]),bones=[root],index=new Map([[root,0]]);for(const k in named)if(named[k]&&!index.has(named[k])&&named[k]!==p.hand){index.set(named[k],bones.length);bones.push(named[k])}
  const boneOf=o=>{while(o&&!index.has(o))o=o.parent;return o?index.get(o):0},soup=collect(root,boneOf,o=>!o.visible&&!eyeSet.has(o)),inv=bones.map(b=>b.matrixWorld.clone().invert()),id_=k=>index.get(named[k]),hInv=inv[id_('head')];
  // cheeks start under the eyes; a wide thing on top of the head is a hat, a small one a tuft
  let top=.24;const box=(p.jiggle||[]).map(()=>[9,-9,9,-9]),J=(p.jiggle||[]).map(j=>index.get(j)),eo=id_('eyeOpen');for(const b of soup)for(let i=0;i<b.B.length;i+=3){const k=b.B[i],j=J.indexOf(k);if(k!==eo&&j<0)continue;v.fromArray(b.P,i*3).applyMatrix4(hInv);if(k===eo)top=min(top,v.y-.015);else{const x=box[j];x[0]=min(x[0],v.x);x[1]=max(x[1],v.x);x[2]=min(x[2],v.y);x[3]=max(x[3],v.y)}}
@@ -63,6 +63,8 @@ function animal(id,team,look){const key=id+team+(look?JSON.stringify(look):'');l
  const rm=[];root.traverse(o=>o.isMesh&&rm.push(o));for(const o of rm)o.removeFromParent();const tag=o=>{for(const ch of[...o.children]){tag(ch);if(!ch.children.length&&!index.has(ch)&&ch!==p.hand)ch.removeFromParent()}};tag(root);root.traverse(o=>{o.userData={}});bones.forEach((b,i)=>b.userData.bone=i);for(const k in named)if(named[k])(named[k].userData.part||=[]).push(k);
  const sum=new Map();for(const b of soup)if(b.kind==='fur')for(let i=0;i<b.T.length;i+=30){const h=v.fromArray(b.T,i),x=new THREE.Color(h.x,h.y,h.z).getHex();sum.set(x,(sum.get(x)||0)+1)}
  A={root,parts,inv,hats,name:c.name||def.name,n:bones.length,jig:(p.jiggle||[]).length,colors:[...sum].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]),team};animals.set(key,A);if(animals.size>24){const[k0,o]=animals.entries().next().value;animals.delete(k0);for(const x of o.parts){x.near.dispose();x._f?.dispose()}}return A}
+/** How far away a toy looks to whoever at this screen sees it best: metres on a full screen at 75 degrees. In a view of half the height everything is half as big, so the simple version can come sooner. */
+function seenFrom(a){let d=1e9;for(const s of G.seats||[]){const c=s===G.seat?G.camera:s.camera;if(!c||s.actor===a&&!s.rig?.third&&G.seats.length>1)continue;d=min(d,v.copy(c.position).sub(a.pos).length()*min(c.fov||75,75)/75/(s.view?.h||1))}return d/(a.scale||1)}
 /** One tiny stand-in per kind of surface on every gun. main.js lets the graphics card prepare these while loading, so a gun that first appears in the middle of a fight costs nothing. */
 export const samples=new THREE.Group();const sampled=new Set();
 function sample(g){g.traverse(o=>{const m=o.material;if(!o.isMesh||Array.isArray(m))return;const A=o.geometry.attributes,k=m.uuid+Object.keys(A).sort().join()+(A.color?.itemSize||'')+!!o.isInstancedMesh+!!o.instanceColor;if(sampled.has(k))return;sampled.add(k);
@@ -83,14 +85,18 @@ class Rig{
  constructor(A){this.A=A;this.flash={value:0};this.root=A.root.clone(true);const bones=[];this.p={};this.root.traverse(o=>{if(o.userData.bone!==undefined)bones[o.userData.bone]=o;for(const k of o.userData.part||[])this.p[k]=o});
   const p=this.p;this.rest={};for(const k in p)this.rest[k]={r:p[k].rotation.clone(),y:p[k].position.y,x:p[k].position.x,z:p[k].position.z};
   this.sk=new THREE.Skeleton(bones,A.inv.map(m=>m.clone()));this.skins=A.parts.map(x=>{const m=new THREE.SkinnedMesh(x.near,toyMat(x.kind,x.mat,this.flash));m.boundingSphere=x.near.boundingSphere;m.castShadow=x.shadow;m.receiveShadow=true;this.root.add(m);m.bind(this.sk,new THREE.Matrix4());return m});
-  this.root.rotation.order='YXZ';for(const k of['hips','body','chest','head'])p[k].rotation.order='YXZ';this.w=new Wobble(A.jig);A.hats.forEach((h,i)=>this.w.hat[i]=h);this.gun=new THREE.Group();p.hand.add(this.gun);this.gunT=null;this.gunM=[];this.knife=knife();this.knife.visible=false;p.armL.add(this.knife);this.knife.position.set(0,-.34,-.05);this.knife.scale.setScalar(1.15);this.knife.rotation.set(-2.65,0,0);this.far=false;this.face('open')}
+  this.root.rotation.order='YXZ';for(const k of['hips','body','chest','head'])p[k].rotation.order='YXZ';this.w=new Wobble(A.jig);A.hats.forEach((h,i)=>this.w.hat[i]=h);this.gun=new THREE.Group();p.hand.add(this.gun);this.gunT=null;this.gunM=[];this.knife=knife();this.knife.visible=false;p.armL.add(this.knife);this.knife.position.set(0,-.34,-.05);this.knife.scale.setScalar(1.15);this.knife.rotation.set(-2.65,0,0);this.far=false;this.face('open');this.mouth('calm')}
  /** 'open' | 'shut' | 'ko' */
  face(f){if(f===this.f)return;this.f=f;const p=this.p,s=(o,on)=>o&&o.scale.setScalar(on?1:1e-4);if(p.eyeOpen)p.eyeOpen.visible=true;s(p.eyeOpen,f!=='ko');s(p.eyeKo,f==='ko');s(p.eyeLid,f==='shut')}
+ /** 'calm' | 'oh' (just hit) | 'grin' (won), for toys that have more than one mouth. */
+ mouth(m){if(m===this.mo||!this.p.mCalm)return;this.mo=m;const p=this.p;for(const[o,k]of[[p.mCalm,'calm'],[p.mOh,'oh'],[p.mGrin,'grin']])if(o){o.visible=true;o.scale.setScalar(k===m||k==='calm'&&!(m==='oh'?p.mOh:p.mGrin)?1:1e-4)}}
  setGun(def){const T=def?gunOf(def):null;if(T===this.gunT)return;this.gunT=T;for(const m of this.gunM)m.removeFromParent();this.gunM=T?T.parts.map(x=>{const m=new THREE.Mesh(this.far?x.far:x.near,x.mat);m.castShadow=x.shadow;m.receiveShadow=true;this.gun.add(m);return m}):[]}
  lod(far){if(far===this.far)return;this.far=far;this.wear(far)}
  wear(far){const k=far?'far':'near';this.skins.forEach((m,i)=>m.geometry=this.A.parts[i][k]);this.gunM.forEach((m,i)=>m.geometry=this.gunT.parts[i][k])}
  /** Swing a limb from its joint so its end reaches (x,y,z) in body space. Plush arms may slide out of the shoulder a little and stretch. */
  arm(k,t){const o=this.p[k],r=this.rest[k];d3.set(t.x-r.x,t.y-r.y,t.z-r.z);let l=d3.length()||1e-3;const slip=clamp(l-REST,0,.11);d3.multiplyScalar(1/l);o.position.set(r.x+d3.x*slip,r.y+d3.y*slip,r.z+d3.z*slip);l=clamp((l-slip)/REST,.82,1.34);o.quaternion.setFromUnitVectors(DOWN,d3);const w=1/sqrt(l);o.scale.set(w,l,w)}
+ /** From now on the bones are worked out and sent to the graphics card once per picture, not once per view, shadow and pass. Set `moved` after changing the pose. */
+ once(){const k=this.sk,f=k.update;this.moved=true;k.update=()=>{if(!this.moved)return;this.moved=false;f.call(k)}}
  free(){this.root.removeFromParent();this.gun.removeFromParent();for(const m of this.skins)m.material.dispose();this.sk.dispose()}
 }
 
@@ -114,7 +120,7 @@ class Doll{
   for(const i of[PL,PR,FL,FR])this.v[i].add(v.set(random()-.5,random(),random()-.5).multiplyScalar(5));
   // the gun flies off on its own
   const g=rig.gun;this.gunOn=!!rig.gunT&&!!scene;if(this.gunOn){g.updateWorldMatrix(true,false);g.matrixWorld.decompose(this.gp,q2,v);if(!rig.root.visible||!isFinite(this.gp.x)||this.gp.distanceTo(r.position)>4)this.gp.copy(this.x[SR]);scene.add(g);g.position.copy(this.gp);g.quaternion.copy(q2);g.scale.setScalar(this.s);this.gv.copy(push).multiplyScalar(.7).add(v.set(random()*3-1.5,3.5,random()*3-1.5));this.gw.set(random()*12-6,random()*12-6,random()*12-6)}
-  rig.root.visible=true;rig.knife.visible=false;rig.face('ko');rig.p.hips.position.y=rig.rest.hips.y;rig.p.hips.rotation.set(0,0,0);for(const k of['legL','legR'])rig.p[k].scale.setScalar(1);rig.p.head.rotation.set(0,0,0);this.pose(0)}
+  rig.root.visible=true;rig.knife.visible=false;rig.face('ko');rig.mouth('oh');rig.p.hips.position.y=rig.rest.hips.y;rig.p.hips.rotation.set(0,0,0);for(const k of['legL','legR'])rig.p[k].scale.setScalar(1);rig.p.head.rotation.set(0,0,0);this.pose(0)}
  /** Shove it (explosions keep juggling it). */
  shove(p,r,power){for(let i=0;i<NB;i++){d3.copy(this.x[i]).sub(p);const l=d3.length();if(l<r){d3.y+=.5;this.v[i].addScaledVector(d3.normalize(),power*(1-l/r))}}}
  step(h){const {x,v:V,o,s}=this,grav=15.5*h,k=exp(-.25*h);let slam=0;this.odd=this.odd?0:1;
@@ -162,9 +168,11 @@ const HOLD={pistol:{at:[.15,.03,-.42],sup:.0,twist:-.12,up:0},smg:{at:[.17,.0,-.
 const SQ=0,RX=1,RZ=2,HX=3,HZ=4,KZ=5,KP=6,EX=7,EZ=8,TX=9,TZ=10,LX=11,LY=12,LZ=13,AX=14,AY=15,AZ=16,SC=17,NS=18;
 export class Puppet{
  constructor(actor,scene){this.a=actor;this.scene=scene||G.scene;this.center=new V3();this.root=new THREE.Group();this.root.name='puppet';this.scene?.add(this.root);this.sx=new Float32Array(NS);this.sv=new Float32Array(NS);this.t=random()*9;this.seed=random()*9;this.ph=0;this.blink=1+random()*3;this.shut=0;this.off=0;this.air=this.run=this.cr=this.sl=this.wr=0;this.wall=1;this.pv=new V3();this.ac=new V3();this.gunP=new V3(0,.2,-.4);this.flipT=9;this.flipAx=0;this.sw=null;this.spawnT=9;this.hurt=0;this.doll=new Doll();this.build();thinShadows()}
- build(){const a=this.a,A=animal(a.char,a.team,a.look);this.key=a.char+a.team;this.look=a.look;if(!A)return;for(const x of A.parts)x.far;for(const r of this.rigs||[])r.free();this.rigs=[new Rig(A),new Rig(A)];for(const r of this.rigs){r.root.visible=false;this.root.add(r.root)}this.rig=this.rigs[0];this.parts=this.rig.p;this.reset()}
+ build(){const a=this.a,A=animal(a.char,a.team,a.look);this.key=a.char+a.team;this.look=a.look;if(!A)return;for(const x of A.parts)x.far;for(const r of this.rigs||[])r.free();this.rigs=[new Rig(A),new Rig(A)];for(const r of this.rigs){r.once();r.root.visible=false;this.root.add(r.root)}this.rig=this.rigs[0];this.parts=this.rig.p;this.reset()}
  /** The moving body (scaled, feet at its origin). `center` is its middle, also while it tumbles; `parts` are its joints. */
  get body(){return this.rig?.root}
+/** Where a name belongs: just above the head, also while it tumbles. */
+ tagAt(out){const a=this.a,s=a.scale||1;return this.doll.on?out.copy(this.doll.mid).setY(this.doll.mid.y+.75*s):out.set(a.pos.x,a.pos.y+a.height+.32*s,a.pos.z)}
 /** Live tip of the barrel. Two pistols take turns: next = the one about to fire, otherwise the one that fired last. */
  muzzleWorld(out,next=false){const R=this.rig,T=R?.gunT;if(!T||!R.root.visible){const a=this.a;return out.set(a.pos.x-sin(a.yaw)*.6,a.pos.y+a.height*.6,a.pos.z-cos(a.yaw)*.6)}const n=this.a.weapon?.shots||0;return out.copy(T.muzzle2&&(next?n%2===1:n>0&&n%2===0)?T.muzzle2:T.muzzle).applyMatrix4(R.gun.matrixWorld)}
  reset(){const a=this.a;this.sx.fill(0);this.sv.fill(0);this.sx[SC]=a.scale||1;this.yaw=a.yaw;this.off=0;this.pv.copy(a.vel);this.ac.set(0,0,0);this.air=this.run=this.cr=this.sl=this.wr=0;this.flipT=9;this.sw=null;this.hurt=0;this.shut=0;if(this.rig){this.rig.flash.value=0;this.rig.w.reset();this.rig.face('open')}}
@@ -184,11 +192,11 @@ export class Puppet{
  land(sp){const w=this.rig?.w;this.sv[SQ]-=clamp(sp*.62,1,9);this.sv[HX]-=clamp(sp*.4,0,5);if(w&&sp>9)w.stumble=max(w.stumble,min(.7,(sp-7)*.06));this.sv[LY]+=clamp(sp*.2,0,2.5);this.sv[AY]+=clamp(sp*.12,0,1.5);this.flipT=9}
  jump(n){this.sv[SQ]+=3.6;if(n>1){this.flipT=0;this.flipAx=n>2?1:0}}
 
- update(dt){const a=this.a,D=this.doll;if(this.key!==a.char+a.team||this.look!==a.look){D.pop(true);this.build()}if(!this.rig)return;D.update(dt);
+ update(dt){const a=this.a,D=this.doll;if(this.key!==a.char+a.team||this.look!==a.look){D.pop(true);this.build()}if(!this.rig)return;this.root.visible=true;for(const r of this.rigs)r.moved=true;D.update(dt);      // with several views engine.js hides this root while its owner's view is drawn
   if(!a.alive){if(this.was)this.knock(null);if(!D.on)this.rig.root.visible=false;this.center.copy(D.mid);return}
   if(!this.was)this.spawn();const R=this.rig,r=R.root;this.center.set(a.pos.x,a.pos.y+.62*a.height,a.pos.z);
-  if(a.isMe&&!this.force&&G.seats.length<2&&!G.rig?.third){r.visible=false;return}r.visible=true;if(!(dt>0))return;
-  const cam=G.camera,far=cam?v.copy(cam.position).sub(a.pos).length()/(a.scale||1)/max(.3,1/(cam.zoom||1))*(min(cam.fov||75,75)/75):0;R.lod(far>(R.far?FAR-2:FAR));this.pose(dt,R,far)}
+  if(a===G.me&&!this.force&&G.seats.length<2&&(G.phase!=='over'||!G.rig?.third)){r.visible=false;return}r.visible=true;if(!(dt>0))return;      // alone: no body in your own eyes, not even for the one picture between the death camera and your new life
+  const far=seenFrom(a);R.lod(far>(R.far?FAR-2:FAR));this.pose(dt,R,far)}
 
  pose(dt,R,far){const a=this.a,p=R.p,rest=R.rest,sx=this.sx,t=this.t+=dt,def=a.weapon?.def,over=G.phase==='over'&&G.actors.includes(a),win=over&&(this.won||G.match?.leader===a),st=a.status||{};
   // --- what is the body doing
@@ -219,7 +227,7 @@ export class Puppet{
   if(swg){const u=sw.t,k=sin(min(1,u*1.15)*PI);tw+=(sw.style==='slam'?0:sw.style==='stab'?-.7:sw.style==='knife'?-1.05:1.15*(sw.alt?1:-1)*cos(smooth(u*1.4)*PI))*k;sp=sw.style==='slam'?(.42-1.05*smooth((u-.26)/.24))*smooth(u/.15)*(1-smooth((u-.65)/.35)):-.24*k;if(sw.style==='slam'&&u>.45&&!sw.hit){sw.hit=1;this.sv[SQ]-=4.5}}
   const hp=p.hips;hp.position.y=rest.hips.y+bob-low+air*.02;hp.position.x=rest.hips.x-w.Z[1]*.16;hp.position.z=rest.hips.z+w.X[1]*.16;hp.rotation.set(0,clamp(-off,-1.2,1.2)*.92+tw+s1*.13*amp,-s1*.1*amp);const by=clamp(pitch*.24,-.3,.3)-cr*.3+(over&&!win?-.18:0)+(a.shield?.on?-.12:0);p.body.rotation.set((by+sp)*.6+rx*.6+abs(c1)*.05*amp+w.rx(1),0,rz*.6+sin(t*1.1+this.seed)*.018*idle+w.rz(1));w.chest(p.chest,(by+sp)*.4+w.rx(2),w.twist,w.rz(2)+s1*.05*amp);const bs=1+br*.012*idle;const bq=1-cr*.14;p.body.scale.set(bs*(1+cr*.05),bq,bs*(1+cr*.05));{const y=1+w.crown,x=1/sqrt(y)/(1+cr*.05);p.head.scale.set(x,y/bq,x)}p.head.position.y=rest.head.y+w.neck*.6;
   // --- legs
-  for(let i=0;i<2;i++){const s=i?1:-1,o=i?p.legR:p.legL,R0=i?rest.legR:rest.legL,sn=s*s1,lift=max(0,s*c1*dir);let x=sn*1.02*amp,y=lift*.09*amp,z=0,l=1-low*1.55-lift*.1*amp;
+  for(let i=0;i<2;i++){const s=i?1:-1,o=i?p.legR:p.legL,R0=i?rest.legR:rest.legL,sn=s*s1,lift=max(0,s*c1*dir);let x=sn*1.02*min(1,.48/R0.y)*amp,y=lift*.09*amp,z=0,l=1-low*.65/R0.y-lift*.1*amp;
    x=x*(1-air)+air*(vy>0?(i?.75:-.55):(i?.35:-.25)+sin(t*(vy<-7?21:15)+i*PI)*(vy<-7?.5:.34));x=x*(1-sl)+sl*(i?1.12:.78);z=s*(.05+air*.16+sl*.12+cr*.16);if(flip){x=1.25;l=.8}if(slm>.02){x+=(1.35-x)*slm;l+=(.9-l)*slm}if(win)x+=sin(t*7.5+i*PI)*.35;let px=0,pz=0;if(stu>.02){const u=t*17+i*PI,k=max(0,cos(u))*stu;x+=sin(u)*.55*stu;z+=s*.2*stu;y+=k*.1;l-=k*.12;px=-w.Z[2]*.1*stu;pz=w.X[2]*.1*stu}
    o.position.set(R0.x*(1-amp*.12)+px,R0.y+bob+y-low*.62,R0.z+pz);o.rotation.set(x,clamp(-off*.1,-.2,.2),z);o.scale.set(1,max(.55,l),1)}
   // --- head: looks where it aims, stays level, reacts late
@@ -249,7 +257,7 @@ export class Puppet{
    if(p.earL)p.earL.rotation.set(rest.earL.r.x+ex*1.15,rest.earL.r.y,rest.earL.r.z+ez*.6+(sin(t*.9+this.seed)>.97?.25*sin(t*40):0));if(p.earR)p.earR.rotation.set(rest.earR.r.x+ex*1.05,rest.earR.r.y,rest.earR.r.z+ez*.7);if(p.tail)p.tail.rotation.set(rest.tail.r.x+tX*.7,rest.tail.r.y+tZ*.8,rest.tail.r.z+tZ*.2);
    w.soft(p,rest);
    if((this.blink-=dt)<0){this.shut=.11;this.blink=random()<.2?.22:1.6+random()*3.6}}
-  this.shut-=dt;this.hurt-=dt;R.face(this.shut>0||this.hurt>0?'shut':'open');if(p.eyeOpen&&R.f==='open')p.eyeOpen.scale.set(1,vy<-9?1.12:1,1);R.flash.value=R.flash.value>.02?R.flash.value*exp(-13*dt):0}
+  this.shut-=dt;this.hurt-=dt;R.face(this.shut>0||this.hurt>0?'shut':'open');R.mouth(this.hurt>0?'oh':win?'grin':'calm');if(p.eyeOpen&&R.f==='open')p.eyeOpen.scale.set(1,vy<-9?1.12:1,1);R.flash.value=R.flash.value>.02?R.flash.value*exp(-13*dt):0}
  dispose(){this.doll.pop(true);for(const r of this.rigs||[])r.free();this.root.removeFromParent();this.rigs=null;this.rig=null}
 }
 // ---- the game talks, the toys listen ---------------------------------------------------------------------------------------

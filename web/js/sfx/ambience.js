@@ -1,9 +1,10 @@
 // Living background sound of each map. All synthesised: seamless beds, small events placed in the world, and a place that answers the fight.
+// Placed for the nearest person at this screen; there is one wind and one roof for all, measured at everybody's head in turn.
 // Starts on levelready, stops on menu, dips on pause, sounds muffled under a roof. Wildlife hushes when shots land near you; the Stadium crowd follows the match.
 import {Vector3} from 'three';
 import {bus,clamp,rand,pick,TAU} from '../util.js';
 import {G} from '../game/state.js';
-import {actx,sfxBus} from '../audio.js';
+import {actx,sfxBus,hear,people,earAt} from '../audio.js';import {seatOf} from '../game/seats.js';
 const LEVEL=1,AHEAD=.45,TICK=100;            // overall loudness; seconds scheduled ahead; ms between updates
 
 // ---------- synth: works on the live context and on offline ones ----------
@@ -127,7 +128,7 @@ const BAKES={NeonYard:{lapping:[10,lapping,'add']},Suburb:{sprinkler:[4.56,sprin
 
 // ---------- running one place ----------
 let cur=null,timer=0,want=null,starting=0;
-const pos=new Vector3(),ray=new Vector3(),UPS=[[0,1,0],[.6,.8,0],[-.3,.8,.52],[-.3,.8,-.52]];
+const H={},pos=new Vector3(),ray=new Vector3(),UPS=[[0,1,0],[.6,.8,0],[-.3,.8,.52],[-.3,.8,-.52]];
 class Scene{
  constructor(ctx,dest,id,B){Object.assign(this,{ctx,id,B,def:PLACES[id],spots:[],heat:0,fear:0,cover:0,size:24,wind:.4,windNext:0,last:0,boomNext:0,level:0});const s=this.s=new Synth(ctx);
   this.out=s.gain(dest,0);this.roof=s.filter(this.out,'lowpass',18000,.3);const o=this;o.air=s.filter(this.roof,'highpass',95,.5);o.wild=s.gain(this.roof);o.wet=echo(ctx);o.wet.connect(s.gain(this.roof,o.def.echo*1.6));o.gust=.4;o.next=o.def.acts.map(a=>ctx.currentTime+rand(.3,a[1]*.7))}
@@ -136,14 +137,14 @@ class Scene{
  /** A place in the world to play into: pans and fades as you turn and move. life = seconds until it is removed. */
  spot(p,vol=1,wet=0,life=1e9,to=this.roof){const s=this.s,c=this.ctx.createStereoPanner(),g=s.gain(c,0),lp=s.filter(g,'lowpass',9000,.3),inp=s.gain(lp,1),q={p,vol,g,c,lp,inp,end:this.ctx.currentTime+(this.off||0)+life,fresh:1};c.connect(to);if(wet){q.wet=s.gain(this.wet,wet*vol*.35);inp.connect(q.wet)}this.spots.push(q);this.place(q,this.ctx.currentTime+(this.off||0));return inp}
  at(p,vol=1,wet=0,life=7){return this.spot(p,vol,wet,life,this.acting?this.wild:this.roof)}
- place(q,n){if(q.crowd)return;const c=G.camera,m=c?.matrixWorld.elements,x=q.p.x-(m?m[12]:0),y=q.p.y-(m?m[13]:1.6),z=q.p.z-(m?m[14]:0),d=Math.hypot(x,y,z)||1,v=q.vol/(1+d*.09),a=clamp((m?x*m[0]+y*m[1]+z*m[2]:x)/d*.8,-.8,.8),f=9000/(1+d*.03);
+ place(q,n){if(q.crowd)return;const h=hear(q.p,H),d=h.d,v=q.vol/(1+d*.09),a=h.pan,f=9000/(1+d*.03);
   if(q.fresh){q.fresh=0;q.g.gain.setValueAtTime(v,n);q.c.pan.setValueAtTime(a,n);q.lp.frequency.setValueAtTime(f,n)}else{q.g.gain.setTargetAtTime(v,n,.07);q.c.pan.setTargetAtTime(a,n,.07);q.lp.frequency.setTargetAtTime(f,n,.1)}}
  /** Called ten times a second: wind, roof, fear, spots, and the events of the next moment. */
  update(){const n=this.ctx.currentTime+(this.off||0),dt=clamp(n-this.last,0,1);this.last=n;
   if(n>this.windNext){this.windNext=n+rand(2.2,6);this.wind=rand()**1.3}this.gust+=(this.wind-this.gust)*(1-Math.exp(-dt*.8));this.wave?.(this.gust);
   this.heat*=Math.exp(-dt/14);this.fear=Math.max(0,this.fear-dt/6);
   this.to(this.wild.gain,1-.85*clamp(this.fear*1.3,0,1),this.fear>.6?.12:1);
-  const w=G.world,c=G.camera;if(w?.ray&&c&&!this.off){let h=0;pos.setFromMatrixPosition(c.matrixWorld);for(const u of UPS)try{if(w.ray(pos,ray.set(...u),14))h+=.25}catch{}this.cover+=((h>.6?1:h*.5)-this.cover)*.25}
+  const w=G.world,c=earAt(this.turn=((this.turn|0)+1)%people());if(w?.ray&&c&&!this.off){let h=0;pos.set(c.x,c.y,c.z);for(const u of UPS)try{if(w.ray(pos,ray.set(...u),14))h+=.25}catch{}this.cover+=((h>.6?1:h*.5)-this.cover)*.25/people()}
   this.to(this.roof.frequency,18000*(1-this.cover)**2.6+850,.25);
   const v=LEVEL*(1-this.cover*.35)*(G.paused?.25:1);if(Math.abs(v-this.level)>.004){this.level=v;this.to(this.out.gain,v,this.born?.25:.8);this.born=1}
   for(let i=this.spots.length;i--;){const q=this.spots[i];if(q.end<n&&!this.off){q.c.disconnect();q.wet?.disconnect();this.spots.splice(i,1)}else this.place(q,n)}
@@ -162,7 +163,7 @@ bus.on('levelready',e=>{const m=e?.level?.map,id=m?.id||Object.keys(G.maps||{}).
 bus.on('menu',stop);
 
 // ---------- the place answers what happens ----------
-const near=(p,r)=>{const m=G.camera?.matrixWorld.elements;return!p||!m?0:clamp(1-Math.hypot(p.x-m[12],p.y-m[13],p.z-m[14])/r,0,1)};
+const near=(p,r)=>p?clamp(1-hear(p,H).d/r,0,1):0,ours=a=>!!a&&(a.isMe||!!seatOf(a));
 bus.on('shot',e=>{if(cur)cur.fear=Math.max(cur.fear,Math.min(1,cur.fear+.05+near(e.pos,30)*.25))});
 bus.on('explode',e=>{if(!cur)return;const k=near(e.pos,45);if(k<=0)return;cur.fear=Math.max(cur.fear,.4+k*.6);if(k>.3)cur.boom()});
 /** The crowd shouts: name = yeah | ooh | aww | rally | ovation. */
@@ -170,9 +171,9 @@ let lastShout=0,lastRally=0;
 function react(name,g,delay=.12){const c=cur;if(!c?.B?.[name])return;const n=c.ctx.currentTime+(c.off||0);if(n-lastShout<.35&&g<1)return;lastShout=n;const p=c.s.gain(c.roof,1);c.s.play(p,c.B[name],{g:g*(name==='rally'?.4:.62),rate:name==='rally'?1:rand(.94,1.06),loop:false,t:n+delay});c.spots.push({p:{x:0,y:4,z:0},vol:1,g:p,end:n+8,c:p,lp:c.roof,crowd:1})}
 function cheer(k){if(cur)cur.heat=Math.min(1,cur.heat+k)}
 function clapAlong(g=.8,delay=1.3){const n=G.time;if(Math.abs(n-lastRally)<14)return;lastRally=n;react('rally',g,delay)}
-bus.on('ko',e=>{const mine=e.a?.isMe&&e.v!==e.a,me=e.v?.isMe;cheer(mine?.4:.2);if(me)react('aww',.8);else if(e.head||e.melee)react('ooh',mine?1:.55);else react('yeah',mine?.95:.4)});
-bus.on('streak',e=>{if(e.n<2)return;cheer(.3);react('yeah',Math.min(1.25,(e.a?.isMe?.8:.45)+e.n*.08),.45);if(e.n>=3)clapAlong(e.a?.isMe?1:.7)});
-bus.on('lead',e=>{cheer(.2);if(e.a?.isMe)react('yeah',.8,.5)});
+bus.on('ko',e=>{const mine=ours(e.a)&&e.v!==e.a,me=ours(e.v)&&!mine;cheer(mine?.4:.2);if(me)react('aww',.8);else if(e.head||e.melee)react('ooh',mine?1:.55);else react('yeah',mine?.95:.4)});
+bus.on('streak',e=>{if(e.n<2)return;cheer(.3);react('yeah',Math.min(1.25,(ours(e.a)?.8:.45)+e.n*.08),.45);if(e.n>=3)clapAlong(ours(e.a)?1:.7)});
+bus.on('lead',e=>{cheer(.2);if(ours(e.a))react('yeah',.8,.5)});
 bus.on('matchpoint',()=>{cheer(.6);clapAlong(1.1,.5)});
 bus.on('countdown',e=>{if(e.n>0)cheer(.16);else{cheer(.3);react('yeah',1.05,.02)}});
 bus.on('matchend',e=>{cheer(1);react(e.winner?.isMe===false&&G.mode==='rounds'?'yeah':'ovation',1.2,.15);if(e.winner&&!e.winner.isMe)setTimeout(()=>react('ovation',.8,0),900)});

@@ -1,9 +1,9 @@
 // Suburb: a toy street at golden hour. Two whole houses to run through, a pool, a treehouse with a slide, a bus to climb.
-import {THREE,C,mesh,rbox,cyl,cylZ,ball,cap,torus,cone,lathe,extrude,tube,group,mat,plastic,matte,metal,glow,glass,canvasTex} from '../kit.js';
+import {THREE,C,mesh,rbox,cyl,cylZ,ball,cap,torus,cone,lathe,extrude,tube,group,mat,plastic,matte,metal,glow,glass,canvasTex} from './lean.js';
 import {rng} from '../util.js';import {ivy,ivyProto,tuft,picture} from './extras.js';
 const PI=Math.PI,H=PI/2;
 /** Lumpy leaf ball: smooth normals, soft bulges. */
-function leaf(r,seed=1,n=16){const g=new THREE.SphereGeometry(r,n,n*.65|0),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)/r,y=p.getY(i)/r,z=p.getZ(i)/r,k=1+.1*Math.sin(x*5+seed)*Math.cos(z*5+seed*2)+.07*Math.sin(y*7+x*4+seed*3);p.setXYZ(i,x*r*k,y*r*k*.88,z*r*k)}g.computeVertexNormals();return g}
+function leaf(r,seed=1,n=16){n=Math.min(n,r<.3?7:r<.55?9:r<.7?11:r<1.6?14:20);const g=new THREE.SphereGeometry(r,n,n*.65|0),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)/r,y=p.getY(i)/r,z=p.getZ(i)/r,k=1+.1*Math.sin(x*5+seed)*Math.cos(z*5+seed*2)+.07*Math.sin(y*7+x*4+seed*3);p.setXYZ(i,x*r*k,y*r*k*.88,z*r*k)}g.computeVertexNormals();return g}
 const LEAF=[0x5fa03a,0x7cba45,0x9acb52],BARK=C.darkwood;
 function tree(seed,hi=1){const n=hi?15:9,t=group(mesh(lathe([[.42,0],[.26,.35],[.2,1.4],[.24,2.3],[.1,3.2]],10),matte(BARK)));
  [[0,3.7,0,1.45,0],[.95,3.1,.3,1,0],[-.9,3.2,-.2,1.05,1],[.1,3,.95,.95,1],[-.1,3.1,-1,.9,0],[.2,4.75,.1,.95,2],[-.45,4.2,.6,.7,2]].slice(0,hi?7:4).forEach(([x,y,z,r,c],i)=>t.add(mesh(leaf(r,seed+i,n),matte(LEAF[c]),x,y,z)));return t}

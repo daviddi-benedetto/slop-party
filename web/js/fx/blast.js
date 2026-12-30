@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {mergeVertices} from './../../vendor/addons/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './../../vendor/addons/RoundedBoxGeometry.js';
-import {bus,rand,pick,TAU,clamp} from '../util.js';import {G} from '../game/state.js';
+import {bus,rand,pick,TAU,clamp} from '../util.js';import {G} from '../game/state.js';import {level} from './particles.js';
 
 /* ---------- palettes: hot -> cold, how strongly each step glows, dust colour, decal style (0 soot, 1 frost, 2 goo, 3 void, 4 dust) ---------- */
 const MAXP=16,ramp=Array.from({length:MAXP*5},()=>new THREE.Color()),info=Array.from({length:MAXP},()=>new THREE.Vector4()),pals=[],byColor=new Map();
@@ -159,7 +159,7 @@ const floorUnder=(p,r)=>{try{const y=G.world?.ground?.(p.x,p.y+.3,p.z);if(y!==nu
 const outward=k=>{do v.set(rand(-1,1),rand(-1,1),rand(-1,1));while(v.lengthSq()>1||v.lengthSq()<.05);v.normalize();if(n.lengthSq()){const d=v.dot(n);if(d<.05)v.addScaledVector(n,-2*d+.05);v.addScaledVector(n,k).normalize()}return v};
 const spray=x=>{try{G.fx?.particles?.burst?.(x)}catch{}};
 /** Spawn the whole effect. e = the bus event {pos,r,a,def,color}. */
-export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r||3,.8,9),low=G.settings?.quality==='low'?.65:1;heat+=1;const K=low*clamp(1.35-heat*.12,.4,1);o.copy(e.pos);
+export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r||3,.8,9),low=[.5,.65,.85,1][level()+1];heat+=1;const K=low*clamp(1.35-heat*.12,.4,1);o.copy(e.pos);
  // find the surface it went off against: marks and rings lie on it, the fireball is pushed out of it
  n.set(0,0,0);let near=r*.55+.35,hit=null;if(G.world?.ray)for(const d of DIRS){let h=null;try{h=G.world.ray(o,d,near)}catch{}if(h&&h.dist<near){near=h.dist;hit=h}}
  else if(o.y<near){hit={point:q.set(o.x,0,o.z).clone(),normal:UP};near=o.y}
@@ -194,7 +194,7 @@ export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r|
  // fine sparkle from the shared particle system
  const hx=P.hex;spray({pos:o,n:count(party?14:goo?8:22),colors:party?[0xffd84a,0xffffff,0xff7fb6]:[hx[0],hx[1],hx[2]],kind:party?'star':goo?'drop':'spark',size:party?.16:.07,size2:.01,speed:r*3.6+3,dir:hit?n:UP,spread:1,life:party?.7:.42,gravity:party?6:9,drag:2.2,stretch:party||goo?0:1.4,glow:party?1.2:3,bounce:!party});
  // light: brightest slot is reused last
- let L=lights[0];for(const l of lights)if(l.userData.t/l.userData.life>L.userData.t/L.userData.life)L=l;if(L){L.color.copy(P.light);L.position.copy(o).addScaledVector(hit?n:UP,r*.3);L.distance=r*4.5;L.userData={t:-T,life:.34,peak:14*r*(party?.6:1)}}}
+ let L=lights[0];for(const l of lights)if(l.userData.t/l.userData.life>L.userData.t/L.userData.life)L=l;if(L){L.color.copy(P.light);L.position.copy(o).addScaledVector(hit?n:UP,r*.3);L.distance=r*4.5;const u=L.userData;u.t=-T;u.life=.34;u.peak=14*r*(party?.6:1)}}
 export function update(dt){if(!LOBE)return;clock+=dt;heat=Math.max(0,heat-dt*5);U.uT.value=clock;let live=false;for(const p of pools){p.flush();live||=clock<=p.end}if(warm>0)warm--;
  for(const l of lights){const d=l.userData;if(d.t>=d.life){l.intensity=0;continue}d.t+=dt;const k=clamp(1-d.t/d.life,0,1);l.intensity=d.t<0?0:d.peak*k*k}
  if(!live&&clock>60)clock=0,pools.forEach(p=>p.end=-1)}

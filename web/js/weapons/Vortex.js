@@ -17,12 +17,12 @@ function mats(k){const {THREE}=k;if(voidMat)return;
   c.fillStyle='#000';c.beginPath();c.arc(m,m,m*.25,0,7);c.fill()});
  swirlMat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:THREE.DoubleSide,color:new THREE.Color(1.5,1.45,1.5)})}
 export default {id:'Vortex',name:'Vortex',desc:'Orb turns into a black hole\ndrags rivals in, then blows',tier:4,cls:'heavy',
- auto:false,aim:'zoom',recoil:[2.5,.4],rpm:70,damage:70,head:1,pellets:1,mag:4,reload:2,equip:.5,spread:.6,knock:1,range:40,move:1,
+ auto:false,aim:'zoom',recoil:[3.2,.4],rpm:42,damage:102,head:1,pellets:1,mag:4,reload:2,equip:.5,spread:.6,knock:1,range:40,move:1,
  proj:{kind:'ball',color:0xa77bff,speed:19,gravity:0,radius:.2,life:2.6,pull:7,explode:4,spin:7,trail:{color:0x8d62f0,width:.2,life:.4},
   // the same black ball the gun was holding, now bigger, with its burning disc and two crossed gold hoops
   build(k){mats(k);const {THREE,mesh,ball,group,glow}=k,d=mesh(gas(k,.2,.4),swirlMat,0,0,0,-1.25,.3,0);d.castShadow=d.receiveShadow=false;
    return group(mesh(ball(.19,28),voidMat),d,mesh(new THREE.TorusGeometry(.235,.014,8,36),k.metal(0xffb92e),0,0,0,.35,.9,0))}},
- hip:[.235,-.262,-.56],hipRot:[.03,.13,.03],adsDist:.8,zoom:.82,kick:2.3,
+ hip:[.235,-.262,-.56],hipRot:[.03,.13,.03],adsDist:.8,zoom:.82,kick:2.6,
  build(k){const {THREE,cyl,cylZ,ball,lathe,tube,mesh,group,plastic,metal,mat,glow,bake}=k,g=new THREE.Group(),st=new THREE.Group(),fr=new THREE.Group(),PI=Math.PI,V=THREE.Vector3,add=(...m)=>st.add(...m);mats(k);
   const rbox=(w,h,d,r)=>k.rbox(w,h,d,r,2),torus=(R,r,n=36)=>new THREE.TorusGeometry(R,r,8,n),X=(p,d,b)=>k.extrude(p,d,b,3),spl=p=>new THREE.CatmullRomCurve3(p.map(q=>new V(q[0],q[1],0))).getPoints(17).map(q=>[q.x,q.y]);
   const violet=plastic(0x351d78),pale=plastic(0x8f6be0),ink=mat(0x262433,{rough:.5}),gold=metal(0xffbe3c),hot=glow(0xff9d3a,1.25);

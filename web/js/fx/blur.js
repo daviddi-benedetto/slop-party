@@ -66,12 +66,12 @@ export class Blur{
   this.h0=new THREE.WebGLRenderTarget(4,4,{...o,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});this.h1=new THREE.WebGLRenderTarget(4,4,o);this.h2=new THREE.WebGLRenderTarget(4,4,o)}
  /** A new map: draw its outline once. */
  setLevel(L,nav,area){this.map?.tex.dispose();this.map=null;try{this.map=bakeOutline(nav,L,area);this.u.tM.value=this.map.tex;this.u.uRect.value.copy(this.map.rect)}catch(e){console.error('blur outline',e)}}
- /** Decide what is out of focus now and ease toward it. Returns false when the whole pass can be skipped. */
- aim(cam,dt,tier,H,W){const w=this.w,U=this.u,on=G.settings?.dof!==false&&!!TAPS[tier],me=G.me,ph=G.phase,over=ph==='over'&&!!G.match?.podium,ads=clamp(me?.ads||0,0,1);
+ /** Decide what is out of focus for this person now and ease toward it (each seat keeps its own focus). tier: '' = off, 'medium', 'high' or 'ultra'. Returns false when the whole pass can be skipped. */
+ aim(cam,dt,tier,H,W,seat=G.seat){const w=this.w=seat.focus||={edge:0,all:0,focus:0,lens:0,gun:0},U=this.u,on=!!TAPS[tier],me=G.me,ph=G.phase,over=ph==='over'&&!!G.match?.podium,ads=clamp(me?.ads||0,0,1);
   if(this.st){this.st.dispose();this.st=null}                                         // the menu's spare picture is not needed in a match
   if(!on){for(const k in w)w[k]=0;return false}
   const pg=!!document.querySelector?.('.pg-open'),go=(k,t,q=EASE)=>w[k]=w[k]<t?Math.min(t,w[k]+dt/q):Math.max(t,w[k]-dt/q),d=me?.weapon?.def;
-  go('edge',this.map?1:0);go('all',G.draft||pg?1:0);go('focus',over?1:0,.5);go('lens',me?.alive&&d?.cls==='sniper'&&d.zoom<.6?clamp((ads-.55)/.35,0,1):0,.12);w.gun=me?.alive&&!over?(1-smooth(ads)):0;
+  go('edge',this.map?1:0);go('all',G.draft||seat.draft||(seat.busy&&G.seats.length>1)||pg?1:0);go('focus',over?1:0,.5);go('lens',me?.alive&&d?.cls==='sniper'&&d.zoom<.6?clamp((ads-.55)/.35,0,1):0,.12);w.gun=me?.alive&&!over?(1-smooth(ads)):0;
   if(over){const p=G.match.podium.pos,e=cam.matrixWorld.elements,z=-((p.x-e[12])*e[8]+(p.y+.8-e[13])*e[9]+(p.z-e[14])*e[10]);U.uFocus.value.set(z+1.6,1/9,.022/MAX);U.uStand.value.set(p.x,p.z,3,0)}
   this._eye(cam);U.uW.value.set(smooth(w.edge),smooth(w.all)*.011/MAX,smooth(w.focus),w.lens);U.uLens.value.set(W/H,.345,.012/MAX);
   const sk=G.vm?.shrink??1;U.uGun.value.set(w.gun*3*H/1080,.14*sk,.55*sk,.42);return w.edge+w.all+w.focus+w.lens+w.gun>0}
@@ -85,7 +85,7 @@ export class Blur{
   if(any){U.uPx.value.set(1/W,1/H);this._draw(r,this.down,this.h0);U.uPx.value.set(1/w,1/h);U.tH.value=this.h0.texture;this._draw(r,this.gather,this.h1);U.tH.value=this.h1.texture;this._draw(r,this.fill,this.h2);U.tH.value=this.h2.texture}
   U.uPx.value.set(1/W,1/H);this._draw(r,this.mix,out);r.autoClear=ac}
  /** The menu's toy studio: everything but the toy and its stand. Works in place on the studio's own picture. */
- stage(r,rt,cam,tier){if(G.settings?.dof===false||!TAPS[tier])return;const U=this.u,W=rt.width,H=rt.height;this._eye(cam);
+ stage(r,rt,cam,tier){if(!TAPS[tier])return;const U=this.u,W=rt.width,H=rt.height;this._eye(cam);
   const e=cam.matrixWorld.elements,z=e[12]*e[8]+(e[13]-.6)*e[9]+e[14]*e[10];U.uW.value.set(0,0,1,0);U.uFocus.value.set(z+1.3,1/7,.022/MAX);U.uStand.value.set(0,0,1.3,1/3);U.uGun.value.set(0,0,0,0);
   if(!this.st||this.st.width!==W||this.st.height!==H){this.st?.dispose();this.st=new THREE.WebGLRenderTarget(W,H,{type:THREE.HalfFloatType,depthBuffer:false})}
   this.render(r,rt,rt.depthTexture,this.st,tier);this.over(r,this.st,rt)}

@@ -1,21 +1,27 @@
-// Mouths, one per mood (look.face). S = skull (S.at(x,y,out) is a point on the face), K = skin shades, F = the group to add to.
-import {THREE} from '../../kit.js';import {sin,cos,abs,min,max,sqrt,PI,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';import {band,line} from './facekit.js';
-export function buildMouth(look,S,K,F){const {at,big,my}=S;
- // mouth
- const M=look.face,b=big,mw=.108*b,ink=0x4a1219,Tn=new THREE.Group(),dim=(x,y)=>blob(F,'clay',K.deep,...at(x,y,-.004),.012,.016,.01,0,0,0,8),lip=(p,r=.0085)=>line(S,F,p,r*b,K.line,.0015);
- const arc=(w,y,d,sk=0)=>[-1,-.6,-.2,.2,.6,1].map(t=>[t*w,y+d*t*t+sk*t]);
- const open=(w,lo,up,o={})=>{band(S,F,'clay',ink,w,lo,up,.004);if(o.tongue)band(S,F,'clay',0xe8606c,w*.6,x=>lo(x*.6)+.004,x=>mix(lo(x*.6),up(x*.6),.5-.12*x*x),.006,.012);if(o.teeth)band(S,F,'shiny',0xfffaf0,w*.86,x=>mix(up(x*.86),lo(x*.86),o.teeth),x=>up(x*.86)-.002,.0085,.004);
-  const top=[],bot=[];for(let i=-6;i<=6;i++){const t=i/6;top.push([t*w,up(t)]);bot.push([t*w,lo(t)])}line(S,F,top,.0085*b,K.lip,.003,'clay',20);line(S,F,bot,.0105*b,K.lip,.003,'clay',20)};
- if(M==='smile'){lip(arc(mw,my-.024,.05),.0095);dim(-mw-.004,my+.03);dim(mw+.004,my+.03)}
- else if(M==='smirk'){lip([[-.05*b,my-.006],[-.01*b,my-.012],[.04*b,my-.002],[.088*b,my+.03]]);dim(.096*b,my+.036)}
- else if(M==='bored'){lip([[-.06*b,my-.002],[0,my],[.06*b,my-.004]]);lip([[-.02*b,my-.03],[.02*b,my-.03]],.005)}
- else if(M==='grumpy'){lip(arc(mw*.85,my+.012,-.034));band(S,F,'clay',K.lip,.035*b,x=>my-.028,x=>my-.004,.003,.01)}
- else if(M==='grin')open(.115*b,x=>my-.062*b*sqrt(max(0,1-x*x))+.02*x*x,x=>my+.02*b*(.4+x*x),{teeth:.42,tongue:1});
- else if(M==='tongue'){open(.085*b,x=>my-.05*b*sqrt(max(0,1-x*x))+.012*x*x,x=>my+.012*b*(.4+x*x),{teeth:.3});const p=at(0,my-.02*b,.004),q=at(0,my-.085*b,.022);put(F,sheet(14,8,(u,v)=>{const a=u*TAU,r=.036*b*sqrt(max(0,1-pow(max(0,v*1.7-.7),2)))*min(1,v*8+.3);return[cos(a)*r+.012*v,mix(p[1],q[1],v)+.0,mix(p[2],q[2],v)-.012*sin(PI*v)+sin(a)*.013]}),'shiny',(x,y,z)=>blend(0xe8606c,0xc23a4c,bell(x-.006,.006)))}
- else if(M==='gap'){open(.1*b,x=>my-.05*b*sqrt(max(0,1-x*x))+.016*x*x,x=>my+.016*b*(.4+x*x),{teeth:.5,tongue:1});band(S,F,'clay',ink,.011*b,x=>my-.02*b,x=>my+.008*b,.0135,0,.012*b,4)}
- else if(M==='goofy'){open(.1*b,x=>my-.075*b*sqrt(max(0,1-x*x))+.02*x,x=>my+.012*b+.022*b*x,{tongue:1});band(S,F,'shiny',0xfffaf0,.021*b,x=>my-.02*b,x=>my+.012*b,.01,.004,-.024*b,6);band(S,F,'shiny',0xfffaf0,.021*b,x=>my-.017*b,x=>my+.017*b,.01,.004,.03*b,6)}
- else if(M==='buck'){lip(arc(mw*.8,my-.004,.026));for(const s of[-1,1]){const p=at(s*.0195*b,my-.024*b,.006);put(F,rbox(.036*b,.046*b,.018,.008),'shiny',0xfffaf0,...p,-.12,0,0)}}
- else if(M==='shocked'){open(.044*b,x=>my-.05*b*sqrt(max(0,1-x*x)),x=>my+.042*b*sqrt(max(0,1-x*x)),{tongue:1})}
- else if(M==='kissy'){for(const[y,s]of[[.012,1],[-.012,.9]])for(const x of[-1,1])blob(F,'clay',blend(K.lip,0xe04a5c,.45),...at(x*.013*b,my+y*b,.012),.022*b*s,.0145*b,.022,0,0,-x*.25,12);blob(F,'clay',ink,...at(0,my,.028),.009,.006,.006,0,0,0,8)}
- else if(M==='gritted'){open(.098*b,x=>my-.034*b*sqrt(max(0,1-x**4)),x=>my+.024*b*sqrt(max(0,1-x**4)),{});band(S,F,'shiny',0xfffaf0,.088*b,x=>my-.027*b*sqrt(max(0,1-x**4)),x=>my+.017*b*sqrt(max(0,1-x**4)),.008,.004);line(S,F,[[-.084*b,my-.004],[0,my-.005],[.084*b,my-.004]],.0028,ink,.013);for(let i=-3;i<=3;i++)line(S,F,[[i*.023*b,my+.015*b],[i*.023*b,my-.024*b]],.0025,ink,.013,'clay',4)}
+// Mouths, one per mood (look.face): one short soft pen stroke, or one small dark bean with one clean shape in it. S = skull, K = skin shades, F = the group to add to.
+import {THREE,bake} from '../../kit.js';import {sin,min,max,sqrt,PI,mix,blend,blob} from './sculpt.js';import {pen,bean,inkOf} from './facekit.js';
+const WHITE=0xfff6e6,PINK=0xf08a8c,round=(t,k=2)=>sqrt(max(0,1-Math.abs(t)**k));
+/** Three mouths the puppet can switch between: calm (the chosen mood), oh (a hit) and grin (a win), the last two hidden. head.js calls buildMouth with `parts` and this happens by itself. */
+function poses(look,S,K,parts){const M=parts.mouths={};for(const[k,face]of[['calm',look.face],['oh',look.face==='shocked'?'gritted':'shocked'],['grin',look.face==='grin'?'goofy':'grin']]){const G=new THREE.Group();buildMouth({...look,face},S,K,G);const g=M[k]=bake(G);g.visible=k==='calm';parts.head.add(g)}}
+/** All numbers below are thousandths of a face 0.6 m wide, so a mouth keeps its share of any head: x to the person's left and right, y up from S.my. */
+export function buildMouth(look,S,K,F,parts){if(parts)return poses(look,S,K,parts);const M=look.face,u=S.W/300,y=S.my,ink=inkOf(K),
+ draw=(pts,r=12.5,o)=>pen(S,F,pts.map(p=>[p[0]*u,y+p[1]*u]),t=>r*u*(.78+.22*sin(PI*t)),ink,o),
+ // an area w wide each way between lo(t) and up(t), t = -1..1
+ fill=(col,w,lo,up,o={})=>bean(S,F,col,w*u,t=>y+lo(t)*u,t=>y+up(t)*u,{h:(o.h||4)*u,out:(o.out||0)*u,cx:(o.cx||0)*u,fin:o.fin}),
+ // open mouth: `mid` = the line its corners lie on, up and lo = how far it opens from there. inside() puts one shape in it: from part a to part b of the opening, x0..x1 of the width
+ open=(w,mid,up,lo,cx=0,q=2)=>{fill(ink,w,t=>mid(t)-lo*round(t,q),t=>mid(t)+up*round(t,q),{cx,h:5});
+  return(col,a,b,x0=-.84,x1=.84,o={})=>{const c=(x0+x1)/2,h=(x1-x0)/2,T=t=>{const s=c+t*h;return[mid(s)-lo*round(s,q)+8,mid(s)+up*round(s,q)-8]},f=(t,k)=>{const[l,r]=T(t),p=mix(l,r,a),q=mix(l,r,b);return(p+q)/2+k*max(0,q-p)/2*round(t,o.k||5)};fill(col,w*h,t=>f(t,-1),t=>f(t,1),{cx:cx+c*w,out:4.5,h:3,fin:'shiny'})}},
+ teeth=(x,yy,w,h)=>fill(WHITE,w,t=>yy-h*round(t,4),()=>yy,{cx:x,out:3,h:6,fin:'shiny'});
+ if(M==='smile')draw([[-68,9],[-36,-8],[2,-14],[40,-7],[70,13]]);
+ else if(M==='smirk')draw([[-46,-6],[-14,-9],[20,-6],[48,8],[62,27]]);
+ else if(M==='bored')draw([[-50,2],[-16,3],[18,1],[50,-7]]);
+ else if(M==='grumpy')draw([[-54,-15],[-28,0],[2,5],[32,0],[56,-17]]);
+ else if(M==='kissy'){const c=blend(blend(K.base,K.warm,.8),K.dark>.5?0xa8323e:0xe0606a,.18),z=(x,q,o)=>S.at(x*u,y+q*u,o*u);for(const x of[-1,1])blob(F,'skin',c,...z(x*13,10.5,4),22*u,17.5*u,22*u,0,0,x*-.35,14);blob(F,'skin',c,...z(0,-10.5,3),25*u,16*u,21*u,0,0,0,14);fill(ink,15,t=>-3.5-4*round(t),t=>-2+4*round(t),{out:22,h:4})}
+ else if(M==='shocked')fill(ink,25,t=>-34*round(t),t=>28*round(t),{h:5});
+ else if(M==='grin')open(84,t=>16*t*t-2,5,56)(WHITE,.46,1);
+ else if(M==='gap'){const put=open(70,t=>14*t*t-2,5,44);put(WHITE,.3,1,-.76,-.08,{k:8});put(WHITE,.3,1,.15,.76,{k:8})}
+ else if(M==='gritted'){const put=open(66,t=>-5*t*t,25,25,0,4);put(WHITE,.56,1,-.88,.88);put(WHITE,0,.44,-.88,.88)}
+ else if(M==='tongue'){draw([[-62,9],[-32,-7],[2,-12],[36,-6],[64,11]]);fill(PINK,23,t=>-12-42*round(t,2.6),t=>-9,{cx:14,out:1,h:9,fin:'shiny'});pen(S,F,[[14*u,y-20*u],[15*u,y-36*u]],3*u,0xd0606a,{out:9*u})}
+ else if(M==='goofy'){const put=open(66,t=>12*t*t+15*t-3,4,50,4);put(PINK,0,.42,-.5,.62,{k:2});teeth(-16,1,13,20)}
+ else if(M==='buck'){teeth(-13.5,-12,13,27);teeth(13.5,-12,13,27);draw([[-60,7],[-32,-8],[0,-12],[32,-8],[60,7]])}
 }

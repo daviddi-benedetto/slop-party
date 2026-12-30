@@ -5,7 +5,7 @@ export const rbox=(w,h,d,r,s)=>box(w,h,d,r,s||(max(w,h,d)<.13?1:2));
 export const {sin,cos,abs,min,max,sqrt,PI,hypot,sign,exp,pow}=Math,TAU=PI*2;
 export const step=(a,b,x)=>{x=max(0,min(1,(x-a)/(b-a)));return x*x*(3-2*x)},bell=(d,w)=>exp(-d*d/w/w),mix=(a,b,t)=>a+(b-a)*t;
 /** Finishes. All paint is in the geometry, so everything with the same finish melts into one mesh. */
-export const FIN={clay:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.62,clearcoat:.22,clearcoatRoughness:.55}),matte:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85}),shiny:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.2,clearcoat:1,clearcoatRoughness:.08}),metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.85})};
+export const FIN={/* skin: matte, no lacquer */skin:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72}),clay:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.62,clearcoat:.22,clearcoatRoughness:.55}),matte:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85}),shiny:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.2,clearcoat:1,clearcoatRoughness:.08}),metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.85})};
 const A=new THREE.Color(),B=new THREE.Color(),H={};
 /** Mix two hex colours. */
 export const blend=(a,b,t)=>A.set(a).lerp(B.set(b),t).getHex();

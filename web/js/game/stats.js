@@ -34,7 +34,7 @@ export function baseStats(def){
   melee,                  // the held weapon is swung, not fired (no magazine)
   damage:def?.damage||0,  // per pellet; for a melee weapon the same as meleeDamage
   head:def?.head||1.5,    // headshot multiplier
-  auto:!!def?.auto,       // fires on while the trigger is held; Overdrive makes any gun do that
+  auto:!!def?.auto,       // fires on while the trigger is held; no card changes that
   interval:60/Math.max(1,def?.rpm||60/(swing.time||.5)),   // seconds between shots; divide by haste(a)
   burst:def?.burst||1,    // shots per trigger pull
   mag:Math.max(1,def?.mag||1),
@@ -122,7 +122,7 @@ export const CARDS=[
  card("LongGuard","Long Guard",'shield','common',"Your shield lasts\ntwice as long",s=>{s.blockTime*=2},{max:3}),
  card("ReloadGuard","Reload Guard",'ammo','common',"Shielding instantly\nreloads your weapon",s=>{s.blockReload=true},{needs:'mag',max:1}),
  card("BrassKnuckles","Brass Knuckles",'star','common',"+70% melee damage",s=>{s.meleeMult*=1.7}),
- card("QuickJab","Quick Jab",'bolt','common',"Melee recovers\ntwice as fast",s=>{s.meleeCd*=.5},{max:2}),
+ card("QuickJab","Quick Jab",'bolt','common',"Melee 35% faster,\nhits 48% harder",s=>{s.meleeCd/=1.35;s.meleeMult*=1.48},{max:2}),
  card("LongArms","Long Arms",'target','common',"+45% melee reach",s=>{s.meleeReach*=1.45},{max:4}),
  // ---- rare ----
  card("WallRunner","Wall Runner",'speed','rare',"Wall runs last 70% longer\n+10% move speed",s=>{s.wallRunTime*=1.7;s.moveSpeed*=1.1}),
@@ -169,7 +169,7 @@ export const CARDS=[
  card("Homing","Homing",'target','epic',"Bullets steer toward enemies\n-25% damage",s=>{s.homing+=2.4;s.damage*=.75},{needs:'bullet'}),
  card("GlassCannon","Glass Cannon",'skull','epic',"+70% damage\n-40% max health",s=>{s.damage*=1.7;s.maxHp*=.6}),
  card("Juggernaut","Juggernaut",'shield','epic',"+80 max health\n-15% move speed",s=>{s.maxHp+=80;s.moveSpeed*=.85}),
- card("Overdrive","Overdrive",'bolt','epic',"Any gun fires on while you hold\n2x fire rate and mag, -40% damage",s=>{s.auto=true;s.interval/=2;s.mag*=2;s.damage*=.6;s.spread+=.7}),
+ card("Overdrive","Overdrive",'bolt','epic',"+35% fire rate, twice the\nmagazine, 30% faster reload",s=>{s.interval/=1.35;s.mag*=2;s.reload*=.7;s.spread+=.7}),
  card("Deadeye","Deadeye",'target','epic',"+80% damage, 2x bullet speed\nno bullet drop, -45% fire rate",s=>{s.damage*=1.8;s.speed*=2;s.drop=0;s.interval/=.55},{needs:'bullet'}),
  card("BubbleShield","Bubble Shield",'shield','epic',"A bubble blocks one hit\nand recharges in 12 seconds",s=>{s.bubble=s.bubble?s.bubble*.6:12},{max:3}),
  card("SecondWind","Second Wind",'heart','epic',"Once per life, survive a\nlethal hit with 1 health",s=>{s.secondWinds+=1},{max:3}),
@@ -287,8 +287,8 @@ bus.on('hit',e=>{const{a,v,pos,dir}=e,s=a?.stats;if(!pos||!v)return;
 /** Ricochet: every bounce that adds damage rings a step higher and throws a bigger spark. */
 bus.on('bounce',e=>{const s=e.a?.stats;if(!s?.bounceDmg||!e.pos||e.def?.proj?.bounceDmg)return;const n=e.n||1;fx({pos:e.pos,n:Math.min(4+n*3,16),colors:[0xffb52e,0xfff1b8],kind:'spark',size:.08+.025*n,size2:.02,speed:4+n,dir:e.normal,spread:.6,life:.3,gravity:5,glow:2});
  fx({pos:e.pos,n:1,colors:[0xffb52e],kind:'ring',size:.15,size2:.5+.25*n,speed:0,life:.2,glow:1.4});sound('ric'+n,e.a,e.pos,v=>v.tone({type:'triangle',f:620*1.26**Math.min(n,7),t:.1,g:.3}),.6)});
-/** Where an effect on this body can be seen: in front of your own eyes, on the body for everybody else. */
-const seen=(a,p)=>a?.isMe?{x:a.pos.x-Math.sin(a.yaw)*1.7,y:a.pos.y+a.eye-.25,z:a.pos.z-Math.cos(a.yaw)*1.7}:p;
+/** Where an effect on this body can be seen: in front of your own eyes, on the body for everybody else. With several views one spot must serve both: at arm's length. */
+const seen=(a,p)=>{if(!a?.isMe)return p;const k=G.seats?.length>1?1:1.7;return{x:a.pos.x-Math.sin(a.yaw)*k,y:a.pos.y+a.eye-.25,z:a.pos.z-Math.cos(a.yaw)*k}};
 /** Ghost Dash: a hit goes through you like through mist. */
 bus.on('ghosted',e=>{fx({pos:seen(e.a,e.pos),jitter:e.a.isMe?.7:.1,inherit:e.a.vel,n:9,colors:[0xd8f3ff,0xa9dcff,0xffffff],kind:'puff',size:.16,size2:.45,speed:3,dir:e.dir,spread:.6,life:.4,drag:3,glow:.7});sound('ghost',e.a,e.pos,v=>v.noise({f:600,f2:2400,q:.8,t:.16,g:.45}).tone({f:880,f2:1320,t:.14,g:.16}))});
 bus.on('dash',e=>{const a=e.a;if(!a?.stats?.dashInvuln||e.blink)return;fx({pos:seen(a,{x:a.pos.x,y:a.pos.y+a.height*.5,z:a.pos.z}),inherit:a.vel,n:10,colors:[0xd8f3ff,0xffffff],kind:'glow',size:.3,size2:.05,speed:2.2,spread:1,life:.45,jitter:a.isMe?.9:.4,drag:2})});

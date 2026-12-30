@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>Logo preview</title><!-- Workshop: the living logo at three sizes. ?t=6.6 shows that second -->
+<style>body{margin:0;height:100vh;background:linear-gradient(#4f9fe0,#bfe3fb);display:flex;align-items:center;justify-content:center;gap:50px}</style><body><script type="module">
+import{logo,LOGO_HTML,mono}from'../../js/ui/logo.js';const q=new URLSearchParams(location.search);const a=logo({w:+(q.get('w')||620)});document.body.append(a);
+self.at=t=>document.getAnimations().forEach(x=>{x.pause();x.currentTime=(t+22)*1000});if(q.get('t'))at(+q.get('t'));self.logoEl=a;self.__ready=1;self.__info={html:LOGO_HTML.length};
+</script>
