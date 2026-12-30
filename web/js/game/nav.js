@@ -20,14 +20,21 @@ export class Nav{
   const S=[...(level?.spawns||[]),...this.pads,...(level?.shrines||[]),...(level?.healths||[])];if(S.length){const a=k=>S.map(s=>s[k]);x0=Math.max(x0,Math.min(...a('x'))-30);x1=Math.min(x1,Math.max(...a('x'))+30);z0=Math.max(z0,Math.min(...a('z'))-30);z1=Math.min(z1,Math.max(...a('z'))+30)}
   if(!(x1>x0)){x0=z0=0;x1=z1=1}
   this.x0=x0-.0137;this.z0=z0-.0171;this.nx=Math.ceil((x1-this.x0)/F/CELL+.01)*CELL;this.nz=Math.ceil((z1-this.z0)/F/CELL+.01)*CELL;   // odd offsets: samples never sit exactly on an edge
-  const N=this.nx*this.nz,head=this.hHead=new Int32Array(N).fill(-1),hy=this.hy=[],hk=this.hk=[],hn=this.hn=[];this.wHead=new Int32Array(N).fill(-1);this.w0=[];this.w1=[];this.wn=[];this.steep=[];
+  this._fence(level,S);const N=this.nx*this.nz,off=this.off,head=this.hHead=new Int32Array(N).fill(-1),hy=this.hy=[],hk=this.hk=[],hn=this.hn=[];this.wHead=new Int32Array(N).fill(-1);this.w0=[];this.w1=[];this.wn=[];this.steep=[];
   for(let t=0;t<n;t+=3){const a=(ix?ix[t]:t)*3,b=(ix?ix[t+1]:t+1)*3,c=(ix?ix[t+2]:t+2)*3,ax=P[a],ay=P[a+1],az=P[a+2],bx=P[b],by=P[b+1],bz=P[b+2],cx=P[c],cy=P[c+1],cz=P[c+2];
    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az,X=uy*vz-uz*vy,Y=uz*vx-ux*vz,Z=ux*vy-uy*vx,L=Math.hypot(X,Y,Z);if(L<1e-9)continue;const ny=Y/L;
    if(Math.abs(ny)<FLOOR_NY)this.steep.push(ax,ay,az,bx,by,bz,cx,cy,cz);
    if(Math.abs(ny)<.02)continue;const kind=ny>=FLOOR_NY?1:ny>0?2:0;                    // 1 floor, 2 too steep, 0 ceiling
    const i0=Math.max(0,Math.ceil((Math.min(ax,bx,cx)-this.x0)/F-.5)),i1=Math.min(this.nx-1,Math.floor((Math.max(ax,bx,cx)-this.x0)/F-.5)),j0=Math.max(0,Math.ceil((Math.min(az,bz,cz)-this.z0)/F-.5)),j1=Math.min(this.nz-1,Math.floor((Math.max(az,bz,cz)-this.z0)/F-.5)),q=1/Y;
    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const px=this.x0+(i+.5)*F-ax,pz=this.z0+(j+.5)*F-az,u=(pz*vx-px*vz)*q,v=(px*uz-pz*ux)*q;if(u<-1e-6||v<-1e-6||u+v>1.000001)continue;
-    const k=j*this.nx+i;hy.push(ay+u*uy+v*vy);hk.push(kind);hn.push(head[k]);head[k]=hy.length-1}}}
+    const k=j*this.nx+i;if(off&&off[k])continue;hy.push(ay+u*uy+v*vy);hk.push(kind);hn.push(head[k]);head[k]=hy.length-1}}}
+ /** Nobody ever gets past the invisible map border: the columns beyond it are left out. Fills from the starts outward; a border that hangs in the air (over a gate) does not count. */
+ _fence(level,S){this.off=null;const tag=level?.collision?.userData?.ghost;if(!tag||!S.length)return;const{P,ix,n,nx,nz}=this,low=Math.min(...S.map(s=>s.y))+1,m=new Uint8Array(nx*nz).fill(1),q=[];let any=0;       // 1 unseen, 2 border, 0 inside
+  for(let t=0;t<n;t+=3){const a=ix?ix[t]:t;if(!tag[a/3|0])continue;const V=[a,ix?ix[t+1]:t+1,ix?ix[t+2]:t+2];if(Math.min(...V.map(v=>P[v*3+1]))>low)continue;any=1;
+   for(let e=0;e<3;e++){const u=V[e]*3,w=V[(e+1)%3]*3,x=P[u],z=P[u+2],dx=P[w]-x,dz=P[w+2]-z,k=Math.ceil(Math.hypot(dx,dz)/(F*.4));for(let i=0;i<=k;i++){const c=this._col(x+dx*i/(k||1),z+dz*i/(k||1));if(c>=0)m[c]=2}}}
+  if(!any)return;const go=c=>{if(m[c]===1){m[c]=0;q.push(c)}};for(const s of S){const c=this._col(s.x,s.z);if(c>=0)go(c)}
+  while(q.length){const c=q.pop(),i=c%nx;if(i)go(c-1);if(i<nx-1)go(c+1);if(c>=nx)go(c-nx);if(c<nx*(nz-1))go(c+nx)}
+  for(let c=0;c<m.length;c++)if(m[c]===2)m[c]=0;this.off=m}
  /** Standable floors of every column, highest first. */
  _floors(){const N=this.nx*this.nz,st=this.st=new Int32Array(N+1),sy=[],sc=[],o=[],{hy,hk,hn}=this;
   for(let k=0;k<N;k++){st[k]=sy.length;o.length=0;for(let h=this.hHead[k];h>=0;h=hn[h])o.push(h);
@@ -43,8 +50,10 @@ export class Nav{
     if(m<4)continue;const w=Math.abs(p[2]-p[0]),c=Math.max(1,Math.ceil(w/H));
     for(let j=0;j<c;j++){const b=(p[0]+(p[2]-p[0])*(j+.5)/c),ya=p[1]+(p[3]-p[1])*j/c,yb=p[1]+(p[3]-p[1])*(j+1)/c;this._mark(A?b:s,A?s:b,Math.min(ya,yb),Math.max(ya,yb))}}}
   this.steep=null}
- _mark(x,z,y0,y1){const {nx,nz,st,sy,dw}=this,gx=(x-this.x0)/F,gz=(z-this.z0)/F,i=Math.floor(gx),j=Math.floor(gz);if(i>=0&&j>=0&&i<nx&&j<nz){const k=j*nx+i;this.w0.push(y0);this.w1.push(y1);this.wn.push(this.wHead[k]);this.wHead[k]=this.w0.length-1}
-  for(let b=Math.max(0,j-3);b<=Math.min(nz-1,j+3);b++)for(let a=Math.max(0,i-3);a<=Math.min(nx-1,i+3);a++){const k=b*nx+a;for(let s=st[k];s<st[k+1];s++)if(y1>sy[s]+.4&&y0<sy[s]+1.6){const d=Math.hypot(a+.5-gx,b+.5-gz)*F;if(d<dw[s])dw[s]=d}}}
+ _mark(x,z,y0,y1){const {nx,nz,st,sy,dw,off}=this,gx=(x-this.x0)/F,gz=(z-this.z0)/F,i=Math.floor(gx),j=Math.floor(gz);
+  if(i>=0&&j>=0&&i<nx&&j<nz){const k=j*nx+i;if(off&&off[k])return;const {w0,w1,wn}=this;let h=this.wHead[k],n=0;for(;h>=0&&n<3;h=wn[h],n++)if(w0[h]<=y1&&w1[h]>=y0){if(y0<w0[h])w0[h]=y0;if(y1>w1[h])w1[h]=y1;break}       // the same wall again: one longer stretch instead of a list of slices
+   if(h<0||n>2){w0.push(y0);w1.push(y1);wn.push(this.wHead[k]);this.wHead[k]=w0.length-1}}
+  const a0=Math.max(0,i-3),a1=Math.min(nx-1,i+3);for(let b=Math.max(0,j-3),b1=Math.min(nz-1,j+3);b<=b1;b++){const v=(b+.5-gz)*(b+.5-gz);for(let a=a0;a<=a1;a++){const k=b*nx+a,e=st[k+1];let s=st[k];if(s===e)continue;const d=Math.sqrt((a+.5-gx)*(a+.5-gx)+v)*F;for(;s<e;s++)if(d<dw[s]&&y1>sy[s]+.4&&y0<sy[s]+1.6)dw[s]=d}}}
  /** Floor sample of column (i,j) you can step to from height y, or -1. */
  _at(i,j,y,step=STEP){if(i<0||j<0||i>=this.nx||j>=this.nz)return -1;const k=j*this.nx+i;for(let s=this.st[k];s<this.st[k+1];s++)if(Math.abs(this.sy[s]-y)<=step&&this.dw[s]>=WALL)return s;return -1}
  /** edge: 0 = next to a ledge or on a jump pad, 1 = a step away, 2 = safe. Walls do not count: they cannot be fallen off. */
@@ -86,7 +95,7 @@ export class Nav{
   if(top-this.sy[b]>.6)for(let k=0;k<8;k+=2){const c=this._col(x+dx+D4[k]*.36,z+dz+D4[k+1]*.36);if(c<0||!this._free(c,this.sy[b]+.5,top+1.6))return false}                   // room to fall: no hanging on the ledge
   for(let i=0;i<=n;i++)for(let k=-1;k<=1;k++){const c=this._col(x+dx*i/n+px*k,z+dz*i/n+pz*k);if(c<0||!this._free(c,top+.03,top+1.6))return false}return true}
  /** From every node near a ledge or a wall, look 16 ways for something to jump onto, across to, or drop down to. */
- _leaps(){const {ns,sy,sc,nx,st,sn,ledge:edge,dw,links}=this,out=[];this._search(ns.length);
+ _leaps(){const {ns,sy,sc,nx,st,sn,ledge:edge,dw,links}=this,out=[];this._search(ns.length);const wa=this.wa=new Int32Array(ns.length+1);let wm=0;for(let n=0;n<ns.length;n++){wa[n]=wm;wm+=links[n].length}wa[ns.length]=wm;const wt=this.wt=new Int32Array(wm),wc=this.wc=new Float32Array(wm);wm=0;for(const l of links)for(const e of l){wt[wm]=e.to;wc[wm++]=e.cost}
   for(let n=0;n<ns.length;n++){const o=ns[n],ox=this._x(o),oz=this._z(o),found=new Map();
    for(let k=0;k<16;k++){const ang=k*Math.PI/8,cx=Math.cos(ang),cz=Math.sin(ang);let T=o,t=.2;
     for(;t<1.3;t+=.2){const c=this._col(ox+cx*t,oz+cz*t);if(c<0)break;if(c===sc[T])continue;const r=this._at(c%nx,c/nx|0,sy[T]);if(r<0)break;T=r}if(t>=1.3)continue;       // t: where the floor ends
@@ -99,9 +108,9 @@ export class Nav{
       const to=sn[L];if(to===n){break}if(dy>1.15)dbl=1;else if(dy>-.6)hop=1;else drop=1;
       let tight=0;if(type===DROP)for(let q=g;q<2.8&&!tight;q+=.2){const e=this._col(tx+cx*q,tz+cz*q);if(e<0||!this._free(e,ty-1.2,ty+.1))tight=4}                    // a narrow gap: at running speed you fly right over it
       const gap=Math.hypot(this._x(L)-tx,this._z(L)-tz),cost=Math.hypot(tx-ox,tz-oz)+gap+tight+(type!==DROP&&edge[L]===0?2:0)+(type===DROP?.6+Math.min(3,-dy*.25):type===DOUBLE?3.5:1.6)+Math.hypot(this._x(L)-this._x(ns[to]),this._z(L)-this._z(ns[to])),w=found.get(to);if(!w||cost<w.cost)found.set(to,{to,type,cost,t:T,l:L});break}}}
-   if(!found.size)continue;let far=0;for(const l of found.values())far=Math.max(far,l.cost);this._flood(n,far*1.5+1.5);                                                                                  // only worth it when walking there is clearly longer
+   if(!found.size)continue;let far=0;for(const l of found.values())far=Math.max(far,l.cost);this._flood(n,far*1.5+1.5,found);                                                                                  // only worth it when walking there is clearly longer
    for(const l of found.values())if(this.stamp[l.to]!==this.run||this.gs[l.to]>l.cost*1.5+1.5)out.push([n,l])}
-  for(const [n,l] of out)links[n].push(l)}
+  for(const [n,l] of out)links[n].push(l);this.wa=this.wt=this.wc=null}
  _padLinks(){const {ns,sy}=this;for(const p of this.pads){const s=this._near(p.x,p.y,p.z,1.6);if(s<0)continue;const from=this.sn[s],v=Math.sqrt(2*GRAV*p.h),px=p.push?.[0]||0,pz=p.push?.[1]||0,sect=new Map();
    for(let b=0;b<ns.length;b++){const B=ns[b],dy=sy[B]-p.y,flat=!px&&!pz;if(dy>p.h-.5||(flat&&dy<1)||this.ledge[B]===0)continue;const t=v/GRAV+Math.sqrt(2*(p.h-dy)/GRAV),bx=this._x(B),bz=this._z(B),d=Math.hypot(bx-p.x-px*t,bz-p.z-pz*t);
     if(d>(flat?Math.min(9,5*t):3.5))continue;const key=(Math.floor((Math.atan2(bz-p.z,bx-p.x)/Math.PI+1)*3.999))+'|'+Math.round(sy[B]/1.5),w=sect.get(key);if(w&&w.d<=d)continue;if(!this._leap(s,B,Math.max(sy[B],p.y)+.4))continue;sect.set(key,{d,b,B,t})}
@@ -122,7 +131,9 @@ export class Nav{
  _search(N){this.gs=new Float32Array(N);this.fs=new Float32Array(N);this.par=new Int32Array(N);this.stamp=new Int32Array(N);this.done=new Int32Array(N);this.run=0;this.heap=[]}
  _push(n){const h=this.heap,f=this.fs;let i=h.length;h.push(n);while(i){const p=i-1>>1;if(f[h[p]]<=f[n])break;h[i]=h[p];i=p}h[i]=n}
  _pop(){const h=this.heap,f=this.fs,r=h[0],n=h.pop(),l=h.length;if(l){let i=0;for(;;){let c=i*2+1;if(c>=l)break;if(c+1<l&&f[h[c+1]]<f[h[c]])c++;if(f[h[c]]>=f[n])break;h[i]=h[c];i=c}h[i]=n}return r}
- _flood(a,max){const R=++this.run,{gs,fs,stamp,links}=this;this.heap.length=0;gs[a]=fs[a]=0;stamp[a]=R;this._push(a);while(this.heap.length){const n=this._pop();for(const l of links[n]){const g=gs[n]+l.cost;if(g>max||(stamp[l.to]===R&&gs[l.to]<=g))continue;stamp[l.to]=R;gs[l.to]=fs[l.to]=g;this._push(l.to)}}}
+ /** Walking distances from a, up to max; stops as soon as every place in want is settled. */
+ _flood(a,max,want){const R=++this.run,{gs,fs,stamp,done,wa,wt,wc}=this;let open=want.size;this.heap.length=0;gs[a]=fs[a]=0;stamp[a]=R;this._push(a);
+  while(this.heap.length){const n=this._pop();if(done[n]===R)continue;done[n]=R;if(want.has(n)&&!--open)return;for(let i=wa[n],e=wa[n+1],b=gs[n];i<e;i++){const m=wt[i],g=b+wc[i];if(g>max||(stamp[m]===R&&gs[m]<=g))continue;stamp[m]=R;gs[m]=fs[m]=g;this._push(m)}}}
  /** Nearest floor sample within r metres; prefers the floor under your feet. -1 if none. */
  _near(x,y,z,r=3){const ci=Math.floor((x-this.x0)/F),cj=Math.floor((z-this.z0)/F),R=Math.ceil(r/F);let best=-1,bs=1e9;
   for(let q=0;q<=R;q++){if(q*F*q*F>bs)break;for(let j=-q;j<=q;j++)for(let i=-q;i<=q;i+=(j===-q||j===q)?1:2*q||1){const a=ci+i,b=cj+j;if(a<0||b<0||a>=this.nx||b>=this.nz)continue;const k=b*this.nx+a;

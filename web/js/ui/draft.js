@@ -20,8 +20,8 @@ export function cardEl(id,o={}){const i=cardInfo(id),e=el('sc sc-'+i.rarity),s=e
  e.append(el('sc-win'),pic,el('sc-plate',name,desc),el('sc-tag',i.label));if(o.count>0)e.append(el('sc-own','\u00d7'+o.count));e.dataset.id=id;return e}
 // ---------------------------------------------------------------- style
 const CSS=`
-.sc{position:relative;width:20em;height:28em;border-radius:2em;flex:none;color:#2e333d;font-family:Fredoka,sans-serif;user-select:none;-webkit-user-select:none;
- background:radial-gradient(circle at 1em 1em,#fff8 .16em,#0003 .2em .3em,#0000 .34em) 0 0/100% 100%,radial-gradient(circle at calc(100% - 1em) 1em,#fff8 .16em,#0003 .2em .3em,#0000 .34em),radial-gradient(circle at 1em calc(100% - 1em),#fff8 .16em,#0003 .2em .3em,#0000 .34em),radial-gradient(circle at calc(100% - 1em) calc(100% - 1em),#fff8 .16em,#0003 .2em .3em,#0000 .34em),linear-gradient(160deg,var(--l),var(--c) 30%,var(--c) 62%,var(--d));
+.sc{container:sc/size;position:relative;width:20em;height:28em;border-radius:2em;flex:none;color:#2e333d;font-family:Fredoka,sans-serif;user-select:none;-webkit-user-select:none;
+ background:radial-gradient(circle at var(--s,1em) var(--s,1em),#fff8 .16em,#0003 .2em .3em,#0000 .34em) 0 0/100% 100%,radial-gradient(circle at calc(100% - var(--s,1em)) var(--s,1em),#fff8 .16em,#0003 .2em .3em,#0000 .34em),radial-gradient(circle at var(--s,1em) calc(100% - var(--s,1em)),#fff8 .16em,#0003 .2em .3em,#0000 .34em),radial-gradient(circle at calc(100% - var(--s,1em)) calc(100% - var(--s,1em)),#fff8 .16em,#0003 .2em .3em,#0000 .34em),linear-gradient(160deg,var(--l),var(--c) 30%,var(--c) 62%,var(--d));
  box-shadow:inset 0 .16em .1em #fff9,inset .12em 0 .1em #fff4,inset 0 -.28em .2em #0004,0 .55em 0 var(--dd),0 1.1em 1.3em #0005}
 .sc-win{position:absolute;left:1.15em;right:1.15em;top:1.15em;height:14.4em;border-radius:1.15em;overflow:hidden;background:radial-gradient(circle at 60% 34%,var(--wl),var(--w) 58%,var(--wd));box-shadow:inset 0 .35em .7em #0007,inset 0 0 0 .14em #0003,0 .12em 0 #fff7}
 .sc-win:before{content:'';position:absolute;inset:-40%;background:repeating-conic-gradient(from 4deg at 50% 54%,#ffffff17 0 12deg,#fff0 12deg 24deg);-webkit-mask:radial-gradient(circle,#0000 12%,#000 40%);mask:radial-gradient(circle,#0000 12%,#000 40%)}
@@ -33,30 +33,37 @@ const CSS=`
 .sc-desc b{font-weight:700;color:#2e333d}.sc-desc b.good{color:#1d8a4d}.sc-desc.long{font-size:max(1.14em,var(--min2,0px));line-height:1.15}.sc-desc b.bad{color:#d8402f}
 .sc-tag{position:absolute;left:50%;top:14.55em;transform:translateX(-50%);padding:.22em 1em .26em;border-radius:1em;white-space:nowrap;font-weight:700;font-size:1.08em;line-height:1.3;color:#fff;text-shadow:0 .08em 0 #0006;background:linear-gradient(var(--c),var(--d));box-shadow:inset 0 .12em 0 #fff6,0 .16em 0 var(--dd),0 .3em .4em #0005}
 .sc-own{position:absolute;right:-.45em;top:-.45em;min-width:2em;padding:0 .35em;height:2em;line-height:1.95em;text-align:center;border-radius:1em;font:1.5em/1.95em 'Lilita One',Fredoka;color:#2e333d;background:linear-gradient(#ffd778,#ffb52e);box-shadow:inset 0 .1em 0 #fff9,0 .14em 0 #9a640c,0 .3em .5em #0006}
-/* two more shapes of the same card for small views. tall: bigger words. mini: picture and name, the words stand in a strip below the hand */
-.sc.tall{height:31.4em}.sc.tall .sc-win{height:13.3em}.dc.tall .sc-pic{top:-.1em;left:2.7em;width:14.6em;height:14.6em}.sc.tall .sc-tag{top:13.4em;font-size:1.2em;top:11.1em}.sc.tall .sc-plate{top:14.9em;padding:2em .45em .4em}.sc.tall .sc-name{font-size:2.45em}.sc.tall .sc-name.long{font-size:2.02em}.sc.tall .sc-desc{font-size:1.64em;line-height:1.14}.sc.tall .sc-desc.long{font-size:1.46em}
-.sc.tall br.soft{display:none}.sc.mini{height:24.4em}.sc.mini .sc-desc,.sc.mini .sc-tag{display:none}.sc.mini .sc-plate{top:15.9em;bottom:1.15em;padding:0 .2em;justify-content:center}.sc.mini .sc-name{font-size:3em;line-height:.94;white-space:normal;text-wrap:balance}.sc.mini .sc-name.long{font-size:2.6em}
+/* a small flat card keeps its picture and its name, big; the small print goes */
+@container sc (max-width:190px){.sc-desc,.sc-tag{display:none}.sc-plate{padding:0 .3em;justify-content:center}.sc-name,.sc-name.long{font-size:3em;line-height:.95;white-space:normal;text-wrap:balance}}
+/* a dealt card: as big as its share of the view. layout() measures the words and writes every size here in px */
+.dc>.sc{container:none;width:100%;height:100%;border-radius:var(--R);--s:.56em}.dc .sc-win{left:var(--b);right:var(--b);top:var(--b);height:var(--wh);border-radius:calc(var(--R)*.62)}.dc>.sc-pic{left:var(--px);top:var(--py);width:var(--ps);height:var(--ps)}
+.dc .sc-plate{left:var(--b);right:var(--b);top:calc(var(--b)*1.6 + var(--wh));bottom:calc(var(--b)*1.15);border-radius:calc(var(--R)*.62);padding:calc(var(--T)*1.05) var(--pad) calc(var(--T)*.35)}
+.dc .sc-name,.dc .sc-name.long{letter-spacing:0;font-size:var(--N);line-height:.96;height:calc(var(--N)*.96*var(--L));display:grid;place-items:center;white-space:normal;text-wrap:balance;flex:none}
+.dc .sc-desc,.dc .sc-desc.long{font-size:var(--D);line-height:1.14;font-weight:600;color:#434955}.dc br.soft{display:none}
+.dc .sc-tag,.dc .sc-own,.dc .dr-key{top:calc(var(--b)*1.3 + var(--wh));bottom:auto;transform:translateY(-50%);font-size:var(--T)}.dc .sc-tag{transform:translate(-50%,-50%)}
+.dc .sc-own,.dc .dr-key{font-size:calc(var(--T)*1.3);height:1.5em;line-height:1.44em;min-width:1.5em}.dc .sc-own{right:calc(var(--b)*1.5)}.dc .dr-key{left:calc(var(--b)*1.5)}
+.dc.slim .sc-own{transform:translateY(-122%)}.dr.strip .sc-desc{display:none}.dr.strip .sc-plate{justify-content:center}
 .dr{position:absolute;inset:0;z-index:40;display:none;overflow:hidden;font-family:Fredoka,sans-serif;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}.dr.on{display:block}.dr.locked{cursor:none}
 .dr-dim{position:absolute;inset:0;opacity:0;transition:opacity .22s;background:radial-gradient(ellipse at 50% 52%,#1c4a7c55,#0f2c50b8)}.dr.multi .dr-dim{background:#12325a8c}.dr.open .dr-dim{opacity:1}
-.dr-head{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:center;gap:.7em;transition:opacity .16s,transform .16s;opacity:0}.dr.open .dr-head{opacity:1}.dr:not(.open) .dr-head{transform:translateY(-1.5em)}
-.dr-oops{display:flex;font:2.5em/1 'Lilita One',Fredoka;color:var(--me);letter-spacing:.02em}.dr-oops span{display:block;text-shadow:var(--edge),0 .16em .1em #0b1f3a88;animation:drdrop .42s cubic-bezier(.3,1.7,.5,1) both}
-.dr-sub{font-weight:600;font-size:1.45em;color:#fffaf0;text-shadow:var(--edge)}
+.dr-head{position:absolute;left:50%;top:0;z-index:9;display:flex;align-items:center;gap:.5em;padding:.3em .8em .38em;border-radius:0 0 .7em .7em;white-space:nowrap;background:linear-gradient(#3a404cf2,#2a2f39f2);box-shadow:inset 0 -.1em 0 #fff2,0 .14em 0 #14171d,0 .4em .7em #0006;transition:opacity .16s,transform .22s cubic-bezier(.3,1.5,.5,1);opacity:0;transform:translate(-50%,-110%)}.dr.open .dr-head{opacity:1;transform:translate(-50%,0)}
+.dr-oops{display:flex;font:1.4em/1 'Lilita One',Fredoka;color:var(--me);letter-spacing:.02em}.dr-oops span{display:block;animation:drdrop .42s cubic-bezier(.3,1.7,.5,1) both}
+.dr-sub{font-weight:600;line-height:1;color:#fffaf0}
 @keyframes drdrop{from{transform:translateY(-1.6em) rotate(var(--a)) scale(1.3);opacity:0}60%{opacity:1}to{transform:rotate(calc(var(--a)*.35))}}
 .dr-row{position:absolute;inset:0;pointer-events:none}
 .dc{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform}
 .dc>.sc{box-shadow:inset 0 .16em .1em #fff9,inset .12em 0 .1em #fff4,inset 0 -.28em .2em #0004}.dc>.sc-pic{transform:translateZ(1.7em)}.dc>.sc,.dc>.sc-pic{transition:filter .14s,opacity .15s}.dr.some .dc:not(.sel)>.sc,.dr.some .dc:not(.sel)>.sc-pic{filter:brightness(.9)}
-.dc.sel>.sc{outline:.34em solid #fffaf0;outline-offset:-.02em}
-.dc-e{position:absolute;inset:0;border-radius:2em;background:var(--dd)}.dc-e.l{background:var(--d)}
-.dc-back{position:absolute;inset:0;border-radius:2em;transform:translateZ(-1.65em) translateY(.3em) rotateY(180deg);background:linear-gradient(160deg,#8fcbf7,#4f9fe0 40%,#2f74b4);box-shadow:inset 0 .16em .1em #fff8,inset 0 -.28em .2em #0004}
+.dc.sel>.sc{outline:.3em solid #fffaf0;outline-offset:-.3em}
+.dc-e{position:absolute;inset:0;border-radius:var(--R);background:var(--dd)}.dc-e.l{background:var(--d)}
+.dc-back{position:absolute;inset:0;border-radius:var(--R);transform:translateZ(-1.65em) translateY(.3em) rotateY(180deg);background:linear-gradient(160deg,#8fcbf7,#4f9fe0 40%,#2f74b4);box-shadow:inset 0 .16em .1em #fff8,inset 0 -.28em .2em #0004}
 .dc-back:before{content:'';position:absolute;inset:1.15em;border-radius:1.15em;background:radial-gradient(circle at .9em .9em,#ffffff38 .3em,#0000 .34em) 0 0/1.8em 1.8em,#3a84c6;box-shadow:inset 0 .3em .6em #0005,0 0 0 .2em #fff1d6}
-.dc-back:after{content:'';position:absolute;left:4.5em;top:calc(50% - 5.5em);width:11em;height:11em;background:linear-gradient(#fffaf0,#fff1d6 60%,#e3c792);clip-path:polygon(50% 0,64% 32%,98% 36%,72% 59%,80% 94%,50% 76%,20% 94%,28% 59%,2% 36%,36% 32%)}
+.dc-back:after{content:'';position:absolute;left:calc(50% - 6.5em);top:calc(50% - 6.5em);width:13em;height:13em;background:linear-gradient(#fffaf0,#fff1d6 60%,#e3c792);clip-path:polygon(50% 0,64% 32%,98% 36%,72% 59%,80% 94%,50% 76%,20% 94%,28% 59%,2% 36%,36% 32%)}
 .dc-glow{position:absolute;inset:-5em;transform:translateZ(-1.8em);background:radial-gradient(closest-side,var(--l) 45%,#0000);opacity:0;transition:opacity .14s}.dc.sel .dc-glow{opacity:.7}
-.dc-clip{position:absolute;inset:0;border-radius:2em;overflow:hidden;pointer-events:none}.dc-shine{position:absolute;left:-60%;top:-30%;width:70%;height:160%;background:linear-gradient(90deg,#fff0,#ffffff12 25%,#ffffff5e 48%,#ffffff24 56%,#fff0);will-change:transform}
+.dc-clip{position:absolute;inset:0;border-radius:var(--R);overflow:hidden;pointer-events:none}.dc-shine{position:absolute;left:-60%;top:-30%;width:70%;height:160%;background:linear-gradient(90deg,#fff0,#ffffff12 25%,#ffffff5e 48%,#ffffff24 56%,#fff0);will-change:transform}
 .sc-epic .dc-shine,.sc-weapon .dc-shine{background:linear-gradient(90deg,#fff0,#ffd98a2e 22%,#ffffff70 46%,#ffe9b84a 60%,#fff0)}
-.dc-flash{position:absolute;inset:0;border-radius:2em;pointer-events:none;background:#fffbe9;opacity:0}
-.dr-key{position:absolute;display:none;left:.5em;top:.5em;min-width:1.5em;height:1.5em;padding:0 .3em;box-sizing:border-box;border-radius:.45em;text-align:center;font:1.5em/1.44em 'Lilita One',Fredoka;color:#2e333d;background:linear-gradient(#fffaf0,#f3dfbb);box-shadow:inset 0 .1em 0 #fff,0 .16em 0 #a98553}.dr.keys .dr-key{display:block}.touch .dr .dr-key,:root[data-device=pad] .dr:not(.multi) .dr-key{display:none}
+.dc-flash{position:absolute;inset:0;border-radius:var(--R);pointer-events:none;background:#fffbe9;opacity:0}
+.dr-key{position:absolute;display:none;min-width:1.5em;height:1.5em;padding:0 .3em;box-sizing:border-box;border-radius:.45em;text-align:center;font-family:'Lilita One',Fredoka;color:#2e333d;background:linear-gradient(#fffaf0,#f3dfbb);box-shadow:inset 0 .1em 0 #fff,0 .16em 0 #a98553}.dr.keys .dr-key{display:block}.touch .dr .dr-key,:root[data-device=pad] .dr:not(.multi) .dr-key{display:none}
 .dr-say{position:absolute;left:5%;right:5%;display:none;justify-content:center;pointer-events:none}.dr-say>div{max-width:100%;padding:.42em 1em .5em;border-radius:.9em;text-align:center;font-weight:600;line-height:1.16;color:#4a505c;background:linear-gradient(#fffaf0,#fff1d6);box-shadow:inset 0 .1em 0 #fff,0 .18em 0 #cfa86c,0 .4em .6em #0b1f3a55;text-wrap:balance}.dr-say b{color:#2e333d}.dr-say b.good{color:#1d8a4d}.dr-say b.bad{color:#d8402f}.dr.strip.open .dr-say{display:flex}
-.dr-time{position:absolute;left:50%;transform:translateX(-50%);padding:.2em .9em;border-radius:1em;font-weight:600;font-size:1em;color:#fffaf0;background:#2e333dcc;opacity:0;transition:opacity .2s;white-space:nowrap}.dr.open .dr-time.on{opacity:1}.dr-time b{font:1.15em 'Lilita One';color:#ffc53a;display:inline-block;min-width:.8em}
+.dr-time{display:none;min-width:1.5em;height:1.5em;padding:0 .3em;border-radius:.75em;box-sizing:border-box;text-align:center;font:1.1em/1.46em 'Lilita One',Fredoka;color:#2e333d;background:linear-gradient(#ffd778,#ffb52e)}.dr-time.on{display:block}
 .dr-bit{position:absolute;left:0;top:0;opacity:0;pointer-events:none}.dr-ring{position:absolute;left:0;top:0;width:20em;height:20em;margin:-10em;border-radius:50%;border:1.6em solid #fff3d0;box-sizing:border-box;opacity:0;pointer-events:none}
 .dr-cur{position:absolute;left:0;top:0;width:28px;height:28px;display:none;pointer-events:none;filter:drop-shadow(0 2px 1px #0008)}.dr.locked .dr-cur{display:block}
 .dr .toypic{image-rendering:auto}`;
@@ -64,15 +71,29 @@ const CSS=`
 let root,fake=false;
 const STAR='polygon(50% 0,64% 32%,98% 36%,72% 59%,80% 94%,50% 76%,20% 94%,28% 59%,2% 36%,36% 32%)',SHAPES=[STAR,STAR,'inset(0 round 35%)','inset(22% 0 round 30%)','circle(50%)'];
 const sp=(k,c,x)=>new Spring(k,c,x),deals=new Map(),hx=c=>'#'+(c??0xef4b3f).toString(16).padStart(6,'0'),many=()=>seats.length>1,f2=v=>v.toFixed(2);
-const FORMS={full:[1.42,1.3],tall:[1.59,1.64],mini:[1.24,0]};          // card shape: height for a width of 1, size of its words
+// ---- how big can the words be? Measured with a canvas, so nothing in the page has to be laid out for it
+const pen=document.createElement('canvas').getContext('2d'),wide=new Map();
+/** Width of a text in em. */
+const em=(t,f)=>{const k=f+t;let v=wide.get(k);if(v===undefined){pen.font=f==='n'?"100px 'Lilita One',Fredoka":'700 100px Fredoka';v=pen.measureText(t).width/100*1.04;if(document.fonts?.check?.("20px 'Lilita One'"))wide.set(k,v)}return v};
+/** Lines a text needs in a column of w em. */
+const rowsOf=(t,w,f)=>{let n=0;for(const part of t.split('\n')){let x=0;n++;for(const q of part.split(' ')){const e=em(q,f);if(x&&x+.26+e>w){n++;x=e}else x+=(x?.26:0)+e}}return n};
+/** The narrowest column (em) in which a name stands on at most two lines. */
+const twoLines=t=>{const q=t.split(' ');let best=em(t,'n');for(let i=1;i<q.length;i++)best=Math.min(best,Math.max(em(q.slice(0,i).join(' '),'n'),em(q.slice(i).join(' '),'n')));return best};
+/** The words of a card as running text: the line breaks in the lists are made for narrow cards, only the ones before a number stay. Two thoughts get a comma. */
+const flow=i=>i.desc.replace(/([^\n])\n(?![+\-])(\w+)/g,(m,p,q)=>p+(/[.,:;!?]/.test(p)||!i.weapon&&!/^(refuels|no)$/.test(q)||/^(and|from|with|that|then)$/.test(q)?' ':', ')+q);
+/** Sizes for one card shape: names and words as big as the longest in the hand allows, the picture gets the rest. All cards of a hand look alike. */
+function fit(w,h,infos,min,H){const b=Math.max(5,Math.min(w,h*.6)*.03),pad=w*.04,iw=w-2*b-2*pad,two=Math.max(...infos.map(i=>twoLines(i.name))),long=Math.max(...infos.map(i=>em(i.name,'n'))),word=Math.max(...infos.map(i=>Math.max(...i.line.split(/\s/).map(q=>em(q,'d'))))),T=clamp(Math.min(h*.026,w*.075),13,34);
+ let N=Math.min(H*.1,h*.17,iw/two),L=iw/long>=N*.86?1:2;if(L===1)N=Math.min(N,iw/long);let D=Math.min(Math.max(min,clamp(22,H*.045,H*.057)),iw/word,iw*.185),n=0,wh=0;const goal=Math.min(iw*.94,h*.5),fair=Math.max(min,H*.032);
+ for(let i=0;i<30;i++){n=Math.max(...infos.map(q=>rowsOf(q.line,iw/D,'d')));wh=h-b*2.75-T*1.5-N*.96*L-n*D*1.14-D*.7;if(wh>=goal||D<=min||D<=fair&&wh>=h*.38)break;D=Math.max(min,D*.95);if(D<H*.036)N*=.98}
+ wh=Math.min(wh,iw*1.75);return{b,pad,N,L,D,T,wh,ok:wh>h*.26}}
 /** Whose keyboard and mouse is it? Alone at the screen: yours. */
 const desk=s=>!many()||s.device?.kind==='kb'||s.device?.kind==='any';
 class Deal{
  constructor(s){this.seat=s;this.cards=[];this.open=false;this.sel=-1;this.age=0;this.picked=null;this.pt=0;this.left=99;this.W=this.H=1;this.ox=this.oy=0;this.mouse={x:0,y:0,on:false};this.last=[0,''];this.pads={};this.stick=0;this.shake=new Spring(420,17);this.slammed=false;this.bits=[];
   const dr=this.dr=el('dr');this.row=el('dr-row');this.head=el('dr-head');this.time=el('dr-time');this.ring=el('dr-ring');this.cur=el('dr-cur');this.say=el('dr-say',el(''));this.cur.innerHTML='<svg viewBox="0 0 40 40" width="100%" height="100%"><path d="M7 5 L33 18 L21 22.5 L16 35 Z" fill="#fffaf0" stroke="#2e333d" stroke-width="4" stroke-linejoin="round"/></svg>';
-  const oops=el('dr-oops');[...'OOPS!'].forEach((c,i)=>{const s=document.createElement('span');s.textContent=c;s.style.cssText=`--a:${[-9,6,-5,8,12][i]}deg;animation-delay:${i*.035}s`;oops.append(s)});this.head.append(oops,el('dr-sub','Pick a power-up'));
+  const oops=el('dr-oops');[...'OOPS!'].forEach((c,i)=>{const s=document.createElement('span');s.textContent=c;s.style.cssText=`--a:${[-9,6,-5,8,12][i]}deg;animation-delay:${i*.035}s`;oops.append(s)});this.head.append(oops,el('dr-sub','Pick one'),this.time);
   for(let i=0;i<24;i++){const b=el('dr-bit');b.style.clipPath=SHAPES[i%SHAPES.length];this.bits.push(b)}
-  dr.append(el('dr-dim'),this.head,this.row,this.say,this.ring,...this.bits,this.time,this.cur)}
+  dr.append(el('dr-dim'),this.head,this.row,this.say,this.ring,...this.bits,this.cur)}
  get live(){return this.open&&!this.picked&&!G.paused}
  get ready(){return this.live&&this.age>.42}                            // nobody means the click that was still a shot
  tick(name,e){bus.emit('ui',{name,seat:this.seat,card:true,...e})}
@@ -81,24 +102,24 @@ class Deal{
  show(hand,time=12){this.hide();const ids=(hand||[]).map(h=>typeof h==='string'?h:h?.id).filter(Boolean),s=this.seat,dr=this.dr;if(!ids.length)return;const host=s.el||root;if(dr.parentNode!==host)host.append(dr);
   Object.assign(this,{open:true,age:0,sel:-1,picked:null,slammed:false,left:time,stick:0});this.mouse.on=false;this.pads={any:1};dr.className='dr on'+(G.settings?.quality==='low'?' low':'');const team=s.actor?.team??s.team;dr.style.setProperty('--me',hex(hx(team),255,.22));
   const own=(s.actor||G.me)?.cards||[];
-  this.cards=ids.map((id,i)=>{const face=cardEl(id,{count:own.filter(x=>x===id).length}),d=el('dc'),shine=el('dc-shine'),flash=el('dc-flash');for(const v of['--c','--l','--d','--dd'])d.style.setProperty(v,face.style.getPropertyValue(v));
+  this.cards=ids.map((id,i)=>{const face=cardEl(id,{px:512,count:own.filter(x=>x===id).length}),d=el('dc'),shine=el('dc-shine'),flash=el('dc-flash'),info=cardInfo(id);info.line=flow(info);face.querySelector('.sc-desc').replaceChildren(...words(info.line));for(const v of['--c','--l','--d','--dd'])d.style.setProperty(v,face.style.getPropertyValue(v));
    const edge=[.4,.8,1.2,1.6].map((z,j)=>{const e=el('dc-e'+(j<1?' l':''));e.style.transform=`translate3d(0,${z*.2}em,${-z}em)`;return e});
    d.append(el('dc-glow'),el('dc-back'),...edge.reverse(),face,face.querySelector('.sc-pic'));face.insertBefore(el('dc-clip',shine),face.querySelector('.sc-plate'));face.append(el('dr-key',String(i+1)),flash);this.row.append(d);
-   return{id,i,d,face,shine,flash,info:cardInfo(id),dealt:false,landed:false,wait:.03+i*.065,x:sp(210,21),y:sp(210,20),z:sp(230,20),s:sp(330,20,1),rx:sp(170,15),ry:sp(150,17),rz:sp(190,15),ph:i*1.7}});
+   return{id,i,d,face,shine,flash,info,dealt:false,landed:false,wait:.03+i*.065,x:sp(210,21),y:sp(210,20),z:sp(230,20),s:sp(330,20,1),rx:sp(170,15),ry:sp(150,17),rz:sp(190,15),ph:i*1.7}});
   this.hold(true);this.layout();const {W,H}=this;for(const c of this.cards){c.x.x=W/2+(c.hx-W/2)*.15;c.y.x=H+c.h*.7;c.z.x=320;c.ry.x=-200;c.rz.x=(c.i%2?1:-1)*38;c.rx.x=40;c.d.style.visibility='hidden'}
   this.mouse.x=W/2;this.mouse.y=H*.94;this.head.querySelectorAll('span').forEach(s=>{s.style.animation='none';void s.offsetWidth;s.style.animation=''});void dr.offsetWidth;dr.classList.add('open');this.place()}
  hide(){if(!this.cards.length&&!this.open)return;this.open=false;this.hold(false);for(const c of this.cards)c.d.remove();this.cards=[];this.dr.className='dr';this.time.classList.remove('on')}
- /** Card size and places for this view: 5% air on every side. The words must stay readable, so a small view gets another card shape instead of small print. */
- layout(){const v=this.seat.el&&!fake||many()?this.seat.view:{x:0,y:0,w:1,h:1},W=this.W=innerWidth*v.w,H=this.H=innerHeight*v.h,multi=many(),touch=document.body.classList.contains('touch'),n=this.cards.length,small=H<520,dr=this.dr;this.ox=innerWidth*v.x;this.oy=innerHeight*v.y;
-  dr.classList.toggle('multi',multi);dr.classList.toggle('keys',desk(this.seat));const u=multi?clamp(Math.min(H/27,W/38),12,20):clamp(H/54,11,22),hh=Math.max(u*2.9,H*(small||multi?.12:.17)),foot=H*(small||multi?.05:.1);let w=0,rows=1,form='full',strip=0;
-  const fit=(r,asp,pad)=>{const per=Math.ceil(n/r);return Math.min((H-hh-foot-pad)/r/asp*(multi?.91:.95),W*.9/(per*1.09-.09),multi?320:H*(small?.6:.3),340)};
-  if(!multi||touch){for(const r of[1,2]){const q=fit(r,1.42,0);if(q>w*1.15){w=q;rows=r}}}
-  else for(const k in FORMS){form=k;strip=k==='mini'?u*3.4:0;w=fit(1,FORMS[k][0],strip);if(!FORMS[k][1]||w/20*FORMS[k][1]>=12.5)break}
-  const h=w*(form==='full'?1.4:form==='tall'?1.57:1.22),per=Math.ceil(n/rows),g=w*1.09,av=H-hh-foot-strip;this.w=w;this.k=clamp(w/300,.3,1.1);this.row.style.setProperty('--min','10.5px');this.row.style.setProperty('--min2','9.5px');
-  dr.style.fontSize=u+'px';this.head.style.height=hh+'px';this.time.style.bottom=H*.018+'px';dr.classList.toggle('strip',!!strip);this.say.style.bottom=foot+'px';this.say.style.height=strip-u*.4+'px';this.say.style.fontSize=clamp(u*1.08,13,18)+'px';this.say.style.alignItems='center';
-  this.cards.forEach((c,i)=>{const r=i/per|0,m=r===rows-1?n-per*r:per;c.w=w;c.h=h;c.d.style.fontSize=w/20+'px';for(const k of['tall','mini']){c.face.classList.toggle(k,form===k);c.d.classList.toggle(k,form===k)}c.hx=W/2+((i%per)-(m-1)/2)*g;c.hy=hh+av*(r+.5)/rows;c.x.target=c.hx;c.y.target=c.hy})}
- choose(i,quiet){if(i===this.sel||!this.open||this.picked)return;this.sel=i;this.dr.classList.toggle('some',i>=0);this.cards.forEach((c,j)=>{c.d.classList.toggle('sel',j===i);c.d.style.zIndex=j===i?5:''});if(i<0)return;const c=this.cards[i];this.say.firstChild.replaceChildren(...words(c.info.desc.replace(/\n(?=[+\-])/g,', ').replace(/\n/g,' ')));c.s.kick(quiet?.5:1.1);if(!quiet){c.rz.kick((i%2?1:-1)*28);this.tick('hover',{rarity:c.info.rarity})}}
- at(x,y){return this.cards.findIndex(c=>Math.abs(x-c.hx)<c.w*.54&&Math.abs(y-c.hy)<c.h*.53)}
+ /** The hand fills the view from edge to edge with one even gap. One row; only where a card would become a thin strip (5 cards in a narrow view, an upright phone) there are more. */
+ layout(){const v=this.seat.el&&!fake||many()?this.seat.view:{x:0,y:0,w:1,h:1},W=this.W=innerWidth*v.w,H=this.H=innerHeight*v.h,multi=many(),n=this.cards.length,dr=this.dr;if(!n)return;this.ox=innerWidth*v.x;this.oy=innerHeight*v.y;
+  dr.classList.toggle('multi',multi);dr.classList.toggle('keys',desk(this.seat));const g=Math.max(4,Math.min(W,H)*.011),hf=clamp(Math.min(H*.034,W*.042),15,64);dr.style.fontSize=hf+'px';
+  let rows=1,best=9,strip=0;for(let r=1;r<=n;r++){const q=Math.abs(Math.log((H/r)/(W/Math.ceil(n/r))/1.6))+(r-1)*.5;if(q<best){best=q;rows=r}}
+  const infos=this.cards.map(c=>c.info),per=Math.ceil(n/rows),min=Math.max(13,H*.024);let h=(H-g*(rows+1))/rows;if(!fit((W-g*(per+1))/per,h,infos,min,H).ok){strip=Math.max(40,H*.13);h=(H-strip-g*(rows+1))/rows}
+  this.rows=rows;this.per=per;this.k=clamp(Math.max(W/n,h*.6)/300,.3,2.4);dr.classList.toggle('strip',!!strip);Object.assign(this.say.style,{bottom:g+'px',height:strip-g+'px',fontSize:min*1.15+'px',alignItems:'center'});
+  for(let r=0;r<rows;r++){const row=this.cards.slice(r*per,r*per+per),m=row.length,w=(W-g*(m+1))/m,f=fit(w,h,strip?infos.map(i=>({...i,line:''})):infos,min,H),top=r?0:Math.max(0,hf*2.1-f.b-g),ps=Math.min((w-2*f.b)*1.04,(f.wh-top)*1.05),e=Math.min(w,h*.7)/24;
+   row.forEach((c,i)=>{const s=c.d.style;c.w=w;c.h=h;s.width=w+'px';s.height=h+'px';s.fontSize=e+'px';for(const[k,v]of[['R',e*1.5],['b',f.b],['wh',f.wh],['pad',f.pad],['N',f.N],['D',f.D],['T',f.T],['ps',ps],['px',(w-ps)/2],['py',f.b+top+(f.wh-top-ps)/2]])s.setProperty('--'+k,v.toFixed(1)+'px');s.setProperty('--L',f.L);
+    c.d.classList.toggle('slim',w/f.T<14);c.d.querySelector('.sc-tag').textContent=w/f.T<15?c.info.label.split(' ')[0]:c.info.label;c.hx=g+w/2+i*(w+g);c.hy=g+h/2+r*(h+g);c.x.target=c.hx;c.y.target=c.hy})}}
+ choose(i,quiet){if(i===this.sel||!this.open||this.picked)return;this.sel=i;this.dr.classList.toggle('some',i>=0);this.cards.forEach((c,j)=>{c.d.classList.toggle('sel',j===i);c.d.style.zIndex=j===i?5:''});if(i<0)return;const c=this.cards[i];this.say.firstChild.replaceChildren(...words(c.info.line.replace(/\n/g,', ')));c.s.kick(quiet?.2:.45);if(!quiet){c.rz.kick((i%2?1:-1)*14);this.tick('hover',{rarity:c.info.rarity})}}
+ at(x,y){return this.cards.findIndex(c=>Math.abs(x-c.hx)<c.w*.51&&Math.abs(y-c.hy)<c.h*.51)}
  point(e,press){const m=this.mouse,lock=!!document.pointerLockElement&&!e.seat;
   if(lock){if(!press){if(!e.movementX&&!e.movementY)return false;m.x=clamp(m.x+e.movementX,0,this.W-8);m.y=clamp(m.y+e.movementY,0,this.H-8);m.on=true}else if(!m.on)return false}
   else{m.x=e.clientX-this.ox;m.y=e.clientY-this.oy;m.on=e.pointerType!=='touch'}
@@ -106,17 +127,18 @@ class Deal{
  move(e){if(!this.live||!this.point(e))return;const i=this.at(this.mouse.x,this.mouse.y);if(this.age>.2&&(i>=0||!many()))this.choose(i)}
  down(e){if(!this.ready||e.button>0||!this.point(e,true))return;const i=this.at(this.mouse.x,this.mouse.y);if(i<0)return;this.choose(i);this.take(this.cards[i])}
  act(what){const t=performance.now(),{last,cards,sel}=this,n=cards.length;if(last[1]===what&&t-last[0]<70)return;this.last=[t,what];if(!this.live)return;this.mouse.on=false;   // the same press may arrive as a key and as a pad button
-  if(what==='left')this.choose(sel<0?(n-1)/2|0:(sel+n-1)%n);else if(what==='right')this.choose(sel<0?n/2|0:(sel+1)%n);else if(what==='take'&&this.ready){if(sel<0)this.choose((n-1)/2|0);else this.take(cards[sel])}}
+  if(what==='left')this.choose(sel<0?(n-1)/2|0:(sel+n-1)%n);else if(what==='right')this.choose(sel<0?n/2|0:(sel+1)%n);else if(what==='up'||what==='down'){if(this.rows>1){const c=cards[Math.max(0,sel)],o=cards.filter(q=>what==='up'?q.hy<c.hy-9:q.hy>c.hy+9).sort((a,b)=>Math.abs(a.hy-c.hy)-Math.abs(b.hy-c.hy)||Math.abs(a.hx-c.hx)-Math.abs(b.hx-c.hx))[0];if(o)this.choose(o.i)}}
+  else if(what==='take'&&this.ready){if(sel<0)this.choose((n-1)/2|0);else this.take(cards[sel])}}
  key(e){if(!this.live||e.repeat)return;const k=e.code,n=/^(Digit|Numpad)([1-9])$/.exec(k);if(n){const c=this.cards[n[2]-1];if(c&&this.ready){this.choose(c.i);this.take(c)}}
-  else if(k==='KeyA'||k==='ArrowLeft')this.act('left');else if(k==='KeyD'||k==='ArrowRight')this.act('right');else if(k==='Space'||k==='Enter'||k==='NumpadEnter'||e.key==='Enter')this.act('take');else return;e.preventDefault()}
+  else if(k==='KeyA'||k==='ArrowLeft')this.act('left');else if(k==='KeyD'||k==='ArrowRight')this.act('right');else if(k==='KeyW'||k==='ArrowUp')this.act('up');else if(k==='KeyS'||k==='ArrowDown')this.act('down');else if(k==='Space'||k==='Enter'||k==='NumpadEnter'||e.key==='Enter')this.act('take');else return;e.preventDefault()}
  /** This person's gamepad. Alone at the screen every pad counts. */
- pad(){const s=this.seat,o=this.pads,t=s.tap;let l=0,r=0,a=0;
-  if(!many())for(const p of navigator.getGamepads?.()||[]){if(!p?.connected)continue;const x=p.axes[0]||0,b=i=>p.buttons[i]?.pressed;l|=x<-.55||b(14)||b(4);r|=x>.55||b(15)||b(5);a|=b(0)}
-  else if(s.device?.kind!=='kb'){const x=s.ls?.x||0;l=x<-.55;r=x>.55;if(!o.any&&t){if(t.has('left')||t.has('lb'))this.act('left');if(t.has('right')||t.has('rb'))this.act('right');if(t.has('a')||t.has('rt'))this.act('take')}}
-  this.pads={l,r,a};if(o.any)return;if(l&&!o.l)this.act('left');if(r&&!o.r)this.act('right');if(a&&!o.a)this.act('take')}
+ pad(){const s=this.seat,o=this.pads,t=s.tap;let l=0,r=0,a=0,u=0,d=0;
+  if(!many())for(const p of navigator.getGamepads?.()||[]){if(!p?.connected)continue;const x=p.axes[0]||0,b=i=>p.buttons[i]?.pressed;l|=x<-.55||b(14)||b(4);r|=x>.55||b(15)||b(5);a|=b(0);const y=p.axes[1]||0;u|=y<-.6||b(12);d|=y>.6||b(13)}
+  else if(s.device?.kind!=='kb'){const x=s.ls?.x||0;const y=s.ls?.y||0;l=x<-.55;r=x>.55;u=y<-.6;d=y>.6;if(!o.any&&t){if(t.has('up'))this.act('up');if(t.has('down'))this.act('down');if(t.has('left')||t.has('lb'))this.act('left');if(t.has('right')||t.has('rb'))this.act('right');if(t.has('a')||t.has('rt'))this.act('take')}}
+  this.pads={l,r,a,u,d};if(o.any)return;if(l&&!o.l)this.act('left');if(r&&!o.r)this.act('right');if(u&&!o.u)this.act('up');if(d&&!o.d)this.act('down');if(a&&!o.a)this.act('take')}
  /** Grab a card. auto = the clock ran out and the match already chose it for us. */
  take(c,auto){if(this.picked||!c)return;const {W,H}=this;this.choose(c.i,true);this.picked=c;this.pt=0;this.slammed=!!auto&&'auto';this.tick('grab',{rarity:c.info.rarity});this.dr.classList.remove('strip');
-  c.x.k=c.y.k=420;c.x.c=c.y.c=30;c.x.target=W/2+(c.hx-W/2)*.35;c.y.target=H*.5;c.z.target=330;c.z.k=520;c.z.c=34;c.rx.target=-16;c.rz.target=-5;
+  c.x.k=c.y.k=420;c.x.c=c.y.c=30;c.x.target=W/2+(c.hx-W/2)*.35;c.y.target=H*.5;c.z.target=330;c.z.k=520;c.z.c=34;c.rx.target=-16;c.rz.target=-5;c.s.target=.8;
   for(const o of this.cards)if(o!==c){const s=Math.sign(o.hx-c.hx)||1;o.x.k=o.y.k=26;o.x.c=o.y.c=3;o.x.target=o.hx+s*W*.75;o.y.target=H*1.7;o.rz.k=20;o.rz.c=2;o.rz.target=s*110;o.y.kick(-H*1.1);o.x.kick(s*W*.35);o.ry.target=s*70}}
  slam(){const c=this.picked,auto=this.slammed==='auto',{ring}=this;this.slammed=true;c.z.k=900;c.z.c=30;c.z.target=40;c.z.v=-5200;c.rx.target=0;c.rx.kick(260);c.rz.target=0;c.rz.kick(-160);this.shake.kick(620*this.k);c.s.k=520;c.s.c=15;c.s.kick(-3.2);
   c.flash.animate([{opacity:.95},{opacity:0}],{duration:240,easing:'ease-out'});
@@ -129,12 +151,12 @@ class Deal{
  update(dt){if(!this.cards.length)return;this.age+=dt;const {age,cards,mouse,dr,W,H}=this;if(this.live)this.pad();if(!this.cards.length)return;const s=this.seat;this.left=s.draft?.left??(!many()?G.match?.draft?.left:null)??this.left-dt;
   if(this.sel<0&&age>.45&&!this.picked&&!mouse.on&&(many()||document.documentElement.dataset.device==='pad'))this.choose((cards.length-1)/2|0,true);      // with a gamepad one card is always in your hand
   const lock=!!document.pointerLockElement&&mouse.on&&!this.picked;if(lock!==dr.classList.contains('locked'))dr.classList.toggle('locked',lock);
-  if(!this.picked){const q=Math.ceil(this.left),on=this.left<5&&this.left>0;this.time.classList.toggle('on',on);if(on&&this.time._s!==q){this.time._s=q;this.time.innerHTML=`Picking for you in <b>${q}</b>`;this.tick('tick')}}
-  const small=H<520;for(const c of cards){if(age<c.wait)continue;if(!c.dealt){c.dealt=true;c.d.style.visibility=''}
-   if(!c.landed&&age>c.wait+.2){c.landed=true;c.s.kick(-2.2);c.rx.kick(-120);this.tick('deal',{i:c.i,rarity:c.info.rarity});for(const o of cards)if(o.landed&&o!==c){const d=Math.sign(o.i-c.i)/Math.abs(o.i-c.i);o.rz.kick(d*30);o.y.kick(-60*this.k/Math.abs(o.i-c.i))}}
-   if(!this.picked){const s=c.i===this.sel,t=age*1.3+c.ph;let rx=5+Math.sin(t)*1.6,ry=Math.cos(t*.8)*2.6;
-    if(mouse.on){const nx=clamp((mouse.x-c.hx)/(c.w*.5),-3,3),ny=clamp((mouse.y-c.hy)/(c.h*.5),-3,3);if(s){ry=nx*15;rx=3-ny*12}else{ry+=nx*1.6;rx-=ny*1.2}}else if(s){ry=Math.sin(age*2.1)*11;rx=Math.cos(age*1.7)*5}
-    c.ry.target=ry;c.rx.target=rx;c.rz.target=s||small?0:(c.i-(cards.length-1)/2)*.9;c.z.target=s?(many()?34:70):0;c.s.target=s?1.04:this.sel>=0?.965:1;c.y.target=c.hy-(s&&!many()?c.h*.022:0)+(small?0:Math.sin(t*1.1)*c.h*.006);c.x.target=c.hx+(this.sel>=0&&!s?Math.sign(c.i-this.sel)*c.w*.022:0)}}
+  if(!this.picked){const q=Math.ceil(this.left),on=this.left<5&&this.left>0;this.time.classList.toggle('on',on);if(on&&this.time._s!==q){this.time._s=q;this.time.textContent=q;this.tick('tick')}}
+  for(const c of cards){if(age<c.wait)continue;if(!c.dealt){c.dealt=true;c.d.style.visibility=''}
+   if(!c.landed&&age>c.wait+.2){c.landed=true;c.s.kick(-2.2);c.rx.kick(-120);this.tick('deal',{i:c.i,rarity:c.info.rarity});for(const o of cards)if(o.landed&&o!==c){const d=Math.sign(o.i-c.i)/Math.abs(o.i-c.i);o.rz.kick(d*14);o.y.kick(-60*this.k/Math.abs(o.i-c.i))}}
+   if(!this.picked){const s=c.i===this.sel,t=age*1.3+c.ph;let rx=1.4+Math.sin(t)*.7,ry=Math.cos(t*.8)*1.3;
+    if(mouse.on){const nx=clamp((mouse.x-c.hx)/(c.w*.5),-3,3),ny=clamp((mouse.y-c.hy)/(c.h*.5),-3,3);if(s){ry=nx*6;rx=1-ny*3.5}else{ry+=nx*.6;rx-=ny*.4}}else if(s){ry=Math.sin(age*2.1)*4.5;rx=Math.cos(age*1.7)*2}
+    c.ry.target=ry;c.rx.target=rx;c.rz.target=0;c.z.target=this.sel>=0&&!s?-46:0;c.s.target=s?1.006:1;c.y.target=c.hy+Math.sin(t*1.1)*c.h*.0015;c.x.target=c.hx}}
   if(this.picked){this.pt+=dt;const c=this.picked;if(this.pt>.12&&this.slammed!==true)this.slam();if(this.pt>.4&&!c.gone){c.gone=true;c.x.k=c.y.k=150;c.x.c=c.y.c=22;c.x.target=W*.5;c.y.target=H+c.h;c.z.k=120;c.z.target=-900;c.rx.target=50;c.s.target=.5;c.s.k=120;c.s.c=20}if(this.pt>.78){this.hide();return}}
   for(const c of cards)if(c.dealt){c.x.update(dt);c.y.update(dt);c.z.update(dt);c.s.update(dt);c.rx.update(dt);c.ry.update(dt);c.rz.update(dt)}
   this.shake.update(dt);this.place()}
@@ -154,6 +176,7 @@ export async function init(r){root=r;const st=document.createElement('style');st
  bus.on('drafted',e=>{for(const d of deals.values()){if(!d.open||d.picked||(e.a&&e.a!==(d.seat.actor||G.me)))continue;const c=d.cards.find(c=>c.id===e.id);c?d.take(c,true):d.hide()}});
  bus.on('spawn',e=>{const d=deals.get(seatOf(e.a));if(d?.open&&!d.picked)d.hide()});for(const n of['menu','matchend','finalko','play'])bus.on(n,off);bus.on('leave',e=>deals.get(e.seat)?.hide());bus.on('seats',lay);
  const on=(n,f)=>addEventListener(n,f,{capture:true});on('mousemove',e=>whose(e)?.move(e));on('pointermove',e=>{if(e.seat)deals.get(e.seat)?.move(e)});on('pointerdown',e=>whose(e)?.down(e));on('keydown',e=>whose(e)?.key(e));on('resize',lay);
+ Promise.all(["20px 'Lilita One'",'600 20px Fredoka','700 20px Fredoka'].map(f=>document.fonts.load(f))).then(()=>{wide.clear();lay()}).catch(()=>{});   // words are measured: the letters must be there first
  warmPictures((stats?.CARDS||[]).map(c=>c.id)).catch(()=>{})}
 /** Deal a hand to one person (seat 0 if none is given): card ids or card objects. */
 export function show(hand,time=12,seat=seats[0]){dealOf(seat).show(hand,time)}

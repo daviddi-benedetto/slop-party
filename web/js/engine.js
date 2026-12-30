@@ -101,7 +101,7 @@ class LensEffect extends Effect{constructor(){super('Lens',`uniform float uBlur,
 /** The four quality steps, as single options. The settings menu (ui/settings.js, PRESETS) has the last word; these stand in when it is not there. */
 export const STEPS={low:{shadows:'low',ao:'off',aa:'fxaa',bloom:.7,dof:false,resScale:.8},medium:{shadows:'medium',ao:'low',aa:'smaa',bloom:1,dof:true,resScale:.9},
  high:{shadows:'high',ao:'high',aa:'smaa',bloom:1,dof:true,resScale:1},ultra:{shadows:'ultra',ao:'high',aa:'smaaultra',bloom:1,dof:true,resScale:1}},ORDER=['low','medium','high','ultra'];
-const SHADOWS={off:{sun:0,live:0,every:1,soft:0},low:{sun:2048,live:1024,every:2,soft:0},medium:{sun:3072,live:1024,every:2,soft:1},high:{sun:4096,live:2048,every:1,soft:1},ultra:{sun:4096,live:3072,every:1,soft:1}};   // sun: the arena, drawn once. live: moving things. every: how many pictures one live map serves
+const SHADOWS={off:{sun:0,live:0,every:1,soft:0},low:{sun:2048,live:1024,every:2,soft:0},medium:{sun:3072,live:1024,every:2,soft:1},high:{sun:4096,live:2048,every:1,soft:1},ultra:{sun:6144,live:3072,every:1,soft:1}};   // sun: the arena, drawn once. live: moving things. every: how many pictures one live map serves
 const CAP={low:1,medium:1.25,high:1.5,ultra:2};                       // resolution 'native': at most this many picture dots per page dot, or a 4K TV would draw four times as much as the eye can see from the sofa. A chosen number of lines ignores it
 /** What gets cheaper with more views. All views together have as many dots as one big one, so sharpness is nearly free to keep; what costs is everything done once per view. */
 const SPLIT=n=>n<2?{ao:2,dof:1,rush:1,glow:6,sharp:1}:n<3?{ao:1,dof:1,rush:1,glow:6,sharp:1}:n<5?{ao:0,dof:0,rush:0,glow:5,sharp:1}:{ao:0,dof:0,rush:0,glow:4,sharp:.9};
@@ -131,7 +131,7 @@ export class Pacer{
   if(this.scale>=1){if(know&&load>.55||this.calm<this.rest)return false;this.relief--;this.up={t:0};return this._to(1,2)}
   const fit=know?Math.min(1,this.scale*Math.sqrt(.78/Math.max(load,.05))):Math.min(1,this.scale+.1);this.up&&=this.up.t<20?this.up:null;const try1=this.calm>=this.rest,to=try1?Math.min(1,Math.max(fit,this.scale+.1)):fit;if(!try1&&fit<this.scale+.04&&fit<1)return false;   // a bored card always looks busy: every so often just try a little more
   this.up={t:0};return this._to(Math.floor(to*50+.01)/50,2)}}
-const FULL={x:0,y:0,w:1,h:1},LIVE=26;                       // metres either side covered by the moving-things shadow map
+const FULL={x:0,y:0,w:1,h:1},LIVE=31,UP=new THREE.Vector3(0,1,0);                       // LIVE: metres either side covered by the moving-things shadow map (reaches 49 m ahead of you, 13 m behind)
 const _v2=new THREE.Vector2(),X=new THREE.Vector3(),Y=new THREE.Vector3(),Z=new THREE.Vector3(),c0=new THREE.Vector3();
 
 /** A hidden toy skips its place-in-the-world sums; the first one after it shows again is always done. */
@@ -188,6 +188,7 @@ export class Engine{
   // the part people play in: spawns and pick-ups plus a margin, not the hills behind it
   const b=this.area=new THREE.Box3();for(const p of[...L.spawns||[],...L.pads||[],...L.shrines||[],...L.healths||[]])b.expandByPoint(X.set(p.x,p.y,p.z));if(b.isEmpty())b.set(X.set(-22,0,-22),Y.set(22,6,22));
   b.min.x-=8;b.min.z-=8;b.max.x+=8;b.max.z+=8;b.min.y-=1.5;b.max.y=Math.max(b.max.y+7,12);
+  const far=clamp(Math.hypot(b.max.x-b.min.x,b.max.z-b.min.z)-78,0,40);if(far&&!this.night){const f=this.haze.uniforms.get('uFogR').value;f.x+=far*.7;f.y+=far*.7}      // maps grew: the far wall keeps the clear air it had when it stood nearer
   this._statics.length=0;const base=L.root?.children[0];base?.traverse(m=>{if(m.isMesh&&m.castShadow)this._statics.push(m)});for(const m of L.dynamic?.children||[])if(m.isInstancedMesh&&m.castShadow)this._statics.push(m);
   this._bakeSun();this._bakeHeight();this.blur.setLevel(L,G.nav,this.area);
   this._fx=null;L.root.traverse(o=>{if(o.isLight)o.layers.enable(1)})}                                    // the map's own lamps in both passes from the first picture on, or every effect would need a second set of shaders
@@ -196,13 +197,15 @@ export class Engine{
   
    if(on&&!t.depthTexture){t.dispose();t.depthTexture=new THREE.DepthTexture(t.width,t.height,THREE.UnsignedIntType);r.setRenderTarget(t)}
    draw.call(r,s,c);if(on){try{this.blur.stage(r,t,c,this.dof)}catch(e){if(!this._bad){this._bad=1;console.error('menu blur',e)}}r.setRenderTarget(t)}}}
- _aim(l,center,half,depth){const s=l.shadow,c=s.camera;l.target.position.copy(center);l.position.copy(center).addScaledVector(this.sunDir,depth*.6);l.updateMatrixWorld();l.target.updateMatrixWorld();c.left=c.bottom=-half;c.right=c.top=half;c.near=.5;c.far=depth;c.updateProjectionMatrix();
+ _aim(l,center,half,depth,up=UP){const s=l.shadow,c=s.camera;c.up.copy(up);l.target.position.copy(center);l.position.copy(center).addScaledVector(this.sunDir,depth*.6);l.updateMatrixWorld();l.target.updateMatrixWorld();c.left=c.bottom=-half;c.right=c.top=half;c.near=.5;c.far=depth;c.updateProjectionMatrix();
   const W=half*2,D=depth-.5,soft=this.q.soft;s.radius=soft?(l===this.sun?.34:.2)/W:0;s.intensity=.05*D/W;s.bias=.02/D;s.normalBias=.035}      // for our shader: radius = widest blur, intensity = blur per depth
  /** Draw the arena's shadow map once. Afterwards its meshes stop casting, so per-frame shadow work is toys only. */
- _bakeSun(){const L=this.level,b=this.area;if(!L)return;if(!this.q.sun){this._noSun();return}const c=b.getCenter(new THREE.Vector3());X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);let hx=0,hy=0;
-  for(let i=0;i<8;i++){Z.set(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).sub(c);hx=Math.max(hx,Math.abs(Z.dot(X)));hy=Math.max(hy,Math.abs(Z.dot(Y)))}
-  const sun=this.sun;if(sun.shadow.mapSize.x!==this.q.sun){sun.shadow.mapSize.set(this.q.sun,this.q.sun);sun.shadow.map?.dispose();sun.shadow.map=null}
-  this._sunC=c;this._sunH=Math.max(hx,hy)+.5;this._aim(sun,c,this._sunH,220);
+ _bakeSun(){const L=this.level,b=this.area;if(!L)return;if(!this.q.sun){this._noSun();return}const c=b.getCenter(new THREE.Vector3());X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);
+  // turn the square map until the arena fits it best: an oblong arena seen at a slant would waste a fifth of its sharpness
+  let half=1e9,best=0;const box=t=>{const ct=Math.cos(t),st=Math.sin(t);let hx=0,hy=0;for(let i=0;i<8;i++){Z.set(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).sub(c);const x=Z.dot(X),y=Z.dot(Y);hx=Math.max(hx,Math.abs(x*ct+y*st));hy=Math.max(hy,Math.abs(y*ct-x*st))}return Math.max(hx,hy)};
+  for(let i=0;i<45;i++){const h=box(i*2*DEG);if(h<half-1e-6){half=h;best=i*2*DEG}}const up=this._sunUp||=new THREE.Vector3();up.copy(Y).multiplyScalar(Math.cos(best)).addScaledVector(X,-Math.sin(best));
+  const sun=this.sun,px=Math.min(this.q.sun,this.renderer.capabilities.maxTextureSize);if(sun.shadow.mapSize.x!==px){sun.shadow.mapSize.set(px,px);sun.shadow.map?.dispose();sun.shadow.map=null}
+  this._sunC=c;this._sunH=half+.5;this._aim(sun,c,this._sunH,220,up);
   const hid=[],hide=o=>{if(o.visible){o.visible=false;hid.push(o)}};for(const o of this.scene.children)if(o!==L.root&&!o.isLight)hide(o);for(const o of L.dynamic?.children||[])if(!this._statics.includes(o)&&!o.isLight)hide(o);
   for(const m of this._statics)m.castShadow=true;sun.shadow.needsUpdate=true;
   const r=this.renderer,rt=this._tiny||=new THREE.WebGLRenderTarget(4,4),ac=r.autoClear;this._topCam.updateMatrixWorld();r.setRenderTarget(rt);this.scene.overrideMaterial=this._flat||=new THREE.MeshBasicMaterial({fog:false,toneMapped:false});r.render(this.scene,this._topCam);this.scene.overrideMaterial=null;r.setRenderTarget(null);r.autoClear=ac;   // only the shadow map matters: one plain material instead of a set of throwaway shaders
@@ -252,7 +255,7 @@ export class Engine{
  /** Behind the loading picture: draw every finish the match may fall back to once (without ambient shadow, without depth of field, cheaper smoothing), so their shaders exist before a slow moment asks for them. */
  _finishes(){if(!this._nv||!this.blur)return;const r=this.renderer,C=this.composer,A=C.inputBuffer,B=C.outputBuffer,M=this.mid,tm=r.toneMapping,ac=r.autoClear;r.toneMapping=THREE.NoToneMapping;
   try{if(this.opt.aa==='smaaultra')this._smooth('medium');if(this.aa)this._smooth('fxaa');if(this.views!==this._nv){const n=this._nv,s=G.seats;this.views=0;this._fit(n,n<2?FULL:s[0].view)}
-   for(const p of[this.mainPass,this.hazePass,this.gradePass])p.render(r,A,M,0);for(const k in this.aaPasses)this.aaPasses[k].render(r,M,B,0)}catch(e){console.warn('finishes',e.message)}
+   for(const p of[this.mainPass,this.hazePass,this.gradePass])p.render(r,A,M,0);for(const k in this.aaPasses)this.aaPasses[k].render(r,M,B,0);this.blur.warm(r,this.dof)}catch(e){console.warn('finishes',e.message)}
   finally{r.toneMapping=tm;r.autoClear=ac;r.setRenderTarget(null)}}
  /** Two people: side by side, or one above the other (splitLayout 'stacked'). game/seats.js only knows side by side, so the boxes are turned here. */
  _place(){const L=G.seats;if(L.length!==2)return;const up=G.settings?.splitLayout==='stacked';if((L[1].view.y>0)===up)return;
@@ -301,7 +304,7 @@ export class Engine{
  _gaps(L){const r=this.renderer,c=r.getClearColor(this._cc),a=r.getClearAlpha(),pr=r.getPixelRatio(),W=this._W,H=this._H,cw=this.cell.x,ch=this.cell.y,cols=Math.round(1/L[0].view.w),rows=Math.round(1/L[0].view.h);r.setRenderTarget(null);r.setScissorTest(false);r.setClearColor(GAP,1);r.clear(true,true,false);
   for(let i=L.length;i<cols*rows;i++){const x=i%cols,y=i/cols|0;r.setScissor(Math.round(x*(W-cw)/Math.max(1,cols-1))/pr,(H-Math.round(y*(H-ch)/Math.max(1,rows-1))-ch)/pr,cw/pr,ch/pr);r.setScissorTest(true);r.setClearColor(SPARE,1);r.clear(true,false,false)}r.setScissorTest(false);r.setClearColor(c,a)}
  /** Several people: one map of all moving things over the whole arena, drawn once with every body in it. A camera that looks at nothing makes three.js do just the shadow part. */
- _shareSun(){if(!this.q.live){this._noSun();return}if(!this._sunC||this._n%this.q.every)return;this._aim(this.sunLive,this._sunC,this._sunH,220);this._shadowOnly()}
+ _shareSun(){if(!this.q.live){this._noSun();return}if(!this._sunC||this._n%this.q.every)return;this._aim(this.sunLive,this._sunC,this._sunH,220,this._sunUp);this._shadowOnly()}
  /** Draws the moving things' shadow map and no picture. */
  _shadowOnly(){const r=this.renderer,c=this._void||=(()=>{const k=new THREE.OrthographicCamera(-.01,.01,.01,-.01,.1,.2);k.position.set(0,-4000,0);k.updateMatrixWorld();return k})(),tm=r.toneMapping,S=this.scene,au=S.matrixWorldAutoUpdate;
   this.sunLive.shadow.needsUpdate=true;S.matrixWorldAutoUpdate=false;r.toneMapping=THREE.NoToneMapping;r.setRenderTarget(this._thumb||=new THREE.WebGLRenderTarget(64,64,{type:THREE.HalfFloatType}));try{r.render(S,c)}finally{r.toneMapping=tm;S.matrixWorldAutoUpdate=au;r.setRenderTarget(null)}}
@@ -316,7 +319,7 @@ export class Engine{
   const gun=G.vm?.gun;if(gun!==seat._gun||this._n%90===0){seat._gun=gun;for(const c of seat.camera.children)c.traverse(o=>{if(o.castShadow&&o.isMesh)o.castShadow=false});       // your own gun is too close to the eye for the shadow map
    if(G.vm?.guns)for(const e of G.vm.guns.values())if(e.g&&!e.g._lazy){e.g._lazy=true;e.g.updateMatrixWorld=lazyMatrix}}                                              // the 27 guns you are not holding need no sums either
   if(!this.q.live){if(n<2)this._noSun()}else if(n<2&&this._n%this.q.every===0){       // moving-things shadow: a box ahead of the camera, snapped to whole texels so edges never crawl
-   const e=cam.matrixWorld.elements;c0.set(-e[8],0,-e[10]).normalize().multiplyScalar(LIVE*.55);c0.x+=e[12];c0.y=e[13]-1;c0.z+=e[14];X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);const tx=LIVE*2/this.q.live;
+   const e=cam.matrixWorld.elements;c0.set(-e[8],0,-e[10]).normalize().multiplyScalar(LIVE*.58);c0.x+=e[12];c0.y=e[13]-1;c0.z+=e[14];X.set(0,1,0).cross(this.sunDir).normalize();Y.copy(this.sunDir).cross(X);const tx=LIVE*2/this.q.live;
    const a=Math.round(c0.dot(X)/tx)*tx,b=Math.round(c0.dot(Y)/tx)*tx,d=c0.dot(this.sunDir);c0.copy(X).multiplyScalar(a).addScaledVector(Y,b).addScaledVector(this.sunDir,d);this._aim(this.sunLive,c0,LIVE,110);this.sunLive.shadow.needsUpdate=true}
   const tm=r.toneMapping,ac=r.autoClear;r.toneMapping=THREE.NoToneMapping;
   try{const A=this.composer.inputBuffer,B=this.composer.outputBuffer,M=this.mid;let src=A;const dof=this.blur.aim(cam,k,this.dof,A.height,A.width,seat),late=dof&&!this.blur.w.all;if(late&&this._n%40===1&&seat===G.seats[0]||!this._fx)this._sortFx();cam.layers.mask=late?1:3;

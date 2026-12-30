@@ -1,6 +1,6 @@
-// Heads: one tall soft shape, cheeks running straight down into the neck. The skull is a formula every hat, hairdo and mouth is fitted to; then ears, nose, cheeks and small calm bean eyes.
+// Heads. People: one tall soft shape, cheeks running straight down into the neck. The skull is a formula every hat, hairdo and mouth is fitted to; then ears, nose, cheeks and small calm bean eyes.
 import {THREE,bake} from '../../kit.js';
-import {sin,cos,abs,min,max,sqrt,PI,hypot,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';import {hexOf} from '../look.js';import {buildMouth} from './mouths.js';import {beard} from './beards.js';import {glasses} from './glasses.js';import {buildBrows} from './brows.js';
+import {sin,cos,abs,min,max,sqrt,PI,hypot,sign,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope,rbox} from './sculpt.js';import {hexOf} from '../look.js';import {buildMouth} from './mouths.js';import {beard} from './beards.js';import {glasses} from './glasses.js';import {buildBrows} from './brows.js';import {fur,eyes as glossy} from '../plush.js';
 // W, D = half width and depth, top = bare crown above the neck joint, T = crown to ears, m = how full the crown is (2 = egg), q = how square seen from above (1 = round), neck = neck width against the head, jowl = fuller cheeks low down
 const SHAPE={round:{W:.158,D:.15,top:.455,T:.172,m:2.2,neck:.85},egg:{W:.148,D:.143,top:.475,T:.192,m:2,neck:.87},square:{W:.156,D:.147,top:.45,T:.166,m:2.5,q:.88,neck:.9},wide:{W:.174,D:.156,top:.436,T:.16,m:2.2,neck:.82},long:{W:.142,D:.138,top:.5,T:.19,m:2.3,neck:.92},pear:{W:.15,D:.146,top:.458,T:.178,m:2.05,neck:.94,jowl:.1}};
 const EYEH={dot:1.25,big:1.65,wide:1.56,crossed:1.56,sleepy:1.35,sharp:1.3,lashes:1.65};
@@ -47,18 +47,83 @@ export function buildHead(look,k,parts){const S=skull(look,k),K=skins(hexOf(look
   if(N==='button')nose(0,0,-.018,.05,.047,.047);else if(N==='potato')nose(0,-.008,-.022,.064,.056,.058);else if(N==='wide')nose(0,-.006,-.01,.076,.047,.048);
   else if(N==='long')nose(0,-.002,-.022,.039,.07,.06,-.36);
   else put(F,sheet(18,9,(u,v)=>{const a=u*TAU,r=.05*b*pow(sin(v*PI/2),.8);return[cos(a)*r,ny+(.018*(1-v)*(1-v))*b+sin(a)*r*.92,z0+(.012-.105*(1-pow(v,1.5)))*b]}),'skin',nc)}
- buildMouth(look,S,K,F,parts);
- // cheeks
+ face(look,S,K,F,hc,parts);return{S,K,hc}}
+/** Everything on a face that people and animals share: mouth, cheeks, brows, eyes, facial hair, glasses. F = the group with the finished skull (it is melted into parts.head here).
+ K = shades around the eyes, o.km = shades of the muzzle the mouth sits on (default K). S.eyeAt(s) -> {p,ry,rx} moves the eyes off the skull (frogs). */
+export function face(look,S,K,F,hc,parts,o={}){const {at,ex,ey,my,ny,big:b}=S,head=parts.head,M=o.km||K,wild=!!look.coat;if(o.mouth!==false)buildMouth(look,S,M,F,parts);if(wild)tuft(look,S,F,hc);
+ if(wild&&look.cheeks==='blush')for(const s of[-1,1]){const p=at(s*ex*1.75,ny-.05*b,-.004*b),g=blob(F,'skin',0,...p,.05*b,.036*b,.012*b,0,-s*.62,0,14);g.material=fur(blend(M.base,0xff6f7a,.6))}
  if(look.cheeks==='freckles')for(const s of[-1,1])for(const[x,y]of[[-.028,.01],[.01,.02],[.042,.004],[-.004,-.014],[.03,-.022]])blob(F,'skin',blend(K.deep,0x9a4a22,.42),...at(s*(ex*1.4+x*b),ny-.012*b+y*b,-.0006),.0085*b,.0078*b,.0045*b,0,0,0,6);
  if(look.cheeks==='mole')blob(F,'skin',tone(K.base,.34),...at(.125*b,my+.045*b,.0),.0125*b,.0125*b,.009*b,0,0,0,8);
  if(look.cheeks==='plaster'){const g=new THREE.Group(),p=at(ex*1.55,ny-.045*b,.002);g.position.set(...p);g.lookAt(V.set(...at(ex*1.55,ny-.045*b,.1)));g.rotateZ(.5);g.scale.setScalar(b);put(g,rbox(.1,.036,.011,.0052),'clay',K.dark>.4?0xc98a5a:0xf6b98a);put(g,rbox(.036,.036,.016,.006),'clay',0xffe6cc);F.add(g)}
  buildBrows(look,S,K,F,hc);
  // eyes: beans pressed into the clay
  const O=new THREE.Group(),X=new THREE.Group(),L=new THREE.Group(),Y=new THREE.Group(),kind=look.eyes,r=S.er,iris=hexOf(look,'eyeColor');
- for(const s of[-1,1]){const p=at(s*ex,ey),n=at(s*ex,ey,.01),ry=-Math.atan2(n[0]-p[0],p[2]-n[2]),set=(G,g,o=0)=>{g.position.set(p[0],p[1],p[2]+o*r);g.rotation.set(-.03,ry,0);G.add(g)};
-  set(O,eye(kind,s,r,K,iris),.12);
+ const gl=kind==='plush',q=gl?1.5:1;if(gl)O.add(glossyEyes(S,iris));
+ for(const s of[-1,1]){const E=S.eyeAt?.(s),p=E?.p||at(s*ex,ey),n=at(s*ex,ey,.01),ry=E?.ry??-Math.atan2(n[0]-p[0],p[2]-n[2]),set=(G,g,o=0)=>{g.position.set(p[0],p[1],p[2]+o*r);g.rotation.set(E?.rx??-.03,ry,0);g.scale.setScalar(q);G.add(g)};
+  if(!gl)set(O,eye(kind,s,r,K,iris),.12);
   const arc=(h,y)=>{const g=new THREE.Group();put(g,rope([-1,-.6,0,.6,1].map(x=>[x*1.35*r,(y+h*(1-x*x))*r,(-.12+.18*x*x)*r]),t=>.24*r*(1-.4*pow(abs(t*2-1),3)),14,7),'clay',INK);return g};
   set(L,arc(-.62,.1));set(Y,arc(1.05,-.35));
   const c=new THREE.Group();for(const a of[-1,1])put(c,rope([[-1.05*r,-a*1.05*r,.02*r],[0,0,-.14*r],[1.05*r,a*1.05*r,.02*r]],.25*r,6,7),'clay',INK);set(X,c)}
- beard(look,S,K,F,hc,parts);glasses(look,S,F,parts,r);
- head.add(...bake(F).children);const E={open:bake(O),ko:bake(X),lids:bake(L),happy:bake(Y)};E.ko.visible=E.lids.visible=E.happy.visible=false;head.add(E.open,E.ko,E.lids,E.happy);parts.eyes=E;return{S,K,hc}}
+ beard(look,S,M,F,hc,parts);glasses(look,S,F,parts,r);
+ head.add(...bake(F).children);const E={open:bake(O),ko:bake(X),lids:bake(L),happy:bake(Y)};E.ko.visible=E.lids.visible=E.happy.visible=false;head.add(E.open,E.ko,E.lids,E.happy);parts.eyes=E}
+
+// ---- plush heads: the tools people/animals/<race>.js build with ---------------------------------------------------------
+/** The skull of a plush head as a formula, same fields as skull(): everything made for people fits it. Sizes in metres at k = 1: W, D half width and depth, T up from the widest line, B down, cy = height of that line above the neck joint,
+ m = roundness (2 = ball, 3 = boxy), ex, ey eyes, my mouth, ny nose. bump(x,y) -> z or null: whatever stands out in front (muzzle, bill, snout, eye bulges); mouth, nose, glasses and beard then sit on it. ear = where headphones and hoops go. */
+export function plushSkull(look,k=1,{W=.34,D=.315,T=.33,B=.31,cy=.3,m=2.1,mb=m,ex=.124,ey=.355,my=.185,ny=.27,er,bump,ear,eyeAt}={}){W*=k;D*=k;T*=k;B*=k;cy*=k;ex*=k;ey*=k;my*=k;ny*=k;const big=W/.3,
+ w=y=>{const t=y>=cy?(y-cy)/T:(cy-y)/B,n=y>=cy?m:mb;return pow(max(0,1-pow(min(1,t),n)),1/n)},slope=y=>{const a=w(y-.002),b=w(y+.002);return(a*a-b*b)/.008},
+ out=(x,y,z,o)=>{if(!o)return[x,y,z];const a=x/W/W,b=slope(y),c=z/D/D,l=hypot(a,b,c)||1;return[x+a/l*o,y+b/l*o,z+c/l*o]},
+ P=(a,e,o=0)=>{const y=cy+(e>=0?T:B)*sin(e),r=w(y);return out(W*r*sin(a),y,-D*r*cos(a),o)},
+ front=(x,y)=>{const r=max(.12,w(y)),X=min(.985,abs(x)/(W*r)),z=-D*r*sqrt(1-X*X),q=bump?.(x/k,y/k);if(q===undefined||q===null||q!==q)return z;const d=max(0,.022*k-abs(z-q*k))/(.022*k);return min(z,q*k)-d*d*.0055*k},
+ at=(x,y,o=0)=>{const z=front(x,y);if(!o)return[x,y,z];const e=.004*k,nx=(front(x+e,y)-front(x-e,y))/(2*e),ny=(front(x,y+e)-front(x,y-e))/(2*e),l=hypot(nx,ny,1);return[x+nx/l*o,y+ny/l*o,z-o/l]};
+ er=(er??.0345*W/.3/k)*k;return{W,T,D,B,k,cy,P,at,K:y=>max(.25,w(y)),E:y=>y>=cy?Math.asin(min(1,(y-cy)/T)):-Math.asin(min(1,(cy-y)/B)),big,ex,ey,my,ny,ear:(ear||[W/k-.014,cy/k-.035,.02]).map(v=>v*k),er,eh:look.eyes==='plush'?.07*k:er*(EYEH[look.eyes]||1.3),plush:true,eyeAt}}
+/** An ellipsoid bump for plushSkull: middle x0,y0,z0 (z0 negative = in front), half sizes a,b,c. Feed several to bumps(). */
+export const bump=(x0,y0,z0,a,b,c)=>(x,y)=>{const q=1-((x-x0)/a)**2-((y-y0)/b)**2;return q>0?z0-c*sqrt(q):null};
+export const bumps=(...f)=>(x,y)=>{let z=null;for(const q of f){const v=q(x,y);if(v!==null&&(z===null||v<z))z=v}return z};
+/** The closed skin of a plush skull. warp(p,a,y) may push points around. */
+export const skullSkin=(S,{n=40,m=23,warp}={})=>sheet(n,m,(u,v)=>{const a=u*TAU-PI,e=PI/2-v*PI,y=S.cy+(e>=0?S.T:S.B)*sin(e),p=v===0||v===1?[0,y,0]:S.P(a,e);return warp?warp(p,a,y):p});
+/** Fur on a group: geometry, colour, crease(x,y,z) -> 0..1 dark (seams, folds). */
+export function fuzz(G,g,hex,crease,x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1){const p=g.attributes.position,d=new Float32Array(p.count*3);if(crease)for(let i=0;i<p.count;i++)d[i*3]=d[i*3+1]=d[i*3+2]=crease(p.getX(i),p.getY(i),p.getZ(i));g.setAttribute('color',new THREE.BufferAttribute(d,3));const m=new THREE.Mesh(g,fur(hex));m.position.set(x,y,z);m.rotation.set(rx,ry,rz);Array.isArray(s)?m.scale.set(...s):m.scale.setScalar(s);m.castShadow=m.receiveShadow=true;G.add(m);return m}
+/** A furry ellipsoid. */
+export const puff=(G,hex,x,y,z,a,b,c,rx=0,ry=0,rz=0,n=16)=>fuzz(G,new THREE.SphereGeometry(1,n,max(8,n*.6|0)),hex,null,x,y,z,rx,ry,rz,[a,b,c]);
+/** Cut a skin along the line where field(x,y,z) = 0: [the part above 0, the rest], with a clean edge right through the triangles. field.coarse = true: no extra triangles along the edge (arms, legs, tails). */
+export function cut(g,field){g=g.index?g.toNonIndexed():g;if(!field.coarse)g=fine(g,field);const A=['position','normal'].map(n=>g.attributes[n].array),n=A[0].length/9,O=[[[],[]],[[],[]]],V=(i,t,j)=>A.map(a=>[0,1,2].map(k=>j===undefined?a[i*3+k]:a[i*3+k]+(a[j*3+k]-a[i*3+k])*t)),add=(s,...v)=>{for(const q of v){O[s][0].push(...q[0]);O[s][1].push(...q[1])}};
+
+ // where exactly the edge from i to j crosses the line
+ const root=(i,j,fi)=>{let lo=0,hi=1;for(let q=0;q<6;q++){const t=(lo+hi)/2,P=[0,1,2].map(k=>A[0][i*3+k]+(A[0][j*3+k]-A[0][i*3+k])*t);if(field(...P)>0===fi>0)lo=t;else hi=t}return(lo+hi)/2};
+ for(let t=0;t<n;t++){const I=[t*3,t*3+1,t*3+2],f=I.map(i=>field(A[0][i*3],A[0][i*3+1],A[0][i*3+2])),up=f.map(v=>v>0),c=up.filter(Boolean).length;if(c===0||c===3){add(c?0:1,...I.map(i=>V(i)));continue}
+  const k=up.indexOf(c===1),a=I[k],b=I[(k+1)%3],d=I[(k+2)%3],fa=f[k],p=V(a,root(a,b,fa),b),q=V(a,root(a,d,fa),d);add(c===1?0:1,V(a),p,q);add(c===1?1:0,p,V(b),V(d),p,V(d),q)}
+ return O.map(([p,m])=>{if(!p.length)return null;const o=new THREE.BufferGeometry();o.setAttribute('position',new THREE.Float32BufferAttribute(p,3));o.setAttribute('normal',new THREE.Float32BufferAttribute(m,3));return o})}
+/** Smaller triangles where the edge of a marking runs, so that it comes out round. */
+function fine(g,field){let A=['position','normal'].map(n=>[...g.attributes[n].array]);for(let l=0;l<1;l++){const B=[[],[]],n=A[0].length/9,min2=.0008;for(let t=0;t<n;t++){const V=[0,1,2].map(i=>A.map(a=>a.slice(t*9+i*3,t*9+i*3+3))),M=[0,1,2].map(i=>V[i].map((p,k)=>p.map((v,j)=>(v+V[(i+1)%3][k][j])/2))),e=max(...[0,1,2].map(i=>V[i][0].reduce((s,v,j)=>s+(v-V[(i+1)%3][0][j])**2,0))),c=[0,1,2].map(j=>(V[0][0][j]+V[1][0][j]+V[2][0][j])/3),F=[...V,...M].map(q=>field(...q[0])>0).concat(field(...c)>0),mixed=F.some(f=>f!==F[0]);
+  for(const T of mixed&&e>min2?[[V[0],M[0],M[2]],[M[0],V[1],M[1]],[M[2],M[1],V[2]],[M[0],M[1],M[2]]]:[V])for(const q of T)for(let k=0;k<2;k++)B[k].push(...q[k])}A=B}
+ const o=new THREE.BufferGeometry();A.forEach((a,k)=>o.setAttribute(k?'normal':'position',new THREE.Float32BufferAttribute(a,3)));return o}
+/** A skin in both colours of this look: coat2 where field > 0, coat elsewhere. field null = all coat. */
+export function dyed(G,g,look,field,crease){const c=hexOf(look,'coat'),c2=hexOf(look,'coat2');if(!field)return fuzz(G,g,c,crease);const[a,b]=cut(g,field);if(a)fuzz(G,a,c2,crease);if(b)fuzz(G,b,c,crease)}
+/** The markings of a head as a field for dyed(): null for the plain ones. A race may add its own. */
+export function markings(look,S){const {ex,ey,cy,W,D,T,big:b}=S,k=look.marks,oval=(x,y,x0,y0,a,h,r)=>{const c=cos(r),s=sin(r),u=(x-x0)*c+(y-y0)*s,v=(y-y0)*c-(x-x0)*s;return 1-(u/a)**2-(v/h)**2};
+ if(k==='mask')return(x,y,z)=>z>0?-1:oval(abs(x),y,ex*1.1,ey-.018*b,.082*b,.108*b,-.42);
+ if(k==='patch')return(x,y,z)=>z>0?-1:oval(x,y,ex*1.12,ey+.004*b,.1*b,.115*b,-.3);
+ if(k==='stripes')return(x,y,z)=>{const q=abs(x)/b,h=(y-cy)/b;if(z<.02*b&&h>.05){return max(z>.06*b?-1:max(oval(q,h,0,.255,.019,.085,0),oval(q,h,.07,.245,.017,.07,.2)),side(q,h,z/b))}return side(q,h,z/b)};
+ if(k==='spots'){const L=[...Array(24)].map((_,i)=>{const e=Math.asin(.97-1.5*(i+.5)/24),a=i*2.39996+.35;return[...S.P(a,e),(.034+.026*((i*7)%5)/5)*b]}).filter(p=>!(p[2]<-.05*b&&p[1]<ey+.13*b));return(x,y,z)=>{let f=-1;for(const p of L)f=max(f,(p[3]-hypot(x-p[0],y-p[1],z-p[2]))/b*9);return f}}
+ return null}
+const side=(q,h,z)=>{let f=-1;/* cheeks: three pointed tongues that start behind the ears and end before the eyes */if(q>.16)for(const[y,z0,l]of[[.09,.05,.17],[-.01,.03,.2],[-.11,.05,.17]]){const t=(z-z0)/l;f=max(f,1-t*t-((h-y+.04*t*t)/.021)**2)}/* back of the head: soft arrows */if(z>.1)for(const y of[.17,.05,-.07])f=max(f,1-(q/.12)**2-((h-y-1.6*q*q)/.021)**2);return f};
+/** Does this look carry the second colour on its muzzle? Everything but 'Plain' does. */
+export const muzzleHex=look=>hexOf(look,look.marks==='none'?'coat':'coat2');
+/** The sewn seam over a plush skull, brow to nape: crease() for skullSkin, stitches(G,S,hex) for the thread. */
+export const seamCrease=S=>(x,y,z)=>max(.5*bell(x,.009*S.k)*step(-.25*S.D,.0,z+(y-S.cy)*1.2),.45*step(S.cy-.55*S.B,S.cy-S.B,y));
+export function stitches(G,S,hex){const c=blend(hex,0x1a1210,.55);for(let i=0;i<17;i++){const e=mix(.92,PI+.3,i/16),f=o=>e<=PI/2?S.P(0,e,o):S.P(PI,PI-e,o),p=f(-.0022),t=new THREE.Mesh(new THREE.CapsuleGeometry(.0042*S.k,.016*S.k,1,5));put(G,t.geometry,'matte',c,...p,-e*0,0,PI/2-.2)}}
+/** A moulded nose on the tip of the muzzle (look.nose). */
+export function noseOf(G,S,look,hex=0x1f1618,s=1){const b=S.k*s,[x,y,z]=S.at(0,S.ny),N=look.nose,o=(dx,dy,dz,w,h,d,rz=0)=>blob(G,'shiny',hex,x+dx*b,y+dy*b,z+dz*b,w*b,h*b,d*b,0,0,rz,16);
+ if(N==='potato'){o(0,0,-.012,.07,.05,.046);o(0,-.022,-.012,.045,.036,.036)}else if(N==='wide'){o(0,0,-.004,.076,.031,.034)}else if(N==='pointy'){o(0,.002,-.004,.034,.026,.026);o(0,-.01,-.005,.02,.02,.02)}
+ else if(N==='long'){for(const q of[-1,1])o(q*.02,.006,-.008,.034,.028,.03,q*.5);o(0,-.014,-.008,.026,.03,.026)}else{o(0,.004,-.006,.054,.032,.032);o(0,-.013,-.009,.033,.028,.026)}
+ const m=blob(G,'shiny',blend(hex,0xffffff,.75),x-.016*b,y+.018*b,z-.036*b,.012*b,.006*b,.004*b,0,0,.3,8);m.castShadow=false}
+/** The sewn line from the nose down to the mouth. */
+export function lip(G,S,K){const y1=S.ny-.03*S.k,y0=S.my-.010*S.big;put(G,rope([S.at(0,y1,.001),S.at(0,(y0+y1)/2,.001),S.at(0,y0,.001)],.0052*S.k,6,6),'clay',blend(K.line,0x140b0a,.74))}
+/** Today's big glossy plush eyes, as one slot choice among the others. */
+function glossyEyes(S,iris){const G=new THREE.Group(),r=.0555*S.k,x=S.ex,p=S.eyeAt?.(1),z=p?.p[2]??S.at(x,S.ey)[2],E=glossy(G,{x:p?.p[0]??x,y:p?.p[1]??S.ey,z:z+r*.16,r:r/1.12,color:iris===0x2a1a12?0x1a1512:iris});return E.open}
+/** Tufts of plush on the crown (look.hair on animals). Hair made for people works too, it just looks silly, which is allowed. */
+function tuft(look,S,F,hc){const k=look.hair,b=S.k,y=S.cy+S.T,cov=!/^(none|halo|horns|flower|headphones)$/.test(look.hat);if(cov)return;
+ if(k==='tuft')for(const[x,h,a]of[[-.036,.066,.75],[.004,.088,.1],[.042,.062,-.6]])puff(F,hc,(x-a*.03)*b,y-.012*b+h*.35*b,-.05*b,.034*b,h*.72*b,.036*b,-.5,0,a,12);
+ if(k==='fluff')for(let i=-2;i<=2;i++){const p=S.P(i*.42,.98,.012*b);puff(F,hc,p[0],p[1],p[2],.05*b,.068*b,.044*b,.75,0,-i*.3,12)}
+ if(k==='flick'){const f=(q,w)=>fuzz(F,rope([S.P(0,1.2,-.01*b),[q*.02*b,y+.07*b,-.09*b],[q*.05*b,y+.105*b,-.03*b],[q*.085*b,y+.085*b,.025*b]],t=>w*b*(1-.75*t*t),10,9),hc);f(1,.042);f(-.7,.03)}}
