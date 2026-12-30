@@ -345,7 +345,7 @@ class Hold{constructor(a){this.a=a;this.t=rand(.4,1.8)} think(dt){const a=this.a
 /** After the match: the winner jumps for joy, second place hops politely, the rest sulk. */
 class Cheer{constructor(a,rank,yaw,t){this.a=a;this.r=rank;this.yaw=yaw;this.t=t??(rank?rand(.5,1.2):.15);this.n=0}
  think(dt){const {a,r}=this,i=a.intent;still(i);this.t-=dt;
-  if(r===0){a.yaw=this.yaw+Math.sin(this.n*Math.PI/2)*.35;a.pitch=.12;if(this.t<0&&a.onGround){i.jump=i.jumpHeld=true;this.n++;this.t=this.n%4?.95:1.7}else if(this.n%4===0&&!a.onGround&&a.vel.y<1&&!this.dbl){i.jump=true;this.dbl=1}if(a.onGround)this.dbl=0}
+  if(r===0){a.yaw=this.yaw+Math.sin(this.n*Math.PI/2)*.35;a.pitch=.12;if(this.t<0&&a.onGround){i.jump=i.jumpHeld=true;this.n++;this.t=this.n%4?.95:1.7}else if(this.n%4===0&&!a.onGround&&a.vel.y>1.5&&a.airTime>.12&&!this.dbl){i.jump=true;this.dbl=1}if(a.onGround)this.dbl=0}
   else if(r===1){a.yaw=this.yaw-.22;if(this.t<0&&a.onGround){i.jump=true;this.t=rand(1.6,2.4)}}
   else if(r===2){a.yaw=this.yaw+.22;i.crouch=this.t<.35;if(this.t<0)this.t=rand(1.1,1.8)}
   else{a.pitch=-.35;i.crouch=true}}}

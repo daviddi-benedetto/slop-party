@@ -88,7 +88,7 @@ const NOISE={hat:v=>v.tone({type:'triangle',f:360,f2:980,t:.06,g:.34}).noise({f:
 /** Every race has a voice of its own: when you become one, when you press Done, and when the toy on the island is poked (stage.js). */
 const VOICE={human:v=>v.vox([['m','m',1,1,.09],['m','m',1.02,1.5,.17]],{f:165,g:.8,rough:.05,breath:.1}),
  bear:v=>v.vox([['m','o',.95,1.15,.14],['o','m',1.15,.75,.22]],{f:82,g:.6,rough:.85,size:1.35}).tone({f:88,f2:66,t:.3,g:.3,a:.04}),
- cat:v=>v.vox([['i','a',.95,1.5,.14],['a','u',1.5,.85,.2]],{f:500,g:.5,rough:.04,breath:.08,size:.74}).tone({f:520,f2:900,t:.13,g:.07,a:.02}),
+ cat:v=>v.vox([['i','a',.95,1.5,.14],['a','u',1.5,.85,.2]],{f:500,g:.3,rough:.04,breath:.08,size:.74}).tone({f:520,f2:900,t:.13,g:.07,a:.02}),
  bunny:v=>v.tone({f:1400,f2:1950,t:.055,g:.24,a:.006}).tone({f:1650,f2:2300,t:.06,g:.22,delay:.1,a:.006}).noise({f:5200,q:3,t:.02,g:.12,delay:.19}),
  fox:v=>v.vox([['a','i',1,1.8,.09,.06],['a','i',1.15,2,.08]],{f:540,g:.5,rough:.25,breath:.2,size:.72}).noise({f:2600,q:1.5,t:.03,g:.12}),
  panda:v=>v.noise({f:2700,q:2,t:.028,g:.4}).noise({f:2100,q:2,t:.03,g:.34,delay:.09}).vox([['m','u',1.05,.75,.2]],{f:150,g:.6,rough:.1,breath:.35,size:1.25,delay:.15}),

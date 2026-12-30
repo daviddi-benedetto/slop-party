@@ -62,8 +62,10 @@ const ACT={
   for(const q of Z.horde)if(q!==z&&q.alive&&!boss(q)&&flat(q.pos,z.pos)<1.9&&!(q.stun>.2)){T1.copy(q.pos).sub(z.pos).setY(0).normalize();q.stun=.7;shove(q,T1,12,5)}
   if(b.t>(b.candles===1?BOSS.RUNS*.6:BOSS.RUNS))go(b,'tired')},
  tired(z,b,dt){stand(b,dt);if(b.t>BOSS.TIRED)go(b,'walk')}};
-/** Off he goes: onto the person, or when he is wedged (jam) over what is in his way, further along the path each time it happens again. */
-function hopTo(z,b,jam){b.hop=BOSS.HOP.cd;b.jams=jam&&b.t<9?(b.jams||0)+1:0;b.at.copy(jam&&b.path?.[Math.min(b.path.length-1,b.pi+1+b.jams*2)]||b.target.pos);b.stuck=0;go(b,'hop')}
+/** Off he goes: onto the person, or when he is wedged (jam) over what is in his way: the first place on a FRESH path that is really away from here, further along each time it happens again. The old path may end under his own feet. */
+function hopTo(z,b,jam){b.hop=BOSS.HOP.cd;b.jams=jam&&b.t<9?(b.jams||0)+1:0;b.stuck=0;let to=null;
+ if(jam){b.path=G.nav?.path(z.pos,b.target.pos,.15,z.id)||null;b.pi=0;const min=2.2+Math.min(4,b.jams)*1.4;if(b.path)for(const p of b.path){if(flat(p,z.pos)>=min){to=p;break}}}
+ b.at.copy(to||b.target.pos);b.plan=0;go(b,'hop')}
 const seen=(z,a)=>G.world.los(T1.set(z.pos.x,z.pos.y+1.3,z.pos.z),T2.set(a.pos.x,a.pos.y+1,a.pos.z));
 const room=z=>{const c=G.world.ray(T1.set(z.pos.x,z.pos.y+1.2,z.pos.z),T2.set(-Math.sin(z.yaw),0,-Math.cos(z.yaw)),3.2);return!c||c.dist>1.8};
 function think(z,dt){const b=z.bb;if(!b)return false;b.t+=dt;for(const k of['stamp','swing','cake','hop','bump'])b[k]=(b[k]||0)-dt;choose(z,b);

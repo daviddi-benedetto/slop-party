@@ -170,7 +170,7 @@ for(const n in S)defSound('combat_'+n,S[n],{min:.03});      // others may use th
 let grid=new Map();const face=(x,y,z)=>{const a=Math.abs(x),b=Math.abs(y),c=Math.abs(z);return b>=a&&b>=c?(y>0?0:1):a>=c?(x>0?2:3):(z>0?4:5)};
 const key=(x,y,z,f)=>(((Math.floor(x)+512)*1024+Math.floor(z)+512)*256+Math.floor(y)+64)*6+f;
 const matName=m=>m?.name?.startsWith('surf_')?m.name.slice(5):m?.transparent?'glass':m?.metalness>.5?'metal':m?.emissiveIntensity>1.5?'glass':m?.clearcoat>0?'plastic':m?.roughness>.75?'plaster':'plastic';
-function scan(level){grid=new Map();const jobs=[];level?.root?.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.geometry?.attributes.position)jobs.push([o.geometry.index?o.geometry.toNonIndexed():o.geometry,o.matrixWorld.elements.slice(),matName(o.material)])});
+function scan(level){grid=new Map();const jobs=[];level?.root?.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&!/crowd/i.test(o.name)&&o.geometry?.attributes.position?.array instanceof Float32Array)jobs.push([o.geometry.index?o.geometry.toNonIndexed():o.geometry,o.matrixWorld.elements.slice(),matName(o.material)])});
  const mine=grid;let i=0,at=0;const work=()=>{const t=performance.now();                      // 4 ms slices, so loading never stutters
   while(i<jobs.length&&mine===grid){const[g,m,name]=jobs[i],p=g.attributes.position.array,X=k=>m[0]*p[k]+m[4]*p[k+1]+m[8]*p[k+2]+m[12],Y=k=>m[1]*p[k]+m[5]*p[k+1]+m[9]*p[k+2]+m[13],Z=k=>m[2]*p[k]+m[6]*p[k+1]+m[10]*p[k+2]+m[14];
    for(;at+8<p.length;at+=9){const ax=X(at),ay=Y(at),az=Z(at),ux=X(at+3)-ax,uy=Y(at+3)-ay,uz=Z(at+3)-az,wx=X(at+6)-ax,wy=Y(at+6)-ay,wz=Z(at+6)-az;let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const A=Math.hypot(nx,ny,nz);if(A<.004)continue;nx/=A;ny/=A;nz/=A;

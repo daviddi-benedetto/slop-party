@@ -19,7 +19,7 @@ export const cost={ms:0,moves:0};                                               
 
 // ---------------------------------------------------------------- coming in
 /** One more zombie. kind = id, at = {x,y,z}, how = 'dirt' | 'hatch' (drops from the ceiling) | 'window' (+win: comes out of the ground behind it, tears the boards off, climbs in) | 'gate' (just walks in). Returns the actor or null. */
-export function spawn(kind,at,how='dirt',win=null){const k=KINDS[kind];if(!k)return null;const n=max(1,Z.round),s=k.height/1.65,sp=RULES.SPEED(n);
+export function spawn(kind,at,how='dirt',win=null){const k=KINDS[kind];if(!k)return null;const n=max(1,Z.round),s=k.height/1.65,sp=RULES.SPEED(n+(n>2&&team().length>2?1:0));
  const z=makeActor({name:k.name,char:'zombie',team:0x7fae5a,horde:true,side:HORDE,kind:k.id,def:k});
  Object.assign(z,{alive:true,height:k.height,radius:k.radius,scale:s,eye:k.height*.86,look:Math.random()*(k.looks||1)|0,seed:Math.random(),born:G.time,mode:'chase',modeT:0,attack:-1,tear:-1,rest:0,stun:0,slow:0,speed:0,step:rand(0,6.28),crawl:false,target:null,pickT:0,wayT:0,
   run:Math.random()<sp,pace:Math.random()<sp?.45:rand(0,.18),zest:rand(.92,1.08),flank:Math.random()<.38,turnSide:Math.random()<.5?-1:1,to:new Vector3(),straight:false,noWay:0,lost:0,stuck:0,checkT:rand(0,.5),asideT:0,push:5.5,vx:0,vz:0,hitDir:new Vector3(0,0,1),legs:0,airT:0,cx:0,cz:0,firstBlow:0,pose:null,poseP:0,lane:null,idle:0,ix:0,iz:0,helped:false,askT:0,openT:-1,climbT:CLIMB,birth:new Vector3()});
@@ -36,7 +36,7 @@ function enter(z,at,how,win){z.vel.set(0,0,0);z.attack=z.tear=-1;z.modeT=0;z.win
  z.birth.copy(z.pos);sync(z)}
 const nearWindow=p=>{let b=null,bd=16;for(const w of Z.plan?.windows||[]){const d=min((w.x-p.x)**2+(w.z-p.z)**2,(w.out.x-p.x)**2+(w.out.z-p.z)**2);if(d<bd){bd=d;b=w}}return b};
 /** Bring a lost zombie in again somewhere else; without a place: a hole in an open room, away from everybody. */
-export function relocate(z,at=null,how=null,win=null){if(!z.alive)return false;if(!at){let bs=-1;for(const s of Z.plan?.spawns||[]){if(s.room&&Z.plan.rooms?.length&&!Z.open.has(s.room))continue;let d=1e9;for(const p of list)d=min(d,p.a.pos.distanceTo(s));const v=(d<7?0:60-min(d,60))+rand(0,14);if(v>bs){bs=v;at=s}}if(!at)return false;how||=at.how}
+export function relocate(z,at=null,how=null,win=null){if(!z.alive)return false;if(!at){let bs=-1;for(const s of Z.plan?.spawns||[]){if(s.room&&Z.plan.rooms?.length&&!Z.open.has(s.room))continue;let d=1e9;for(const p of list)d=min(d,p.a.pos.distanceTo(s));const v=(d<7?0:60-min(d,60))+rand(0,14);if(v>bs){bs=v;at=s}}if(!at)return false;how||=at.how}if(z.bb?.act)Object.assign(z.bb,{act:'walk',t:0,done:0,path:null,plan:0,stuck:0,jams:0});    // a boss in the middle of a hop forgets it
  leaveWindow(z);enter(z,at,how||'dirt',win);return true}
 /** After moving a body by hand: tell the physics that this was meant. */
 function sync(z){const s=z._phys;if(s){s.x=z.pos.x;s.y=z.pos.y;s.z=z.pos.z;s.off=0}z.vx=z.vel.x;z.vz=z.vel.z}
