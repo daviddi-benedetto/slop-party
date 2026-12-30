@@ -3,7 +3,7 @@
 // And the loading picture: the same blue sky as the boot screen and the menu. It moves with CSS animations of transform and opacity only, which run beside the main thread, so it stays even while the map is built.
 // Every class here starts with wd- or wl-: an older name, 'st', was also the settings screen's, and every double knockout borrowed its dark backdrop.
 import {bus,clamp,pick,save,load} from '../util.js';import {G} from '../game/state.js';import {h,hex,icon,iconSVG} from './kit.js';import {weaponImage} from './cardpics.js';import {WEAPONS} from '../weapons/index.js';
-import {seatOf,layout,join,grid} from '../game/seats.js';import {modeOf,MODES} from '../game/modes.js';import {pick as joke} from './jokes.js';
+import {seatOf,layout,join,grid} from '../game/seats.js';import {modeOf,MODES} from '../game/modes.js';import {pick as joke} from './jokes.js';import {hudFor} from './hud.js';
 const reach=(r,y,c,n=14)=>Array.from({length:n},(_,i)=>`${(r*Math.cos(i*6.2832/n)).toFixed(3)}em ${(y+r*Math.sin(i*6.2832/n)).toFixed(3)}em 0 ${c}`).join(',');
 const edge=n=>`text-shadow:0 .025em 0 var(--bs),0 .05em 0 var(--bs),0 .075em 0 var(--bs),${reach(.085,0,'#1d2129',n)},${reach(.085,.075,'#1d2129',n)}`;   // no soft shadow behind the letters: nothing may darken the view
 const CSS=`
@@ -20,8 +20,8 @@ const CSS=`
 .wd-mid .wd-t.wd-long{font-size:min(5.6rem,11vw)}.wd-mid .wd-pill{position:absolute;top:6.8rem;font-size:var(--t3)}.wd-ring{position:absolute;width:12rem;height:12rem;border-radius:50%;border:.8rem solid #fff1d6;opacity:0;will-change:transform,opacity}
 .wd-top{left:0;right:0;top:14.5vh;font-size:var(--t2);display:flex;flex-direction:column;align-items:center;gap:.4em;text-align:center}.wd-seat .wd-top{top:15%;font-size:1em}
 /* the score race (hud.js .race) is the ceiling: --rp is its pixel, --race where it ends with the numbers under the heads. Nothing of ours starts above it, whatever the window and the size of text */
-.wd,.wd-seat{--rp:calc(clamp(.6px,min(100vh/1080,100vw/1700),3px)*var(--rk,1)*min(var(--text,1),1.15));--ry:max(16px,calc(4.6vh + env(safe-area-inset-top)));--race:calc(var(--ry) + var(--rp)*93 + 1.7vh)}
-.wd[data-n="3"],.wd[data-n="4"],.wd-seat[data-n="3"],.wd-seat[data-n="4"]{--rk:.88}.wd[data-n="5"],.wd[data-n="6"],.wd-seat[data-n="5"],.wd-seat[data-n="6"]{--rk:.62;--ry:max(8px,1.4vh)}
+.wd,.wd-seat,.seat{--rp:calc(clamp(.6px,min(100vh/1080,100vw/1700),3px)*var(--rk,1)*min(var(--text,1),1.15));--ry:max(16px,calc(4.6vh + env(safe-area-inset-top)));--race:calc(var(--ry) + var(--rp)*93 + 1.7vh)}
+.wd[data-n="3"],.wd[data-n="4"],.wd-seat[data-n="3"],.wd-seat[data-n="4"],.seat[data-n="3"],.seat[data-n="4"]{--rk:.88}.wd[data-n="5"],.wd[data-n="6"],.wd-seat[data-n="5"],.wd-seat[data-n="6"],.seat[data-n="5"],.seat[data-n="6"]{--rk:.62;--ry:max(8px,1.4vh)}
 .wd>.wd-top{top:var(--race)}.wd-seat.race>.wd-top{top:max(15%,var(--race))}.wd-seat.race[data-n="2"]>.wd-top{top:24%}
 /* the view with the feed: with 3 and more its news starts under the last row. Zombies: the round and the boss have the top (zhud.js) */
 .wd-seat.cn:is([data-n="3"],[data-n="4"],[data-n="5"],[data-n="6"])>.wd-top{top:max(var(--race),calc(2.4vh + var(--t2)*4.7))}.wd.zom>.wd-top{top:28vh}.wd-seat.zom>.wd-top{top:30%}
@@ -177,7 +177,8 @@ function zombies(){const on=(n,f)=>bus.on(n,e=>{if(E&&e&&G.mode==='zombies'&&(G.
 function clear(){if(!E)return;for(const t of timers)clearTimeout(t);timers.clear();M.led=null;M.chain.clear();E.q.length=0;E.now=null;E.top.replaceChildren();panels(p=>{p.q.length=0;p.now=p.pend=null;p.sum=0;p.rest=0;p.top.replaceChildren();p.ko.replaceChildren();p.got.hidden=true});for(const o of[...E.mid.querySelectorAll('.wd-t,.wd-pill')])o.remove();E.goal=null;for(const r of E.rows){r.t=0;r.el.hidden=true}M.feed.length=0;seated()}
 const seated=()=>{const n=G.seats.length;E.el.dataset.n=n;for(const s of G.seats){const p=panel(s),v=s.view||{};p.el.dataset.n=n;p.el.classList.toggle('cn',n>1&&s===corner());p.top1=n>1&&!(v.y>0);p.mid=n>4&&p.top1&&Math.abs(v.x+v.w/2-.5)<.01}raced(true)};
 /** Is the race on the screen? Then everything of ours in the upper views starts below it. */
-const raced=force=>{const on=G.mode==='rounds'&&G.match?.target>0,zom=G.mode==='zombies';if(on===E.race&&zom===E.zom&&!force)return;E.race=on;E.zom=zom;E.el.classList.toggle('race',on);E.el.classList.toggle('zom',zom);panels(p=>{p.el.classList.toggle('race',on&&!!p.top1);p.el.classList.toggle('zom',zom)})};
+const raced=force=>{const n=G.seats.length,on=G.mode==='rounds'&&G.match?.target>0&&n!==3&&n!==5,zom=G.mode==='zombies';if(on===E.race&&zom===E.zom&&!force)return;E.race=on;E.zom=zom;E.el.classList.toggle('race',on);E.el.classList.toggle('zom',zom);panels(p=>{p.el.classList.toggle('race',on&&!!p.top1);p.el.classList.toggle('zom',zom)});
+ for(const s of G.seats)s.el?.style.setProperty('--tip',zom||n<2?'0px':s===corner()?n>2?'max(var(--race),calc(2.4vh + var(--t2)*4.7))':'calc(var(--ry) + var(--rp)*52 + 1vh + var(--t2)*5.7)':on&&s._words?.[n>4?'mid':'top1']?'var(--race)':'0px')};   // where the free part of a view begins, for the tips of zend.js: below the race, and below the feed
 /** A tip of zend.js comes or stands where our words are: ours give way, so both can be read. The stamp and 'got you' go above it, news to the nearer free side of it. */
 const free=b=>{if(b._tip){b.style.top=b.style.bottom='';b._tip=null}};
 function dodge(s,P){let tip=null;for(const t of E.tips)if(!t.classList.contains('bye')&&(t.parentNode===s.el||alone())){tip=t;break}if(!tip)return;
@@ -187,8 +188,8 @@ function dodge(s,P){let tip=null;for(const t of E.tips)if(!t.classList.contains(
  if(P.mid)way(E.top,E.now,()=>{E.top.style.top=u+g+'px'})}
 /** What you just got, in the first moment back in the arena: name, how many of them, and what it does. */
 let card=null;const place=a=>{const s=!alone()&&a&&seatOf(a);return s?panel(s):E};
-function got(e){const s=seatOf(e?.a);if(!s||!card||G.mode!=='rounds'||G.phase!=='play')return;const i=card(e.id),n=(e.a.cards||[]).filter(x=>x===e.id).length,d=(i.text||'').trim();
- news(place(e.a),{text:i.name+(n>1?' x'+n:''),sub:d,color:i.c,time:2.4,keep:1})}
+function got(e){const s=seatOf(e?.a);if(!s||!card||G.mode!=='rounds'||G.phase!=='play')return;const i=card(e.id),n=(e.a.cards||[]).filter(x=>x===e.id).length,d=(i.line||i.text||'').replace(/\s*\n\s*/g,', ').trim(),x={text:i.name+(n>1?' x'+n:''),sub:d,color:i.c},hud=hudFor(s);
+ hud?hud.on.word(x):news(place(e.a),{...x,time:2.4,keep:1})}
 export function init(root){if(E)return;import('./draft.js').then(m=>{card=m.cardInfo}).catch(()=>{});bus.on('card',got);document.head.append(h('style',CSS));E={q:[],now:null,tips:document.getElementsByClassName('zt')};
  E.rows=Array.from({length:7},()=>{const r={t:0,a:null,A:h('span'),V:h('span'),pic:h('canvas'),ico:h('div'),head:h('div',icon('target',{color:true,outline:true})),n:h('u'),W:h('em')};r.pic.width=r.pic.height=112;r.el=h('div.wd-fr',{hidden:true},r.A,r.n,r.pic,r.ico,r.head,r.V,r.W);return r});
  root.append(E.el=h('div.wd',{'aria-live':'polite'},E.feed=h('div.wd-feed',E.rows.map(r=>r.el)),E.top=h('div.wd-top'),E.mid=h('div.wd-mid',E.ring=h('div.wd-ring'))));seated();picture0(root);

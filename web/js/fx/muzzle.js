@@ -89,8 +89,10 @@ function onTracer(e){const d=e.def;if(!d||e.chain||!ok(e.from)||!ok(e.to)||!geo)
  t.pin=false;if(e.a&&!e.drone){eyePos(e.a,_a);t.pin=_a.distanceToSquared(e.from)<(e.a.isMe?2.6:1.4)}   // a drone's shots keep their own start
  t.w=d.cls==='sniper'?.035:d.pellets>1?.013:d.cls==='heavy'?.024:.019}}
 
+/** Your own flash never takes more than about a third of the height of your view (a quarter when you share the screen), however close the barrel is to your eye. */
+function room(a,p){const s=mine(a),c=s.camera,z=Math.max(.12,-_b.copy(p).applyMatrix4(c.matrixWorldInverse).z);return z*Math.tan(c.fov*Math.PI/360)*(G.seats.length>1?.32:.39)}
 function drawFlash(f,dt){const s=f.s;if(!f.fresh)f.t+=dt;const u=f.t/s.dur;if(u>=1){f.on=false;return}for(const r of sides(f.a)){who=r.eye;flashFor(f,u,r.me,r.eye)}who=0;f.fresh=false}
-function flashFor(f,u,me,eye){const s=f.s,a=f.a,R=me?mine(a).camera.matrixWorld:null;muzzleOf(a,_o,f.has&&(me||!mine(a))?f.off:null,me);aim(a,_d,me);const ads=me?a.ads||0:0,k=(me?lerp(1,.55,ads):2)*s.size*f.k*Math.min(1.3,a.scale||1),mask=me?lerp(.34,.38,ads):0,C=s.color,late=u>.45,{x,y,z}=_o;
+function flashFor(f,u,me,eye){const s=f.s,a=f.a,R=me?mine(a).camera.matrixWorld:null;muzzleOf(a,_o,f.has&&(me||!mine(a))?f.off:null,me);aim(a,_d,me);const ads=me?a.ads||0:0,k=Math.min((me?lerp(1,.55,ads):2)*s.size*f.k*Math.min(1.3,a.scale||1),me?room(a,_o):9),mask=me?lerp(.34,.38,ads):0,C=s.color,late=u>.45,{x,y,z}=_o;
  if(f.fresh){const v=_b.copy(a.vel||ZERO);
   if(s.flash==='bloom'||s.big)for(let i=0,n=Math.ceil((s.flash==='bloom'?6:3)*(me?.6:1));i<n;i++){_c.set(rand(-1,1),rand(-1,1),rand(-1,1)).multiplyScalar(s.flash==='bloom'?.8:.5).addScaledVector(_d,rand(1,3)).add(v);if(me)_c.addScaledVector(_r.setFromMatrixColumn(R,0),1.3).addScaledVector(_u.setFromMatrixColumn(R,1),-.35);smoke(_o,_c,rand(.35,.7),k*.3,k*rand(.6,1),me?.3:.6,me,eye,i&1?WARM:GREY)}
   if((s.powder&&s.flash!=='lick'||s.big)&&ads<.3)particles.burst?.({pos:_o,n:s.big?8:3,colors:s.powder?[0xffd86a,0xff9a2e]:[C.getHex(),0xffffff],kind:'spark',size:me?.009:.03,size2:.002,speed:s.big?9:6,eye,dir:me?_c.copy(_d).addScaledVector(_r.setFromMatrixColumn(R,0),.8):_d,spread:.3,life:.16,gravity:3,drag:4,stretch:7,glow:3,inherit:v})}

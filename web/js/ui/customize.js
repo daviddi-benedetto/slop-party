@@ -153,7 +153,7 @@ class Panel{
  named(k){const n=k==='team'?'Colour':this.def(k)?.name||'';return SHORT[k]&&!(k==='beard'&&this.look.race!=='human')?SHORT[k]:n}
 
  // -- drawing. rows = what the d-pad walks through; every cell is {el,pick(),on(),go?} and go = choosing by walking over it
- build(){this.list=G.seats.length>1;this.el.classList.toggle('list',this.list);this.el.classList.toggle('full',!this.list);this.el.style.setProperty('--tc',hex(this.seat.team));
+ build(){const alone=this.list===false;this.list=G.seats.length>1;if(this.list&&alone)this.W.stage?.focus?.('all',this.seat);/* somebody joined while the camera was close to me: step back, everybody has to fit */this.el.classList.toggle('list',this.list);this.el.classList.toggle('full',!this.list);this.el.style.setProperty('--tc',hex(this.seat.team));
   this.scope?.release();this.scope=null;if(this.seat.device.kind!=='pad')this.scope=focusScope(this.el,{key:e=>this.key(e),back:()=>this.leave()});
   this.rows=[];this.el.replaceChildren();if(this.list&&this.group==='race'){this.group='wear';this.slot='top'}this.list?this.drawList():this.drawFull();this.mark();this.place()}
  cell(el,o){const c={el,...o};el.addEventListener('click',e=>{if(e.seat&&e.seat!==this.seat)return;const at=this.find(c);if(at){this.r=at[0];this.c=at[1];this.ring()}c.pick?.()});
@@ -207,8 +207,8 @@ class Panel{
  remember(){this.past.push({team:this.seat.team,look:this.look,saved});if(this.past.length>80)this.past.shift()}
  /** What the toy shows right now: in the hair drawer the hat is off. Only alone at the screen, where nobody can start a match meanwhile. */
  shown(){const f=!this.list&&this.on&&OFF[this.slot]?.filter(k=>this.look[k]!=='none');return f?.length?sanitize({...this.look,...Object.fromEntries(f.map(k=>[k,'none']))}):this.look}
- /** Save, tell the menu and mark what is chosen. A list is flicked through quickly, so there the toy waits for the thumb to stop. */
- apply(how,quiet){const s=this.seat;if(!quiet)ring(how);s.look=this.look;named(s);store(s,this.look);this.how=how;this.wait=this.list?.16:.001;if(this.drawn!==this.look.race)this.fresh();else{this.mark();this.shots()}}
+ /** Save, tell the menu and mark what is chosen. The first press is answered in the next picture; whoever flicks on through a list gets the toy when the thumb stops. */
+ apply(how,quiet){const s=this.seat;if(!quiet)ring(how);s.look=this.look;named(s);store(s,this.look);this.how=how;const t=now(),fast=t-(this.at||-1e9)<350;this.at=t;this.wait=this.list&&fast?.16:.001;if(this.drawn!==this.look.race)this.fresh();else{this.mark();this.shots()}}
  /** Another race: other drawers may have other things in them. The cursor stays where it is. */
  fresh(){if(this.list){this.build();this.ring();return}const S=this.slots(this.group);if(!S.includes(this.slot))this.slot=S[0];if(this.group==='race'||this.group==='looks'){this.drawn=this.look.race;this.shots()}else this.drawer(true);this.mark();this.ring()}
  flush(end){this.wait=0;const s=this.seat,l=end?this.look:this.shown();s.look=l;this.W.tell(s,end||this.how||'')}

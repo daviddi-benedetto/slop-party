@@ -1,6 +1,6 @@
 // Slop Party, standalone: opens the game in its own window, straight from the game folder on disk. No server, no network.
 const {app,BrowserWindow,protocol,session,ipcMain,screen,Menu,powerSaveBlocker}=require('electron');
-const fs=require('fs'),path=require('path'),os=require('os'),{execFile}=require('child_process'),{parse,isSoftware,tidy,stored,chromium}=require('./switches.js');
+const fs=require('fs'),path=require('path'),os=require('os'),{execFile}=require('child_process'),{parse,isSoftware,tidy,stored,chromium,pick,slow}=require('./switches.js');
 const T0=Date.now(),O=parse(process.argv.slice(1),process.cwd()),HOME='slop://game/',PAGES='slop://app/';
 const GAME=O.game||[path.join(process.resourcesPath||'','game'),path.resolve(__dirname,'../..')].find(d=>fs.existsSync(path.join(d,'index.html')))||'';
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',png:'image/png',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml',ttf:'font/ttf',woff2:'font/woff2',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',glb:'model/gltf-binary',wasm:'application/wasm'};
@@ -29,12 +29,13 @@ function takeProfile(){const take=n=>{const d=path.join(base,n);fs.mkdirSync(d,{
  for(let i=1;i<=64;i++)if(take('agent-'+i))return true;return false}
 const mine=takeProfile();
 // choices made in the settings that only work from the very start: a small file next to the profile. The command line wins over the file, --uncapped over both
-const SWITCHES=path.join(base,R.profile+'.switches.json'),saved=stored((()=>{try{return fs.readFileSync(SWITCHES,'utf8')}catch{return''}})()),use={angle:O.angle??saved.angle,vsync:O.uncapped?false:O.vsync??saved.vsync};
-const store=more=>{try{fs.writeFileSync(SWITCHES,JSON.stringify({angle:saved.angle,vsync:saved.vsync,...more}))}catch(e){note('switches: '+e.message)}};
+const SWITCHES=path.join(base,R.profile+'.switches.json'),saved=stored((()=>{try{return fs.readFileSync(SWITCHES,'utf8')}catch{return''}})()),use={angle:O.angle??saved.angle,slow:saved.slow,vsync:O.uncapped?false:O.vsync??saved.vsync};
+const store=more=>{try{fs.writeFileSync(SWITCHES,JSON.stringify({angle:saved.angle,vsync:saved.vsync,slow:saved.slow,...more}))}catch(e){note('switches: '+e.message)}};
 if(saved.failed){note('The game never got a picture with '+saved.failed+' last time, so it draws the normal way again');if(mine)store()}
 for(const[k,v]of chromium(use))v===undefined?app.commandLine.appendSwitch(k):S(k,v);
-R.switches={...use,...(saved.failed&&{failed:saved.failed})};
-const trying=mine&&!O.angle&&!!saved.angle&&saved.angle!=='d3d11';if(trying)store({trying:true});   // taken back as soon as a graphics card has answered
+const way=pick(use)||'d3d11',chosen=!use.angle&&way!=='d3d11';   // chosen = nobody asked for it, the app picked it by itself because little programs are slow with Direct3D here
+R.switches={angle:use.angle,vsync:use.vsync,way,...(chosen&&{chosen}),...(Object.keys(saved.slow).length&&{slow:saved.slow}),...(saved.failed&&{failed:saved.failed})};
+const trying=mine&&!O.angle&&way!=='d3d11';if(trying)store({trying:true});   // taken back as soon as a graphics card has answered
 if(!mine){if(O.agent){note('The profile "'+R.profile+'" is already in use by another copy: give every copy its own --profile=name');finish(1)}else app.exit(0)}   // a second double click just brings the first window back
 else{app.on('second-instance',()=>{if(win&&!O.agent){if(win.isMinimized())win.restore();win.focus()}});app.on('window-all-closed',()=>finish());app.whenReady().then(start).catch(e=>{note('start: '+(e.stack||e));finish(1)})}
 
@@ -88,7 +89,7 @@ ipcMain.on('slop:gpu',async(e,g)=>{if(!ours(e)||!e.senderFrame.url.startsWith(HO
  if(!R.gpu.software||O.allowSoftware)return;R.gpu.installed=await cards();note('No graphics card is drawing this game: '+(r||'no 3D at all'));if(O.agent)return finish(3);tell('nogpu',{gpu:r||'none',cards:R.gpu.installed.join('\n')})});
 ipcMain.on('slop:quit',e=>{if(ours(e))finish()});
 ipcMain.on('slop:restart',e=>{if(!ours(e)||O.agent||done)return;app.relaunch({args:process.argv.slice(1)});finish(0)});
-ipcMain.handle('slop:switch',(e,name,v)=>{if(!ours(e))return null;const t=tidy(name,v);if(t===undefined)return null;saved[name]=t;store();return{angle:saved.angle,vsync:saved.vsync}});   // for the next start; null = that was not a choice we know
+ipcMain.handle('slop:switch',(e,name,v)=>{if(!ours(e))return null;if(name==='slow'){const ms=slow(v);if(ms===undefined||/^(gl|vulkan|d3d\w*|swiftshader)$/.test(app.commandLine.getSwitchValue('use-angle'))&&app.commandLine.getSwitchValue('use-angle')!==way)return null;saved.slow[way]=ms;store();return{slow:saved.slow}}const t=tidy(name,v);if(t===undefined)return null;saved[name]=t;store();return{angle:saved.angle,vsync:saved.vsync}});   // for the next start; null = that was not a choice we know
 ipcMain.handle('slop:fullscreen',(e,on)=>ours(e)?full(on):false);
 ipcMain.handle('slop:report',(e,j)=>{if(!ours(e)||typeof j!=='string'||j.length>8e6)return null;const f=path.join(app.getPath('userData'),'reports',new Date().toISOString().replace(/[:.]/g,'-')+'.json');fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,j);return f});
 

@@ -5,11 +5,11 @@
 // A Zombies night has no winner: the big word is the round you reached, with your best for this map and this many people, what everybody did, and one silly title each.
 // Also here: the live standings in the empty quarter when three (or five) people play (#seats .spare).
 // The room answers: click the open middle for a confetti cannon, click a toy in the table to cheer for it in its own colour.
-import {bus,rand,clamp,save,load} from '../util.js';import {G} from '../game/state.js';import {seats,seatOf,grid,join,layout as layViews} from '../game/seats.js';import {WEAPONS} from '../weapons/index.js';import {keep,favourite} from '../game/records.js';
+import {bus,rand,clamp,save,load} from '../util.js';import {G} from '../game/state.js';import {seats,seatOf,grid,join,layout as layViews} from '../game/seats.js';import {WEAPONS} from '../weapons/index.js';import {keep,favourite} from '../game/records.js';import {stand} from '../game/camera.js';
 import {h,hex,icon,button,panel,cardFrame,focusable,focusScope,replay,keycap} from './kit.js';
 const soft=p=>import(p).catch(e=>(console.warn('results: '+p,e.message),{}));
 const SHOW=2.5,DAWN=1.5,QUIET=300,CLICK=450;                          // s the podium has the screen alone after a match and after a night · ms without a press before one counts · ms before the new buttons can be pressed
-let hud={},stats={},pics={},root,el=null,scope=null,timers=[],counts=[],age=0,open=false,left=false,next=null,inAt=0,fair=false,zoom=0;       // next = {at,f}: the second step, while it still waits
+let hud={},stats={},pics={},root,el=null,scope=null,timers=[],counts=[],age=0,open=false,left=false,next=null,inAt=0,fair=false;       // next = {at,f}: the second step, while it still waits
 const mix=(c,t,k)=>{const n=typeof c==='number'?c:parseInt(c.slice(1),16);return'#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*(1-k)+t*k).toString(16).padStart(2,'0')).join('')};
 const later=(ms,f)=>timers.push(setTimeout(f,ms)),ui=(name,o)=>bus.emit('ui',{name,...o});
 
@@ -151,7 +151,7 @@ function hand(me,tell){const n=new Map();for(const id of me.cards||[])n.set(id,(
 // ---------------------------------------------------------------- show and hide
 export function show(e){hide();let tab=e?.table||[];if(!tab.length)return;night=e.zombies?dawn(e,tab):null;if(night)tab=night.rows;
  const win=e.winner||tab[0].a,wr=tab.find(r=>r.a===win)||tab[0],me=tab.find(r=>r.isMe),team=many(),mine=team?!!seatOf(win):wr===me,text=mine&&!team?'YOU WIN!':nameOf(wr).toUpperCase()+' WINS!';
- open=true;left=false;age=0;counts=[];hero=win;zoom=0;fair=false;hush();for(const q of seats)q._res=null;
+ open=true;left=false;age=0;counts=[];look=0;fair=false;hush();for(const q of seats)q._res=null;
  const go=again=>{if(left||!open)return;left=true;const o=G.playOpts||G.match?.opts||{mode:G.mode};hide();again?bus.emit('play',o):bus.emit('menu')};
  votes=team?{go,at:0}:null;
  const rib=night?nightRibbon():tint(h('div.rs-rib',h('i.rs-tail.l'),h('i.rs-tail.r'),h('div.rs-win.mood-happy',badge(wr),h('span.rs-crown',icon('crown',{color:'#ffc53a',outline:true}))),h('div.rs-title'+(text.length>10?'.long':''),[...text].map((c,i)=>h('span',{style:{animationDelay:.22+i*.03+'s'}},c)))),wr.team),party=night?NIGHTS:colors(wr.team),top=h('div.rs-top',rib);
@@ -262,7 +262,7 @@ function standings(dt){if((beat-=dt)>0)return;beat=.2;const zom=G.mode==='zombie
  L.forEach((a,i)=>{let e=rows.get(a);if(!e){e=tint(h('div.spr-r'+(seatOf(a)?'.p':''),h('i'),badge(a),h('b',nameOf(a)),h('em',icon('cards')),h('u')),a.team);rows.set(a,e);list.append(e)}
   const y=i*2.85+'em';if(e._y!==y){e._y=y;e.style.transform=`translateY(${y})`}put(e.firstChild,String(i+1));if(put(e.lastChild,zom?comma(a.tickets):String(a.kos))&&a.kos&&!zom)replay(e.lastChild,'rs-pop');
   const out=!a.alive||!!a.down||!!a.out;if(e._o!==out){e._o=out;e.classList.toggle('out',out);mood(e,out?'mood-hurt':'')}const pk=!!(seatOf(a)?.draft||a._m?.hand);if(e._p!==pk){e._p=pk;e.classList.toggle('pick',pk)}})}
-export function hide(){timers.forEach(clearTimeout);timers=[];votes=next=null;if(!el)return;open=false;lens(false);scope?.release();scope=null;el.remove();el=null;rain=null;for(const p of P)p.life=0}
+export function hide(){timers.forEach(clearTimeout);timers=[];votes=next=null;if(!el)return;open=false;look=0;scope?.release();scope=null;el.remove();el=null;rain=null;for(const p of P)p.life=0}
 function cheerFor(e,r,v){if(!open)return;const b=e.getBoundingClientRect();replay(e.querySelector('.rs-face'),'rs-pop');mood(e,'mood-happy');pop(v?.clientX||b.right,v?.clientY||b.top,colors(r.team),22);later(1100,()=>e.classList.contains('win')||mood(e))}
 
 // ---------------------------------------------------------------- confetti: one canvas, a fixed pool of paper
@@ -277,10 +277,11 @@ function paper(dt){const g=conf.g;if(!g)return;if(rain&&rain.t>0){rain.t-=dt;rai
  for(const p of P){if(p.life<=0)continue;any=true;p.life-=dt;const d=Math.exp(-2.6*dt);p.vx*=d;p.vy=p.vy*d+H*.62*dt;p.x+=(p.vx+Math.sin(p.f*.5)*H*.05)*dt;p.y+=p.vy*dt;p.r+=p.vr*dt;p.f+=p.vf*dt;if(p.y>H+30){p.life=0;continue}
   const c=Math.cos(p.f),s=p.s,cr=Math.cos(p.r),sr=Math.sin(p.r);g.globalAlpha=clamp(p.life*2,0,1);g.setTransform(cr,sr,-sr*c,cr*c,p.x,p.y);g.fillStyle=c>0?p.a:p.b;if(p.k===0){g.beginPath();g.arc(0,0,s*.62,0,6.3);g.fill()}else g.fillRect(-s*.5,-s*(p.k===1?1.1:.6),s,s*(p.k===1?2.2:1.2))}
  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;dirty=any}
-/** The 3D picture: close while the podium has the screen alone, then under the panels a little wider and lower for head room, and it tilts up after the winner's jumps so the face never hides behind the ribbon. */
-let air=0,hero=null;
-function lens(on,dt=0){const c=G.engine?.camera||G.camera;if(!c?.setViewOffset)return;if(on){zoom+=((next?0:1)-zoom)*(1-Math.exp(-5*dt));const k=1+.16*zoom,near=1-zoom,w=innerWidth,h=innerHeight,up=hero?.pos?clamp(hero.pos.y-(G.match?.podium?.pos?.y??hero.pos.y),0,4):0;air+=(up-air)*(1-Math.exp(-14*dt));c.setViewOffset(w,h,-w*(k-1)/2,-h*((k-1)/2+.105+.07*near+(.215+.025*near)*air),w*k,h*k)}else{air=0;if(c.view?.enabled)c.clearViewOffset()}}
-export function update(dt){if(!open){if(riding)ride();standings(dt);return}if(votes){poll(dt);if(!open)return}age+=dt;if(next&&age>=next.at)reveal();paper(dt);lens(true,dt);
+/** Tells the camera which part of the middle is free: under the ribbon and its lines, above the cards, the plates or (upright window) the tables. The camera keeps the winner whole in it (game/camera.js, stand). */
+let look=0;
+function lens(dt=0){if((look-=dt)>0)return;look=.12;const H=innerHeight||1,box=q=>{const e=el.querySelector(q);return e&&e.offsetHeight?e.getBoundingClientRect():null},rib=box('.rs-top'),low=[box('.rs-cards'),box('.rs-ps')],up=innerWidth<innerHeight&&!next;
+ let b=.955;for(const x of low)if(x)b=Math.min(b,x.top/H+.012);if(up)b=Math.min(b,.49);const t=clamp((rib?rib.bottom/H:.2)+.03,.05,b-.3);stand.top=t;stand.bottom=b}
+export function update(dt){if(!open){if(riding)ride();standings(dt);return}if(votes){poll(dt);if(!open)return}age+=dt;if(next&&age>=next.at)reveal();paper(dt);lens(dt);
  for(const c of counts){const v=Math.min(c.to,Math.floor(clamp((age-c.at)/.55,0,1)*(c.to-(c.from||0))+(c.from||0)+.001));if(v!==c.shown){c.shown=v;c.e.textContent=c.f?c.f(v):v;if(c.tick)ui('tick');if(v===c.to)replay(c.e,'rs-pop')}}}
 // The night is lost: five seconds over the map (zombies/downs.js, Z.lost.t). A fresh press ends that ride.
 let riding=false;

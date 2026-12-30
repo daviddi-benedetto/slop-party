@@ -3,7 +3,7 @@
 import {THREE,bake} from '../../kit.js';
 import {sin,cos,abs,min,max,sqrt,PI,hypot,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope} from './sculpt.js';import {fit,brimY} from './hats.js';
 /** Returns the height of the hair above the skull's top (for hats that sit on it), in metres. */
-export function buildHair(look,S0,K,hc,parts,cov){const k=look.hair;if(k==='bald')return 0;const S=fit(S0),F=new THREE.Group(),{P,at,E,W,T,D,ey,ear,top:Y1,b}=S,ink=hc<0x303030,dark=tone(hc,ink?.75:.68,1.05),light=tone(hc,ink?1.9:1.17,ink?.8:1),hy=cov?brimY(S,look.hat):9;
+export function buildHair(look,S0,K,hc,parts,cov){const k=look.hair;if(k==='bald')return 0;const S=fit(S0),F=new THREE.Group(),{P,at,E,W,T,D,ey,ear,top:Y1,b}=S,ink=max(hc>>16,hc>>8&255,hc&255)<0x40,dark=tone(hc,ink?.75:.68,1.05),light=tone(hc,ink?1.9:1.17,ink?.8:1),hy=cov?brimY(S,look.hat):9;
  const press=(y,o,z=0)=>{const l=hy-.055*step(-.1,.25,z);return cov?mix(o,min(o,.013),step(l-.05-o*.9,l-.015,y)):o},rel=y=>step(ear[1]-.1,Y1,y);
  /** Clumps as wide soft bulges with narrow valleys. n = clumps from the middle to the side, combed along the other axis ('x' = front to back, 'z' = over the head). */
  const rows=(n=2.2,d=.4,ax='x',off=.5)=>p=>1-d*pow(abs(cos(PI*((ax==='x'?p[0]/W:p[2]/D)*n+off))),5),clay=(g,d=.4)=>(x,y,z)=>blend(dark,light,.12+.5*(g?1-(1-g([x,y,z]))/d:.7)+.38*rel(y)),lockC=(x,y,z)=>blend(dark,light,.35+.6*rel(y));

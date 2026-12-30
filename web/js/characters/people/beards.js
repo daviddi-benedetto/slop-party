@@ -2,8 +2,10 @@
 import {THREE,bake} from '../../kit.js';
 /** On an animal a beard is a tuft of longer plush, not clay: same shapes, the painted shade becomes the depth of the pile. */
 const fluff=(G,hc)=>{const c=new THREE.Color(hc),l=.3*c.r+.6*c.g+.1*c.b;G.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.color;for(let i=0;i<a.count;i++){const q=max(0,min(.45,.5*(1-(.3*a.getX(i)+.6*a.getY(i)+.1*a.getZ(i))/max(.004,l))));a.setXYZ(i,q,q,q)}m.material=fur(hc)})};
-import {sin,cos,abs,min,max,sqrt,PI,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope} from './sculpt.js';import {fit} from './hats.js';import {fur} from '../plush.js';
-export function beard(look,S0,K0,F0,hc,parts){const k=look.beard;if(k==='none')return;const S=fit(S0),F=new THREE.Group(),{at,K,W,my,ear,b}=S,ink=hc<0x303030,dark=tone(hc,ink?.75:.64),light=tone(hc,ink?1.7:1.08),
+import {sin,cos,abs,min,max,sqrt,PI,pow,TAU,step,bell,mix,blend,tone,put,blob,sheet,rope} from './sculpt.js';import {fit} from './hats.js';import {fur} from '../plush.js';import {hexOf} from '../look.js';
+/** Fluff in the colour of the fur it grows on is no beard at all (white panda, black cat): then the other colour of the coat, or if that is no better the same colour a good deal darker, on black fur lighter. */
+const lum=h=>((h>>16)*.3+(h>>8&255)*.59+(h&255)*.11)/255,seen=(look,hc,skin)=>{const l=lum(skin),ok=h=>abs(lum(h)-l)>.2;if(ok(hc))return hc;if(/^coat2?$/.test(look.hairColor))for(const s of['coat2','coat']){const h=hexOf(look,s);if(abs(lum(h)-l)>.35)return h}return l>.38?tone(hc,.62,1.15):blend(hc,0xe8dccb,.42)};
+export function beard(look,S0,K0,F0,hc,parts){const k=look.beard;if(k==='none')return;if(look.coat)hc=seen(look,hc,K0.base);const S=fit(S0),F=new THREE.Group(),{at,K,W,my,ear,b}=S,ink=max(hc>>16,hc>>8&255,hc&255)<0x40,dark=tone(hc,ink?.75:.64),light=tone(hc,ink?1.7:1.08),
  // broad soft clumps that follow the jaw, same recipe as the hair
  G=a=>1-.34*pow(abs(cos(a*4.5)),5),shade=(x,y,z)=>blend(dark,light,.12+.62*G(Math.atan2(x,-z))+.25*step(my-.2,my+.08,y)),plain=(x,y)=>blend(dark,light,.35+.5*step(my-.05,my+.07,y)),
  skinAt=(a,y,o)=>at(W*K(y)*sin(a),y,o),

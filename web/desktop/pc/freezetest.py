@@ -1,14 +1,18 @@
-"""What freezes the PC?   python freezetest.py D:\\SlopPartyBrowser [Suburb] [normal,cold,...] [offscreen]
-Plays the same map six times for 14 s, each time with one thing changed, and records what the app, every thread of its graphics part, the video memory and the disks do meanwhile. At most about 6 minutes of play, then it reads the
+"""What freezes the PC?
+   python freezetest.py D:\\SlopPartyBrowser Suburb screen        the short plan for the real screen: five runs in under 5 minutes, and which way of drawing the app should use
+   python freezetest.py D:\\SlopPartyBrowser [Suburb] [normal,cold,...] [offscreen]        the long one: six runs, or only the named ones
+Plays the same map for 14 s, each time with one thing changed, and records what the app, every thread of its graphics part, the video memory and the disks do meanwhile. Then it reads the
 recordings (nobody needs the PC for that) and prints one table and one verdict. Everything it writes: <folder>\\reports\\freeze*, the test profile of speedtest.py, and a temporary folder on C: that it deletes again."""
 import concurrent.futures as cf,ctypes,glob,gzip,json,os,re,shutil,struct,subprocess,sys,tempfile,threading,time
 import readtrace
-LIMIT=345;NAME='Slop Party.exe'
+LIMIT=345;SHORT=285;   # seconds of play at most: the long plan, the short one
+NAME='Slop Party.exe'
 PLAY=14   # seconds of fight per run: six runs have to fit into six minutes
-RUNS=[('normal',[],'the new version, as you play it'),('cold',['--cold'],'the new version without canary and rehearsal behind the loading picture'),('vulkan',['--use-angle=vulkan'],'drawn through Vulkan instead of Direct3D (its shaders are new, so it starts at a disadvantage)'),
- ('gl',['--use-angle=gl'],'drawn through OpenGL (same disadvantage)'),('one-thread',['--disable-angle-features=linkJobIsThreadSafe'],'Direct3D, but every little program is built by the graphics thread itself instead of a helper'),('normal-2',[],'the new version, once more')]
+RUNS=[('normal',['--angle=d3d11'],'the new version, drawn through Direct3D as you play it'),('cold',['--cold','--angle=d3d11'],'the new version without canary and rehearsal behind the loading picture'),('vulkan',['--angle=vulkan'],'drawn through Vulkan instead of Direct3D (its shaders are new, so it starts at a disadvantage)'),
+ ('gl',['--angle=gl'],'drawn through OpenGL'),('one-thread',['--angle=d3d11','--disable-angle-features=linkJobIsThreadSafe'],'Direct3D, but every little program is built by the graphics thread itself instead of a helper'),('normal-2',['--angle=d3d11'],'the new version, once more')]
 # only when asked for by name (third argument)
-MORE=[('nohud',['--nohud'],'without any text or buttons on screen'),('on-c',[],'app, music and settings on C: instead of the slow disk'),('cpu-text',['--disable-gpu-rasterization'],'text and buttons drawn by the processor')]
+MORE=[('nohud',['--nohud','--angle=d3d11'],'without any text or buttons on screen'),('on-c',['--angle=d3d11'],'app, music and settings on C: instead of the slow disk'),('cpu-text',['--angle=d3d11','--disable-gpu-rasterization'],'Direct3D, but text and buttons drawn by the processor'),('gl-castle',['--angle=gl'],'OpenGL in the Castle'),('again',[],'the best one, once more')]
+SCREEN=['gl','normal','cpu-text','gl-castle','again'];MAPS={'gl-castle':'Castle'}   # the short plan, in this order
 OTHERS={'system':'Windows itself','dwm.exe':'the Windows desktop','nvdisplay.container.exe':'NVIDIA service','nvcontainer.exe':'NVIDIA service','csrss.exe':'Windows itself'}
 THREAD=struct.Struct('<qqqI4xQQQiiIIII');STATE={0:'new',1:'ready',2:'running',3:'standby',4:'ended',5:'waiting',6:'transition'}   # one thread in Windows' list: kernel time, user time, born, waiting since, start address, process, thread, priorities, switches, state, reason
 REASON={0:'an event inside Windows',1:'a free page of memory',2:'a page from the disk',3:'memory of the system',4:'a pause',5:'being suspended',6:'an event',7:'an event inside Windows (asked by the program)',8:'a free page of memory',9:'a page from the disk',13:'an event (asked by the program)',15:'a queue',17:'another process',18:'virtual memory',19:'a page being written',22:'another program',26:'a keyed event (lock)',27:'a thread to end',37:'a lock (address)'}
@@ -133,11 +137,18 @@ DRIVER=re.compile(r'nv(wgf2um|oglv|d3dum|gpucomp|ldumd|rtum|cuda)|ati|amd|ig[dc]
 def vram(watch,a,b):
     l=[v for t,v in watch.vram if a-.3<=t<=b+.3 and v];return{k:[round(min(x.get(k,0) for x in l)),round(max(x.get(k,0) for x in l))] for k in l[0]} if l else None
 def judge(f):
-    """A = a thread of the driver computes nearly all the time, B = nobody in the graphics process works, ? = neither."""
+    """A = a thread of the driver computes nearly all the time, C = another part of the app was busy (its window, its files, the page), B = nobody works, ? = neither."""
     T=f.get('threads')
     if not T:return None
     top=T['threads'][0]['share'] if T['threads'] else 0;d=max((t['share'] for t in T['threads'] if t['driver'] or t['file']=='?' and t['who']=='nameless'),default=0)
-    return'A' if d>=.6 else'B' if top<.25 else'?'
+    return'A' if d>=.6 else'C' if elsewhere(f) else'B' if top<.25 else'?'
+def elsewhere(f):
+    """The part of the app outside the graphics process that worked through at least 40% of the freeze, or None. Waiting for the graphics thread is not work. Vulkan, 2026-12-30: 0.3 s that looked like nobody were the app window."""
+    for w in('app window','app, files and input','game script','page assembly'):
+        x=(f.get('who') or {}).get(w)
+        if not x:continue
+        n=x['cpu'] if x.get('cpu') is not None else x['busy']-x['kinds'].get('answer',0)
+        if n>=f['ms']*.4:return w
 
 def where(watch,r):
     """Adds what memory and disks did to every freeze of a recording. The recording and this script read the same clock of Windows; if they do not agree the numbers are left out."""
@@ -146,7 +157,7 @@ def where(watch,r):
         w=around(rows,f['from']/1e6,f['to']/1e6) if ok else None;f['system']=w
         if w:w['ours']=sum(w['faults'].values());w['graphics']=sum(n for p,n in w['faults'].items() if 'GPU' in r['pids'].get(p,''))
         f['threads']=T=threads(watch,f['from']/1e6+.017,f['to']/1e6) if ok else None;f['vram']=vram(watch,f['from']/1e6,f['to']/1e6) if ok else None;f['verdict']=judge(f)
-        if T:f['nobody']=max((t['share'] for t in T['threads']),default=0)<.25;T['threads']=T['threads'][:6]+[t for t in T['threads'][6:] if t['who'] in('CrGpuMain','VizCompositorThread')]
+        if T:f['nobody']=f['verdict']=='B';f['elsewhere']=elsewhere(f);T['threads']=T['threads'][:6]+[t for t in T['threads'][6:] if t['who'] in('CrGpuMain','VizCompositorThread')]
     if ok:                                                                    # how hard the driver works in the background, second by second; second 0 = the fight begins
         z=r['t0']/1e6;r['driver']=[[i,round(sum(t['share'] for t in T['threads'] if t['driver']),2)] for i in range(-40,int(r['seconds'])) if(T:=threads(watch,z+i,z+i+1))];r['vram']=vram(watch,z,z+r['seconds'])
     r['clock']=ok;return r
@@ -189,36 +200,70 @@ def plan(names,done,elapsed,last,limit=LIMIT):
     if not left or elapsed+last*1.05>limit:return None
     return'normal-2' if'normal-2' in left and 'normal' in done and elapsed+last*2.1>limit else left[0]
 
-def main(root,mapname,only,air=''):
-    from common import install,awake
+def cost(b):
+    """One number for how bad a run felt: milliseconds frozen, and 40 for every picture a second it stayed under 57. None = no picture."""
+    return None if not b or not b.get('fps') else round(sum(h['ms'] for h in b.get('hitches') or [] if h['ms']>=100)+max(0,57-b['fps'])*40)
+def winner(S,of=('gl','normal','cpu-text')):
+    """The best run so far; of two alike, the earlier in the list."""
+    C=[(cost(S[n].get('bench')),i,n) for i,n in enumerate(of) if n in S and cost(S[n].get('bench')) is not None];return min(C)[2] if C else None
+def laps(b):
+    """Where the seconds before the fight went, the big ones first."""
+    o=[]
+    for k,w in(('start','start'),('boot','menu'),('loading','map')):
+        d={x:v for x,v in (b.get(k) or {}).items() if x!='total' and v>=150}
+        if d:o.append(w+' '+', '.join(f'{x} {v/1000:.1f}' for x,v in sorted(d.items(),key=lambda i:-i[1])[:7]))
+    return'; '.join(o) or'not told'
+def best(S):
+    """Which way BEST in desktop/app/switches.js should be, in plain words. Only a test on the real screen may decide that."""
+    R={n:row(s) for n,s in S.items() if n[0]!='_' and (s.get('bench') or {}).get('fps')};g=[R[n] for n in R if n.startswith('gl') or n=='again' and S[n].get('like')=='gl'];d=[R[n] for n in R if n in('normal','normal-2') or n=='again' and S[n].get('like')=='normal'];sec=lambda x:f'{x/1000:.1f} s';slow=lambda n:(S.get(n,{}).get('bench') or {}).get('slow')
+    if not g or not d:return'BEST: stays null. '+('OpenGL gave no picture or no result.' if not g else'The Direct3D run failed, so there is nothing to compare with.')
+    a,b=max(r['sum'] for r in g),max(r['sum'] for r in d);f,h=min(r['fps'] for r in g),min(r['fps'] for r in d);o=f"OpenGL froze {sec(a)} at worst in {len(g)} runs ({f} pictures a second at least), Direct3D {sec(b)} in {len(d)} ({h}). "
+    if slow('normal') is not None:o+=f"A little program takes {slow('normal') or 'under 40'} ms with Direct3D, {slow('gl') or 'under 40'} ms with OpenGL. "
+    if f<h-3 or a>b+300:return o+'BEST: stays null, OpenGL is worse here.'
+    if b-a>300 and a<=max(300,b*.4):return o+("BEST: 'auto'. The app finds slow programs by itself and changes to OpenGL at the next start; other PCs keep Direct3D." if slow('normal') and not slow('gl') else"BEST: 'gl' would be right for this PC, but 'auto' would not find it (the canary called Direct3D quick), so set angle gl in the settings of this PC and leave null for others.")
+    if slow('normal') and not slow('gl') and (S['normal'].get('took') or 0)>(S['gl'].get('took') or 0)+5:return o+"BEST: 'auto'. Both froze about as little, but Direct3D starts more slowly here."
+    return o+'BEST: stays null. No clear difference in this visit.'
+
+def main(root,mapname,only,air='',short=False):
+    from common import install,awake,screen
     rep=os.path.join(root,'reports');os.makedirs(rep,exist_ok=True)
     for f in glob.glob(os.path.join(rep,'freeze*')):os.remove(f)
     exe=install(root)
     if not air:
         if not awake():sys.exit('LOCKED: the PC shows its lock screen, nothing was tested')
-        time.sleep(12)
+        time.sleep(12);awake();ok,why,D=screen()
+        if not ok:sys.exit(why+' Nothing was tested. '+json.dumps(D))
+        print('screen',json.dumps(D),flush=True)
     t0=time.time();tmp=tempfile.mkdtemp(prefix='slopfreeze-');drive=os.path.splitdrive(root)[0].upper();soft=os.path.splitdrive(tmp)[0].upper()
-    base=os.path.join(os.environ['APPDATA'],'Slop Party','profiles');known={n:(a,w) for n,a,w in RUNS+MORE};names=[n for n in known if n in only] if only else [n for n,_,_ in RUNS];S={};done=[];last=55;pc=machine()
+    base=os.path.join(os.environ['APPDATA'],'Slop Party','profiles');known={n:(a,w) for n,a,w in RUNS+MORE};names=[n for n in only if n in known] if only else SCREEN if short else [n for n,_,_ in RUNS];S={};done=[];last=55;pc=machine()
     print(json.dumps({'map':mapname,'screen':air or 'the real one',**pc,'app on':drive,'settings and shaders on':os.path.splitdrive(base)[0],'temporary folder on':soft,'memory swapped to':pagefile(),'free on '+soft:round(shutil.disk_usage(tmp).free/1e9,1)}),flush=True)
     watch=Watch(sorted({drive,soft}));watch.start()
     try:
         while True:
-            n=plan(names,done,time.time()-t0,last)
+            n=plan(names,done,time.time()-t0,last,SHORT if short else LIMIT)
             if not n:break
             done.append(n);args,what=known[n];go,data=exe,None
-            if not air and not awake():print(n,'LOCKED, skipped',flush=True);continue
+            if not air:
+                if not awake():print(n,'LOCKED, skipped',flush=True);continue
+                ok,why,_=screen(.6)
+                if not ok:print(n,'skipped.',why,flush=True);continue
+            like=None
+            if n=='again':
+                like=winner(S)
+                if not like:print(n,'skipped: no run gave a result',flush=True);continue
+                args,what=known[like][0],'the best one, once more: '+like
             if n=='on-c':
                 need=sum(os.path.getsize(os.path.join(d,f)) for d,_,l in os.walk(os.path.dirname(exe)) for f in l)*1.2+1e9
                 if soft==drive or shutil.disk_usage(tmp).free<need:print(n,'skipped:','the app is on that disk already' if soft==drive else 'too little room',flush=True);continue
                 app=os.path.join(tmp,'app');shutil.copytree(os.path.dirname(exe),app);go=os.path.join(app,NAME);data=os.path.join(tmp,'profiles')
                 if os.path.isdir(os.path.join(base,'speedtest')):shutil.copytree(os.path.join(base,'speedtest'),os.path.join(data,'speedtest'),ignore=shutil.ignore_patterns('Singleton*','lockfile','reports'))
             o=os.path.join(rep,'freeze-'+n+'.json');tr=os.path.join(tmp,n+'.trace.json');t=time.time()
-            try:p=subprocess.run([go,'--profile=speedtest','--timeout=100','--out='+o,'--trace='+tr,'--auto='+mapname,'--mode=rounds','--bots=5','--bench='+str(PLAY),*(['--offscreen='+air] if air else []),*(['--data='+data] if data else []),*args],timeout=130);code=p.returncode
+            try:p=subprocess.run([go,'--profile=speedtest','--timeout=100','--out='+o,'--trace='+tr,'--auto='+MAPS.get(n,mapname),'--mode=rounds','--bots=5','--bench='+str(PLAY),*(['--offscreen='+air] if air else []),*(['--data='+data] if data else []),*args],timeout=130);code=p.returncode
             except subprocess.TimeoutExpired:code='hung'
-            took=time.time()-t;last=max(took,last if len(done)>1 else 0);S[n]={'what':what,'took':round(took),'exit':code,'trace':tr if os.path.exists(tr) else None}
+            took=time.time()-t;last=max(took,last if len(done)>1 else 0);S[n]={'what':what,**({'like':like} if like else{}),'took':round(took),'exit':code,'trace':tr if os.path.exists(tr) else None}
             try:r=json.load(open(o,encoding='utf8'));S[n]['bench']=r.get('bench') or {};S[n]['gpu']=(r.get('gpu') or {}).get('renderer');S[n]['errors']=(r.get('errors') or [])[:4]
             except Exception as e:S[n]['errors']=['no report: '+repr(e)[:120]]
-            b=S[n].get('bench') or {};print(f"{n}: {round(took)} s, {b.get('fps')} fps, longest {b.get('worst')} ms, canary {[(c.get('where'),c.get('waited'),c.get('ms')[:12],c.get('ok')) for c in b.get('canary') or []] or 'off'}, {S[n]['errors'] or 'no errors'}",flush=True)
+            b=S[n].get('bench') or {};print(f"{n}: {round(took)} s, {b.get('fps')} fps, longest {b.get('worst')} ms, slow programs: {b.get('slow') or 'no'}, before the fight: {laps(b)}, canary {[(c.get('where'),c.get('waited'),c.get('ms')[:12],c.get('ok')) for c in b.get('canary') or []] or 'off'}, {S[n]['errors'] or 'no errors'}",flush=True)
         watch.stop=True;watch.join(2);S['_visit']={'pc':pc,'minutes':round((time.time()-t0)/60,1),'left out':[n for n in names if n not in done],'watch':watch.bad,'diary':events((time.time()-t0)/60+1)}
         print(f"PLAY OVER after {S['_visit']['minutes']} minutes, the PC is free again. Reading the recordings.",flush=True)
         L=[(n,S[n]['trace']) for n in S if n[0]!='_' and S[n].get('trace')]
@@ -232,7 +277,7 @@ def main(root,mapname,only,air=''):
     finally:
         watch.stop=True;shutil.rmtree(tmp,ignore_errors=True)
         if os.path.exists(tmp):print('could not delete',tmp)
-    json.dump(S,open(os.path.join(rep,'freeze-summary.json'),'w',encoding='utf8'),indent=1);print(table(S));print(verdict(S))
+    json.dump(S,open(os.path.join(rep,'freeze-summary.json'),'w',encoding='utf8'),indent=1);print(table(S));print(verdict(S));print(best(S) if not air else'BEST: only a test on the real screen may decide that.')
 
 def row(s):
     f=(s.get('read') or {}).get('freezes');b=s.get('bench') or {}
@@ -240,12 +285,12 @@ def row(s):
     C={}
     for x in f:C[x['cause']]=C.get(x['cause'],0)+x['ms']
     w=[x['system'] for x in f if x.get('system')]
-    return{'fps':b.get('fps'),'n':len(f),'longest':max((x['ms'] for x in f),default=0),'sum':sum(x['ms'] for x in f),'causes':sorted(C.items(),key=lambda c:-c[1]),'who':{v:sum(x['ms'] for x in f if x.get('verdict')==v) for v in'AB?'} if any(x.get('verdict') for x in f) else None,'faults':sum(x['ours'] for x in w) if w else None,'graphics':sum(x['graphics'] for x in w) if w else None,'queue':{d:max(x['disks'].get(d,{}).get('queue',0) for x in w) for d in(w[0]['disks'] if w else [])}}
+    return{'fps':b.get('fps'),'n':len(f),'longest':max((x['ms'] for x in f),default=0),'sum':sum(x['ms'] for x in f),'causes':sorted(C.items(),key=lambda c:-c[1]),'who':{v:sum(x['ms'] for x in f if x.get('verdict')==v) for v in'ACB?'} if any(x.get('verdict') for x in f) else None,'faults':sum(x['ours'] for x in w) if w else None,'graphics':sum(x['graphics'] for x in w) if w else None,'queue':{d:max(x['disks'].get(d,{}).get('queue',0) for x in w) for d in(w[0]['disks'] if w else [])}}
 def table(S):
-    W=readtrace.WORDS;o=['','| Run | Pictures a second | Freezes | Longest | Frozen in all | What filled them | Meanwhile: driver computing / nobody working / unclear | Little programs loaded in the fight | Pages from disk | Longest disk queue |','|---|---|---|---|---|---|---|---|---|---|']
+    W=readtrace.WORDS;o=['','| Run | Pictures a second: asked for / really handed to the screen | Freezes | Longest | Frozen in all | What filled them | Meanwhile: driver computing / another part of the app / nobody working / unclear | Little programs loaded in the fight | Pages from disk | Longest disk queue |','|---|---|---|---|---|---|---|---|---|---|']
     for n,s in S.items():
         if n[0]=='_':continue
-        r=row(s);L=(s.get('read') or {}).get('loads');o.append(f"| {n}: {s['what']} | {r['fps']} | {r['n']} | {r['longest']/1000:.2f} s | {r['sum']/1000:.1f} s | "+('; '.join(f"{W.get(k,k)} {v/1000:.1f} s" for k,v in r['causes'][:3]) or 'nothing')+' | '+(' / '.join(f'{r["who"][v]/1000:.1f} s' for v in'AB?') if r['who'] else'?')+f" | {L['n'] if L else '?'}"+(f" in {L['ms']} ms, slowest {L['worst']}" if L and L['n'] else'')+f" | {'?' if r['faults'] is None else str(r['faults'])} | {', '.join(f'{d} {q}' for d,q in r['queue'].items()) or '?'} |")
+        r=row(s);L=(s.get('read') or {}).get('loads');o.append(f"| {n}: {s['what']} | {r['fps']} / {shown(s)} | {r['n']} | {r['longest']/1000:.2f} s | {r['sum']/1000:.1f} s | "+('; '.join(f"{W.get(k,k)} {v/1000:.1f} s" for k,v in r['causes'][:3]) or 'nothing')+' | '+(' / '.join(f'{r["who"][v]/1000:.1f} s' for v in'ACB?') if r['who'] else'?')+f" | {L['n'] if L else '?'}"+(f" in {L['ms']} ms, slowest {L['worst']}" if L and L['n'] else'')+f" | {'?' if r['faults'] is None else str(r['faults'])} | {', '.join(f'{d} {q}' for d,q in r['queue'].items()) or '?'} |")
     for n,s in S.items():
         if n[0]=='_':continue
         for c in (s.get('bench') or {}).get('canary') or []:o.append(f"{n}, canary behind the loading picture ({c.get('where')}): waited {c.get('waited',0)/1000:.1f} s, {'all quiet' if c.get('ok') else 'gave up'}{', '+c['note'] if c.get('note') else ''}; milliseconds to build each: {' '.join(str(round(m[0])) for m in c.get('ms',[])[:40])}")
@@ -259,25 +304,28 @@ def table(S):
             if f.get('threads'):o.append('    threads: '+'; '.join(f"{t['who']} [{t['file']}] {round(t['share']*100)}% {t['doing']}" for t in f['threads']['threads'][:5])+f". Others: {f['threads']['others']}. Video memory: {f.get('vram')}. = {f.get('verdict')}")
         if n[0]!='_' and s.get('errors'):o.append(f"{n}: {s['errors']}")
     return'\n'.join(o+['',json.dumps(S.get('_visit',{}))])
+def shown(s):
+    x=(s.get('read') or {}).get('shown') or {};return f"{x['fps']}, longest gap {x['longest']} ms" if x.get('fps') else'not told'
 def verdict(S):
     """In plain words: is it the driver, who held things up, and which way of drawing is better. Freezes come and go by themselves, so only a big difference counts."""
     R={n:row(s) for n,s in S.items() if n[0]!='_' and (s.get('bench') or {}).get('fps')};N=[R[n]['sum'] for n in('normal','normal-2') if n in R]
-    if not N:return'VERDICT: none, the normal run failed.'
+    if not N:return'VERDICT: none, the normal run did not run or failed.'
     lo,hi=min(N),max(N);sec=lambda x:f'{x/1000:.1f} s';o=[f"VERDICT. The new version froze {' and '.join(map(sec,N))} of {PLAY} s."]
     if hi<300:o.append('That is almost nothing.'+(f" Without canary and rehearsal it was {sec(R['cold']['sum'])}, so they are what helps." if 'cold' in R and R['cold']['sum']>max(600,hi*2.5) else' But the old way froze as little in this visit, so this proves nothing yet.' if'cold' in R else''))
     elif'cold' in R:o.append(f"Without canary and rehearsal: {sec(R['cold']['sum'])}. "+('They help, but not enough.' if hi<R['cold']['sum']*.6 else'They make no clear difference.'))
-    W={v:sum((r['who'] or {}).get(v,0) for r in R.values()) for v in'AB?'};t=sum(W.values())
+    W={v:sum((r['who'] or {}).get(v,0) for r in R.values()) for v in'ACB?'};t=sum(W.values())
     if not t:o.append('Who held things up: not seen (no freeze, or the threads could not be watched).')
     elif W['A']>t*.6:o.append(f"WHO: the driver. During {sec(W['A'])} of {sec(t)} of all freezes one of its own threads was computing while everybody waited: it was polishing earlier shaders, and a new small one had to queue behind them (explanation A).")
     elif W['B']>t*.6:o.append(f"WHO: nobody. During {sec(W['B'])} of {sec(t)} of all freezes no thread of the graphics process was computing: it waited for something outside, a lock, the card or video memory (explanation B). See the wait reasons and the video memory above.")
-    else:o.append(f"WHO: mixed. Driver computing {sec(W['A'])}, nobody working {sec(W['B'])}, unclear {sec(W['?'])}.")
-    for n,w in(('vulkan','Vulkan'),('gl','OpenGL'),('one-thread','Building programs on the graphics thread itself'),('nohud','No text and buttons'),('on-c','Everything on C:'),('cpu-text','Text drawn by the processor')):
+    elif W['C']>t*.6:o.append(f"WHO: the app itself, outside the graphics process, during {sec(W['C'])} of {sec(t)} of all freezes: {', '.join(sorted({f['elsewhere'] for s in S.values() for f in ((s.get('read') or {}).get('freezes') or [] if isinstance(s,dict) else []) if f.get('elsewhere')}))}.")
+    else:o.append(f"WHO: mixed. Driver computing {sec(W['A'])}, another part of the app {sec(W['C'])}, nobody working {sec(W['B'])}, unclear {sec(W['?'])}.")
+    for n,w in(('vulkan','Vulkan'),('gl','OpenGL'),('one-thread','Building programs on the graphics thread itself'),('nohud','No text and buttons'),('on-c','Everything on C:'),('cpu-text','Text drawn by the processor'),('gl-castle','OpenGL in the Castle')):
         if n in R:
             x=R[n]['sum'];o.append(f"{w} ({n}): {sec(x)}, {R[n]['fps']} pictures a second. "+('Clearly better.' if x<lo*.4 and lo>500 else'Worse.' if x>max(hi*1.5,hi+300) else'No clear difference.'))
         elif n in S and n in('vulkan','gl'):o.append(f"{w}: no picture or no result, {S[n].get('errors')}.")
     if 'normal-2' in R and R['normal']['sum']>500 and R['normal-2']['sum']<R['normal']['sum']*.4:o.append('Careful: the second normal run froze far less than the first. The driver keeps what it learned, so the runs in between profit too.')
     return'\n'.join(o)
 if __name__=='__main__':
-    a=[x for x in sys.argv[1:] if x!='offscreen']   # 'offscreen' at the end: 4K into an invisible window, for when the TV is off or somebody uses the PC
+    a=[x for x in sys.argv[1:] if x not in('offscreen','screen')]   # 'offscreen' at the end: 4K into an invisible window, for when the TV is off or somebody uses the PC
     if not a:sys.exit(__doc__)
-    main(os.path.abspath(a[0]),a[1] if len(a)>1 else 'Suburb',a[2].split(',') if len(a)>2 else None,'3840x2160' if 'offscreen' in sys.argv else '')
+    main(os.path.abspath(a[0]),a[1] if len(a)>1 else 'Suburb',a[2].split(',') if len(a)>2 else None,'3840x2160' if 'offscreen' in sys.argv else '','screen' in sys.argv)

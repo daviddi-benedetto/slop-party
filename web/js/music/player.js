@@ -2,15 +2,16 @@
 // Two <audio> decks stream the files (a song is never decoded as a whole): deck -> fade -> [soft low-pass -> level] -> music bus.
 // With several people at the screen it only goes dull when all of them are down or choosing cards; one person's bad luck is not everybody's.
 // The music listens to the match: muffled behind the loading door and the countdown, wide open on FIGHT, dull while you are down or paused, lower under the cards.
+// In a fight the song steps back, most of all at 1 to 5 kHz where hits and feet live, and comes forward again when it is over (lean).
 // Match point: the song ducks away for a breath, then comes back louder, half a tone higher and six percent faster, until somebody has won.
-import {bus} from '../util.js';import {actx,musicBus,startAudio,volumes} from '../audio.js';import {G} from '../game/state.js';
+import {bus} from '../util.js';import {actx,musicBus,startAudio,volumes,hear} from '../audio.js';import {G,mates} from '../game/state.js';
 
 export const SONGS={lobby:'Lobby Time',raving:'Raving Energy',shiny:'Shiny Tech',brain:'Brain Dance'},ARTIST='Kevin MacLeod';
 const FIGHTS=['raving','shiny','brain'],url=id=>'./audio/music/'+SONGS[id].toLowerCase().replace(' ','-')+'.mp3';
-const FADE=1,LEVEL=1.9;   // seconds from song to song; the files sit at -16 LUFS, this puts them under the guns at the default slider
+const FADE=1,LEVEL=1.75;   // seconds from song to song; the files sit at -16 LUFS, this puts them under the guns at the default slider
 const LEAVE={lobby:2.2,raving:1.6,shiny:1.1,brain:3.2};   // seconds before its end that a song hands over: its last ring melts into the next first beat, no hole
 const RUSH=2**(1/12),LIFT=1.4;   // match point: half a tone up, 3 dB up
-let want='',decks=null,cur=null,bag=[],last='',lp,out,feel='',rate=1,armed=false;
+let back=null,want='',decks=null,cur=null,bag=[],last='',lp,out,feel='',rate=1,armed=false;
 
 /** All three fight songs come round before one repeats, and never the same one twice in a row. */
 function draw(){if(!bag.length){bag=FIGHTS.slice();for(let i=2;i>0;i--){const j=Math.random()*(i+1)|0;[bag[i],bag[j]]=[bag[j],bag[i]]}if(bag[0]===last)bag.push(bag.shift())}return last=bag.shift()}
@@ -23,7 +24,7 @@ function deck(c){const el=new Audio();el.crossOrigin='anonymous';el.preload='aut
  el.addEventListener('error',()=>{const id=d.id;if(!id||d.blob===id)return;d.blob=id;   // a host that cannot stream still can fetch
   fetch(url(id)).then(r=>r.ok?r.blob():Promise.reject(Error(r.status))).then(b=>{if(d.id!==id)return;d.src=URL.createObjectURL(b);el.src=d.src;if(cur===d)go(d)}).catch(e=>{console.warn('music '+id,e.message);if(cur===d){d.id='';cur=null}})});
  return d}
-function build(){const c=actx();if(!c||decks)return!!decks;out=c.createGain();out.gain.value=LEVEL;out.connect(musicBus());lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=0;lp.frequency.value=20000;lp.connect(out);decks=[deck(c),deck(c)];return true}
+function build(){const c=actx();if(!c||decks)return!!decks;out=c.createGain();out.gain.value=LEVEL;back=lean(c,musicBus());out.connect(back.in);lp=c.createBiquadFilter();lp.type='lowpass';lp.Q.value=0;lp.frequency.value=20000;lp.connect(out);decks=[deck(c),deck(c)];return true}
 const ramp=(p,v,tc)=>{const t=actx().currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,tc)};
 const go=d=>{const p=d.el.play();p?.catch(e=>{if(e.name==='NotAllowedError')d.blessed=false})};
 function load(d,id){if(d.id===id&&!d.stop)return;clearTimeout(d.stop);d.stop=0;if(d.src){URL.revokeObjectURL(d.src);d.src=''}d.id=id;d.live=false;d.el.src=url(id);turnAt(d)}
@@ -44,9 +45,17 @@ function mood(){const p=G.phase;if(document.hidden)return['away',20000,0,.3];if(
  if(p==='loading')return['door',1500,.75,.3];if(p==='countdown')return['ready',900,.8,.12];if(p==='over')return['over',20000,.8,.3];
  const n=G.seats?.length||1;if(n>1){if(G.seats.every(s=>s.busy||(s.actor&&!s.actor.alive)))return['down',900,.8,.1]}
  else if(G.draft)return['cards',850,.5,.15];else if(G.me&&!G.me.alive)return['down',700,.8,.07];return G.match?.point?['point',20000,LIFT,.05]:['fight',20000,1,.05]}
+// ---------------------------------------------------------------- how hot is it around you? 0 = a walk, 1 = in the middle of it
+let heat=0;const HE={},warm=(x,top=1)=>{if(heat<top)heat=Math.min(top,heat+x)};
+bus.on('shot',e=>{const a=e?.a;if(a?.isMe)warm(.25);else if(a?.pos&&hear(a.pos,HE).d<24)warm(.12,.8)});
+bus.on('hit',e=>{if(e?.a?.isMe||e?.v?.isMe)warm(.35)});bus.on('explode',e=>{if(e?.pos&&hear(e.pos,HE).d<20)warm(.3)});
+bus.on('step',e=>{const a=e?.a;if(a?.pos&&!a.isMe&&!a.horde&&!(G.me&&mates(a,G.me))&&hear(a.pos,HE).d<15)warm(.2,.6)});      // somebody close by: let their feet through
+/** The two knobs a song steps back with. step(dt): the heat fades over two seconds; back at once, forward slowly. */
+export function lean(c,to){const q=c.createBiquadFilter(),g=c.createGain();q.type='peaking';q.frequency.value=2600;q.Q.value=.6;q.connect(g);g.connect(to);let was=-1;
+ return{in:q,step(dt){heat*=Math.exp(-dt/2.2);const h=G.phase==='play'&&!G.paused?Math.min(1,heat*1.25)*(G.match?.point?.75:1):0;if(Math.abs(h-was)<.03&&h)return;if(h===was)return;const t=c.currentTime,k=h>was?.1:.7;was=h;for(const[p,v]of[[g.gain,1-.42*h],[q.gain,-8*h]]){p.cancelScheduledValues(t);p.setTargetAtTime(v,t,k)}}}}
 const silent=()=>volumes.music*volumes.master<=0;
 let quiet=0;
-function tick(){if(!want||!actx()||!build())return;const m=mood(),r=want==='match'&&G.phase==='play'&&G.match?.point?RUSH:1;
+function tick(){if(!want||!actx()||!build())return;back.step(.1);const m=mood(),r=want==='match'&&G.phase==='play'&&G.match?.point?RUSH:1;
  if(m[0]!==feel){feel=m[0];if(feel==='point'&&armed){const t=actx().currentTime,f=lp.frequency,g=out.gain;ramp(f,420,.04);ramp(g,.5*LEVEL,.05);f.setTargetAtTime(m[1],t+.8,.09);g.setTargetAtTime(m[2]*LEVEL,t+.8,.06)}   // the breath before: back on the crash of the big drum (sfx/ui.js, .84 s)
   else{ramp(lp.frequency,m[1],m[3]);ramp(out.gain,m[2]*LEVEL,m[3])}}
  if(r>1)armed=false;                                                                                // down at that moment: then coming back to life is the lift

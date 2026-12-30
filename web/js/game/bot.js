@@ -12,12 +12,13 @@ import {FAIR} from './fair.js';
    duel: hand shake against other bots, times err · polite: warns before it hits from outside your view · dmg: see fair.js
    Like people: wake: seconds of fright before they turn to somebody who shot them in the back · wrong: chance to look the wrong way first · wait: chance to hold fire at a raised shield and walk round it
    fist: how eagerly they punch at arm's length (chance per second) · nerve: chance to run for it when nearly out
-   mercy: how much they ease off somebody who goes down again and again without getting anyone (see woe) */
+   mercy: how much they ease off somebody who goes down again and again without getting anyone (see woe)
+   greed: how much they go for the crown when somebody runs away with the match (see crown) */
 export const TUNE={
- easy:  {react:.7, err:2.4,lag:.05,track:.4, turn:5.5,snap:8, burst:[.4,.8], pause:[.5,.95],slow:1.1,lead:.5, guard:.2, dodge:.25,hop:.35,crowd:1,head:.03,miss:1.2,ramp:2.3,polite:true, duel:.9, wake:[.35,1.1],wrong:.25,wait:.32,fist:1.2,nerve:.4, mercy:1, dmg:FAIR.easy.dmg},
- normal:{react:.3,err:1.15,lag:0, track:.85,turn:8,  snap:10,burst:[.7,1.4], pause:[.15,.32],slow:.5, lead:.8, guard:.55,dodge:.6, hop:.6, crowd:2,head:.12,miss:.9, ramp:1.25,polite:true, duel:1.2,wake:[.2,.7],  wrong:.25,wait:.7, fist:3,  nerve:.34,mercy:.8,dmg:FAIR.normal.dmg},
- hard:  {react:.26,err:.8, lag:0,  track:1,  turn:10, snap:14,burst:[.9,1.7], pause:[.1,.25], slow:.1, lead:.95,guard:.7, dodge:.75,hop:.8, crowd:3,head:.25,miss:.7, ramp:.7, polite:true, duel:1.3,wake:[.05,.3], wrong:.08,wait:.86,fist:6,  nerve:.22,mercy:.3,dmg:FAIR.hard.dmg},
- brutal:{react:.16,err:.6, lag:0,  track:1,  turn:15, snap:22,burst:[1.2,2.2],pause:[.06,.18],slow:0,  lead:1,  guard:.85,dodge:.85,hop:.9, crowd:3,head:.45,miss:.5, ramp:.3, polite:false,duel:1.5,wake:[0,.12],  wrong:0,  wait:.95,fist:12, nerve:.1, mercy:0, dmg:FAIR.brutal.dmg}};
+ easy:  {react:.7, err:2.4,lag:.05,track:.4, turn:5.5,snap:8, burst:[.4,.8], pause:[.5,.95],slow:1.1,lead:.5, guard:.2, dodge:.25,hop:.35,crowd:1,head:.03,miss:1.2,ramp:2.3,polite:true, duel:.9, wake:[.35,1.1],wrong:.25,wait:.32,fist:1.2,nerve:.4, mercy:1, greed:.3,dmg:FAIR.easy.dmg},
+ normal:{react:.3,err:1.15,lag:0, track:.85,turn:8,  snap:10,burst:[.7,1.4], pause:[.15,.32],slow:.5, lead:.8, guard:.55,dodge:.6, hop:.6, crowd:2,head:.12,miss:.9, ramp:1.25,polite:true, duel:1.2,wake:[.2,.7],  wrong:.25,wait:.7, fist:3,  nerve:.34,mercy:1,greed:1,dmg:FAIR.normal.dmg},
+ hard:  {react:.26,err:.8, lag:0,  track:1,  turn:10, snap:14,burst:[.9,1.7], pause:[.1,.25], slow:.1, lead:.95,guard:.7, dodge:.75,hop:.8, crowd:3,head:.25,miss:.7, ramp:.7, polite:true, duel:1.3,wake:[.05,.3], wrong:.08,wait:.86,fist:6,  nerve:.22,mercy:.3,greed:1,dmg:FAIR.hard.dmg},
+ brutal:{react:.16,err:.6, lag:0,  track:1,  turn:15, snap:22,burst:[1.2,2.2],pause:[.06,.18],slow:0,  lead:1,  guard:.85,dodge:.85,hop:.9, crowd:3,head:.45,miss:.5, ramp:.3, polite:false,duel:1.5,wake:[0,.12],  wrong:0,  wait:.95,fist:12, nerve:.1, mercy:0, greed:1,dmg:FAIR.brutal.dmg}};
 const LEVELS=['easy','normal','hard','brutal'];
 const RANGE={pistol:13,smg:9,rifle:17,sniper:32,shotgun:6,heavy:15,staff:13,melee:1.4,thrown:11};   // where each kind of weapon likes to fight
 const e1=new Vector3(),e2=new Vector3(),d1=new Vector3(),aim=new Vector3();
@@ -39,11 +40,14 @@ const met=new WeakMap(),born=new WeakMap(),falls=new WeakMap();
 const woe=(o,T)=>o.isMe?Math.min(1,Math.max(0,(falls.get(o)||0)-1)/3)*(T.mercy||0):0;
 /** One knockout short of the win. */
 const last1=a=>G.mode==='rounds'&&G.phase==='play'&&!!G.match?.points?.includes?.(a);
+/** 0 to 1: how far this toy has run away with the match. Three knockouts ahead of the next one and the others start to look for the crown, seven ahead and everybody is after it: a big lead is answered, and nobody wins in two minutes. */
+let aheadT=-9,ahead=0;
+const crown=(o,T)=>{if(!o||G.mode!=='rounds'||o!==G.match?.leader)return 0;const t=G.time;if(t-aheadT>.4||t<aheadT){aheadT=t;let n=0;for(const q of G.actors)if(q!==o&&q.kos>n)n=q.kos;ahead=clamp((o.kos-n-2)/5,0,1)}return ahead*T.greed};
 /** Too far from where they were going, stairs count double. */
 const moved=(p,q,r)=>flat(p,q)+Math.abs(p.y-q.y)*2>r;
 let callT=-9,called=null,caller=null;
 function call(){const t=G.time;if(t-callT<.4&&t>=callT)return;callT=t;called=caller=null;if(G.mode!=='rounds'||G.phase!=='play')return;let worst=0;
- for(const o of G.actors){if(!o.isMe||!o.alive||o.side)continue;const calm=t-(met.get(o)??t);if(!met.has(o)||calm<0)met.set(o,t);if(calm<QUIET*(HARSH.has(String(G.match?.difficulty).toLowerCase())?2.2:1)+(G.actors.length>4?Math.min(3,falls.get(o)||0)*1.2:0)||calm<worst||G.actors.some(b=>b.bot&&b.alive&&b.bot.target===o&&b.bot.mem.get(o.id)?.vis))continue;
+ for(const o of G.actors){if(!o.isMe||!o.alive||o.side)continue;const calm=t-(met.get(o)??t);if(!met.has(o)||calm<0)met.set(o,t);if(calm<QUIET*(HARSH.has(String(G.match?.difficulty).toLowerCase())?2.2:1)*(1-.5*crown(o,TUNE.normal))+(G.actors.length>4?Math.min(3,falls.get(o)||0)*1.2:0)||calm<worst||G.actors.some(b=>b.bot&&b.alive&&b.bot.target===o&&b.bot.mem.get(o.id)?.vis))continue;
   let b=null,bd=1e9;for(const q of G.actors){const B=q.bot;if(!B||!q.alive||q.isMe||q.hp<q.maxHp*.4||(B.target&&B.mem.get(B.target.id)?.vis))continue;const d=flat(q.pos,o.pos)+Math.abs(q.pos.y-o.pos.y)*2-(B.prey===o?8:0)-(q._m?.nemesis===o?10:0);if(d<bd){bd=d;b=q}}
   if(b){worst=calm;called=o;caller=b}}}
 let pathT=-1;   // only one bot may ask for a path per frame
@@ -74,9 +78,9 @@ export class Bot{
   for(let i=0;i<n;i++){this.cur=((this.cur||0)+1)%n;const o=L[this.cur];if(o!==this.target&&this.foe(o)){this.look(o);break}}}
  /** Best enemy: near, visible, weak or annoying; but bots share the targets out so nobody gets mobbed, least of all the human. */
  choose(){let best=null,bs=-1e9;for(const [id,m] of this.mem){const o=m.o;if(!this.foe(o)||!G.actors.includes(o)){this.mem.delete(id);continue}const age=G.time-m.last;if(age>4.5)continue;
-   let s=-flat(this.a.pos,o.pos)-Math.abs(o.pos.y-this.a.pos.y)*1.5-age*7+(m.vis?14:0)+(1-o.hp/o.maxHp)*8;if(o===this.target)s+=6;if(o===this.a.lastHitBy)s+=7;if(o.protect>0)s-=18;if(o===this.a._m?.nemesis)s+=o.isMe?4:6;const last=!o.isMe&&last1(o);if(last)s+=16;else if(o===G.match?.leader)s+=4;   // the one who got me, the one with the crown, the one who is about to win
+   let s=-flat(this.a.pos,o.pos)-Math.abs(o.pos.y-this.a.pos.y)*1.5-age*7+(m.vis?14:0)+(1-o.hp/o.maxHp)*8;if(o===this.target)s+=6;if(o===this.a.lastHitBy)s+=7;if(o.protect>0)s-=18;if(o===this.a._m?.nemesis)s+=o.isMe?4:6;const last=!o.isMe&&last1(o);const k=crown(o,this.t);if(last)s+=16;else if(o===G.match?.leader)s+=4+12*k;   // the one who got me, the one with the crown, the one who is about to win
   
-   let c=0;for(const b of G.actors)if(b!==this.a&&b.alive&&b.bot?.target===o)c++;s-=c*(o.isMe?12:last?2:7);if(o.isMe&&this.turn!==o&&this.turns(o)>=this.many(o))s-=14;   // all turns taken: pick on somebody else
+   let c=0;for(const b of G.actors)if(b!==this.a&&b.alive&&b.bot?.target===o)c++;s-=c*(o.isMe?12-7*k:last?2:7-4*k);if(o.isMe&&this.turn!==o&&this.turns(o)>=this.many(o))s-=14;   // all turns taken: pick on somebody else
    if(s>bs){bs=s;best=o}}
   if(best!==this.target){this.target=best;this.burst=0;this.first=true;this.turn=null}}
  hears(o,pos){const m=this.note(o);if(!m.vis&&G.time-m.last>1){m.pos.copy(pos);m.last=G.time-1.6}}
@@ -112,6 +116,9 @@ export class Bot{
   if(!m?.vis||t<(this.next.flee||0)||t<this.runT||!this.edgy)return;let n=0;for(const b of G.actors)if(b!==a&&b.alive&&(b.bot?b.bot.target===a&&b.bot.mem.get(a.id)?.vis:b.isMe&&onScreen(b,a)))n++;
   this.next.flee=t+rand(.5,.9);if((n>1||a.hp<a.maxHp*.65)&&Math.random()<this.edgy*.8){this.next.flee=t+rand(2.8,4.2);this.run(o,t)}}
  nearest(list){let b=null,bd=1e9;for(const h of list||[]){if(h.ready===false||(h===this.empty&&G.time<this.emptyT))continue;const d=Math.hypot(h.x-this.a.pos.x,h.z-this.a.pos.z)+Math.abs(h.y-this.a.pos.y)*2;if(d<bd){bd=d;b=h}}return b&&{h:b,d:bd}}
+ /** How far it would walk for another gun (m): far with a poor one; a shorter way when it had this one for a long time, or when somebody else runs around with the same. So you meet rivals with different guns, and the circles are places where things happen. */
+ wants(t){const a=this.a,d=a.weapon.def;if(!d)return 0;if(this.gunId!==d.id){this.gunId=d.id;this.gunT=t}if((d.tier||0)<2)return 38;const had=t-this.gunT;if(had<0)this.gunT=t;
+  return had>45||(had>15&&G.actors.some(b=>b!==a&&b.alive&&b.weapon.def===d))?22:0}
  /** Where to go when no fight decides it. */
  plan(){const a=this.a,t=G.time;this.next.plan=t+rand(.7,1.3);const L=G.level,m=this.target&&this.mem.get(this.target.id);
   if(t<this.runT&&!this.runTin){if(this.goalKind==='away'&&this.path)return;return this.route(this.away,'away')}
@@ -120,11 +127,11 @@ export class Bot{
   if(this.edgy>.15&&!seen){if(this.goalKind==='away'&&this.path)return;const r=this.quiet();if(r)return this.route(r,'away')||(this.next.plan=t+.02)}
   const come=P?P:caller===a&&!seen?called:null;   // somebody has to stop the one at match point; somebody has to visit a lonely person
   if(come&&this.foe(come)){if(this.prey===come&&this.goalKind==='hunt'&&this.path&&t-this.goalT<4&&!moved(come.pos,this.goal,8))return;this.prey=come;this.goalT=t;if(!this.route(G.nav?.near?.(come.pos)||come.pos,'hunt'))this.next.plan=t+.02;return}
-  if(G.mode==='rounds'&&(a.weapon.def?.tier||0)<2&&!(m&&m.vis&&flat(m.pos,a.pos)<12)){const n=this.nearest(L?.shrines);if(n&&n.d<38*this.nerve){this.box=n.h;if(this.goalKind==='shrine'&&this.path)return;return this.route(e2.set(n.h.x,n.h.y,n.h.z),'shrine')}}
+  if(G.mode==='rounds'&&!(m&&m.vis&&flat(m.pos,a.pos)<12)){const far=this.wants(t)*this.nerve,n=far&&!(far<38*this.nerve&&seen)&&this.nearest(L?.shrines);if(n&&n.d<far){this.box=n.h;if(this.goalKind==='shrine'&&this.path)return;return this.route(e2.set(n.h.x,n.h.y,n.h.z),'shrine')}}
   if(m&&t-m.last<4.5){const g=m.vis?this.target.pos:m.pos;if(this.goalKind==='chase'&&this.path&&g.distanceToSquared(this.goal)<9)return;return this.route(g,'chase')}
   if(this.path&&(this.goalKind==='hunt'||this.goalKind==='roam')){const age=t-this.goalT,q=this.prey;if(age<(this.goalKind==='roam'?5:9)&&!(this.goalKind==='hunt'&&age>2&&q&&(!this.foe(q)||moved(q.pos,this.goal,11))))return}      // they have moved on: do not walk to where they were
   // hunt: drift toward the noise, then toward whoever the fewest bots are after; the far end of a big map is no place to be alone
-  const near=noise(a.pos,6);let o=null,bs=1e9;for(const q of G.actors)if(this.foe(q)){let c=0;for(const b of G.actors)if(b.bot&&b!==a&&b.bot.prey===q)c++;const d=flat(q.pos,a.pos),s=c*17+d*.5+Math.max(0,d-24)*.8+rand(18)-(near&&flat(q.pos,near)<9?12:0)-(q===a._m?.nemesis?14:0)-(q===G.match?.leader?q.isMe?8:15:0);if(s<bs){bs=s;o=q}}this.prey=o;this.goalT=t;
+  const near=noise(a.pos,6);let o=null,bs=1e9;for(const q of G.actors)if(this.foe(q)){let c=0;for(const b of G.actors)if(b.bot&&b!==a&&b.bot.prey===q)c++;const d=flat(q.pos,a.pos),s=c*17+d*.5+Math.max(0,d-24)*.8+rand(18)-(near&&flat(q.pos,near)<9?12:0)-(q===a._m?.nemesis?14:0)-(q===G.match?.leader?(q.isMe?8:15)+14*crown(q,this.t):0);if(s<bs){bs=s;o=q}}this.prey=o;this.goalT=t;
   if(o&&(Math.random()<.85||flat(o.pos,a.pos)>30)){const p=G.nav?.near?.(o.pos)||o.pos;if(this.route(p,'hunt'))return;this.next.plan=t+.02;return}
   const r=o?G.nav?.random?.(o.pos,7,20):G.nav?.random?.();if(r){if(!this.route(r,'roam'))this.next.plan=t+.02}}
  /** Walk the path. Sets the wished direction; returns false when there is none. */
@@ -169,7 +176,7 @@ export class Bot{
  /** How many others have their turn at this person right now. */
  turns(o){let n=0;for(const b of G.actors){const B=b.bot;if(b!==this.a&&b.alive&&B?.turn===o&&B.turnT>G.time)n++}return n}
  /** How many may shoot at this person at once: a fresh start is one against one, except on Brutal. */
- many(o){return this.t.polite&&(G.time-(born.get(o)??-99)<9||woe(o,this.t)>.3)?1:this.t.crowd}
+ many(o){return this.t.polite&&(G.time-(born.get(o)??-99)<9||woe(o,this.t)>.3)?1:this.t.crowd+(crown(o,this.t)>.5?1:0)}
  crowded(){const o=this.target,t=G.time;if(!o.isMe)return false;if(this.turn===o&&this.turnT>t)return false;if(this.waitT>t)return true;
   const n=this.turns(o);if(n>=this.many(o)||(n&&this.t.polite&&!onScreen(o,this.a)))return true;this.turn=o;this.turnT=t+rand(1.8,2.8);this.waitT=this.turnT+(G.actors.length>2?rand(.5,1.1):0);return false}
  shoot(dt,m,off,d){const a=this.a,I=a.intent,W=a.weapon,def=W.def,T=this.t,t=G.time,p=def.proj||{},S=a.stats||{};this.pause-=dt;if(this.holds){this.burst=0;this.pause=Math.max(this.pause,.12);return}

@@ -107,7 +107,7 @@ defSound('say.streak',(v,e)=>{const n=clamp((e?.n||2)-2,0,6),len=3+Math.min(n,4)
  mar(v,P(n+len),at,.36);timp(v,N(root-24<36?root-12:root-24),at,.45+.05*n);talk(v,[[at,.2+.05*n,root+7,'oh>ah','b',root+(n>2?12:9)]],.42+.03*n);
  if(n>0)chord(v,[root,root+7,root+12].slice(0,1+Math.min(n,2)),at,{t:.16+.06*n,g:.1,bright:6+n*.5,fall:n>3?5:0});if(n>2){crash(v,at,.1+.02*n,.8);for(let i=0;i<n;i++)glock(v,P(n+i,72),at+.08+i*.05,.06)}},{...U,vol:0.55,min:.3});
 /** The last knockout, as time slows down: one huge drum, a cymbal that keeps ringing and an open fifth holding its breath for the fanfare. */
-defSound('say.final',v=>{room(v,.3);v.thump(.9,110,.4);timp(v,N(36),0,.8,2);timp(v,N(43),.02,.4,1.6);crash(v,0,.16,1.8);chord(v,[48,55],.05,{t:.95,g:.12,bright:4});glock(v,N(79),.05,.09,1.6)},{...U,vol:.8,min:2});
+defSound('say.final',v=>{room(v,.3);v.thump(.7,120,.3);timp(v,N(36),0,.62,2);timp(v,N(43),.02,.4,1.6);crash(v,0,.16,1.8);chord(v,[48,55],.05,{t:.95,g:.12,bright:4});glock(v,N(79),.05,.09,1.6)},{...U,vol:.8,min:2});
 /** Win: a small toy marching band, about 3 s. */
 defSound('say.win',v=>{room(v,.26);const T=.135,mel=[[67,0,.8],[67,1,.8],[67,2,.8],[72,3,2.6],[67,6,1.6],[72,8,.9],[76,9,.9],[79,10,7]],H=[[[52,55,60],3,2.6],[[53,57,60],6,1.6],[[55,59,62],8,1.7],[[48,55,64,72],10,7]];
  for(const[m,b,l]of mel){brass(v,N(m),b*T,{t:l*T,g:.2,bright:8,fall:0});mar(v,N(m),b*T,.24);glock(v,N(m+12),b*T,.05)}for(const[ns,b,l]of H)chord(v,ns,b*T,{t:l*T,g:.085,bright:5.5});
@@ -153,7 +153,8 @@ bus.on('finalko',()=>{hush();busy=now()+1.2;play('say.final');duck(.2,1.6)});
 let led=null;bus.on('lead',e=>{const was=led,solo=!many();led=e?.a||null;if(mine(led)){if(was!==led&&(!solo||!mine(was)))say('say.lead',.6,{delay:.35,seat:seatOf(led)})}else if(solo&&(mine(was)||(G.me?.kos>0&&G.me.kos===led?.kos-1)))say('say.lost',.6,{delay:.35})});   // together, one trumpet for the new leader is enough
 bus.on('streak',e=>{if(mine(e?.a)&&e.n>(people()>2?2:1))say('say.streak',.7,{arg:e,delay:.24,seat:seatOf(e.a)})});
 bus.on('matchend',e=>{hush();led=null;const w=e?.winner,won=mine(w?.actor||w)||(w?.id!=null&&seats.some(s=>s.actor?.id===w.id));busy=now()+3;play(won?'say.win':'say.lose');duck(.15,2.8)});
-bus.on('notice',()=>{if(now()>busy)play('ui.notice')});
+const SAID=/^(Bank shot|Rampage|Goal!|Hat trick!|Too late|Slalom!)/;           // these already have a sound of their own
+bus.on('notice',e=>{if(now()>busy&&!SAID.test(e?.text||''))play('ui.notice',{seat:many()?seatOf(e?.a):null})});
 bus.on('menu',()=>{hush();led=null});bus.on('levelready',()=>{led=null;cool.clear()});
 bus.on('heal',e=>{const a=e?.a,n=e?.amount||0,pos=mine(a)?undefined:a?.pos,seat=seatOf(a);if(e?.tin||n>=25)play('heal.tin',{pos,seat,vol:pos?.6:1});else if(n>=2&&!pos)play('heal.sip',{seat})});
 const cool=new Map(),key=p=>Math.round(p.x)+','+Math.round(p.z);                     // shrine position -> game time it was taken

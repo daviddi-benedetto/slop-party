@@ -73,7 +73,7 @@ function farHouse(wall,roof,door){const g=group(mesh(new THREE.BoxGeometry(9,5.6
   g.add(mesh(new THREE.BoxGeometry(1.3,2.3,.14),plastic(door),0,1.15,s*3.85),mesh(new THREE.BoxGeometry(2.2,.2,1.3),matte(roof),0,2.75,s*4.3),mesh(new THREE.BoxGeometry(.12,1.3,1.3),plastic(C.white),s*4.52,4,0),mesh(new THREE.BoxGeometry(.14,1.05,1.05),mat(0x35587a,{rough:.1}),s*4.53,4,0))}return g}
 
 export default {id:'Suburb',name:'Suburb',blurb:'One street, one pool, no quiet neighbours',bot:5,
- sky:{top:0x3f95e6,horizon:0xe6f1ee,ground:0xa8b56c,sun:{az:-48,el:46,color:0xffeccb,intensity:3.3},fog:{color:0xf1ecdd,near:60,far:260},ambient:1,clouds:.55},
+ sky:{top:0x3f95e6,horizon:0xe6f1ee,ground:0xa8b56c,sun:{az:-48,el:46,color:0xffeccb,intensity:3.3},fog:{color:0xf1ecdd,near:60,far:260},ambient:1,clouds:.55,hemi:{top:0xaed4ff,ground:0xd9cbb0,k:.72}},
  build(L){TOYS=[];BOXES=[];WIN=[];const S=L.surface,r=rng(7),white=plastic(C.white),cream=plastic(C.cream),wood=S('planks',0xc98a52),deck=S('planks',0xd9a066),grass=S('grass'),path=S('concrete',0xe9dcc4),asph=S('asphalt',0x7b8088),gl=glass(0x9fdcff,.3),fence=[],hedges=[];
   const V=(x,y,z,w,h,d,m,o={})=>L.box(x,y,z,w,h,d,m,{collide:false,...(Math.min(w,h,d)<.2?{r:0}:{}),...o});                                    // looks only
   // ---- Ground: grass with a hole for the pool, a street, paths

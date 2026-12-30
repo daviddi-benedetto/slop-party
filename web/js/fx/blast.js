@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {mergeVertices} from './../../vendor/addons/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './../../vendor/addons/RoundedBoxGeometry.js';
-import {bus,rand,pick,TAU,clamp} from '../util.js';import {G} from '../game/state.js';import {level} from './particles.js';
+import {bus,rand,pick,TAU,clamp} from '../util.js';import {G} from '../game/state.js';import {level} from './particles.js';import {REACH,spread,settle,surfaceAt} from './impacts.js';
 
 /* ---------- palettes: hot -> cold, how strongly each step glows, dust colour, decal style (0 soot, 1 frost, 2 goo, 3 void, 4 dust) ---------- */
 const MAXP=16,ramp=Array.from({length:MAXP*5},()=>new THREE.Color()),info=Array.from({length:MAXP},()=>new THREE.Vector4()),pals=[],byColor=new Map();
@@ -99,19 +99,21 @@ ringV=HEAD+BASIS+`void main(){float t=uT-iA.w,u=t/iB.w;if(u<0.||u>=1.||iC.x<=0.)
 }`,
 ringF=FHEAD+`void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);int p=int(vPal+.5);float h=1.-smoothstep(0.,.38,vS.y);
  vec3 c=mix(clay(vE*mix(.8,1.04,vS.x),N,V,.05),rampAt(.45+.5*h,p)*(1.+1.8*h),h*.9);gl_FragColor=vec4(c,1.);`+TAIL+'}';
-// flat marks on the surface: iB normal,life  iC radius,palette,seed,-  iD style
-const markV=HEAD+BASIS+`varying vec2 vQ;void main(){float t=uT-iA.w,u=t/iB.w;if(u<0.||u>=1.||iC.x<=0.)DEAD
+// flat marks on the surface: iB normal,life  iC radius,palette,seed  iD style  iC.w iD.yzw how far the surface goes (spread() in impacts.js): a mark ends where its wall ends
+const markV=HEAD+BASIS+`varying vec2 vQ;flat varying vec4 vL;void main(){vL=vec4(iC.w,iD.yzw);float t=uT-iA.w,u=t/iB.w;if(u<0.||u>=1.||iC.x<=0.)DEAD
  mat3 m=frame(iB.xyz);vec3 c=iA.xyz+m*vec3(position.x,0.,position.y)*iC.x;vQ=position.xy;vN=iB.xyz;vP=c;vE=iE;vS=vec4(iC.z,u,iD.x,t);vPal=iC.y;vec4 mvPosition=viewMatrix*vec4(c,1.);gl_Position=projectionMatrix*mvPosition;
  #include <fog_vertex>
 }`,
-markF=FHEAD+`varying vec2 vQ;float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+markF=FHEAD+REACH+`varying vec2 vQ;flat varying vec4 vL;float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
-void main(){float r=length(vQ),a=atan(vQ.y,vQ.x),s=vS.x,t=vS.w;int p=int(vPal+.5);vec3 N=normalize(vN),V=normalize(cameraPosition-vP),c;float al,st=vS.z;
+void main(){float r=length(vQ),a=atan(vQ.y,vQ.x),s=vS.x,t=vS.w,lim=reach(vL,vQ);if(r>lim)discard;int p=int(vPal+.5);vec3 N=normalize(vN),V=normalize(cameraPosition-vP),c;float al,st=vS.z;
  float lob=abs(sin(a*2.5+s))*.5+abs(sin(a*4.+s*2.))*.3+abs(sin(a*7.-s))*.2,n=vn(vQ*5.+s*9.);
- if(st>1.5&&st<2.5){float e=.52+.4*lob*lob,k=e*min(1.,.45+t*9.)-r;al=smoothstep(0.,.025,k);vec3 M=normalize(N+vec3(vQ.x,0.,vQ.y)*(1.-smoothstep(0.,.16,k))*1.3);c=clay(mix(uRamp[p*5+3],uRamp[p*5+2],smoothstep(0.,.2,k)),M,V,.9);}
- else{float e=.58+.34*lob+.12*(n-.5),k=1.-r/e;al=smoothstep(0.,.42,k+(n-.5)*.22);
-  if(st>.5&&st<1.5){float cr=vn(vQ*9.+s);c=clay(mix(vec3(.62,.86,1.),vec3(.95,.99,1.),smoothstep(.3,.7,cr)),N,V,.5);al*=.8;}
-  else{vec3 dk=st>3.5?uRamp[p*5+4]:st>2.5?vec3(.03,.014,.075):vec3(.035,.022,.018);al*=st>3.5?.35:.82;c=dk*mix(1.7,.8,smoothstep(0.,.8,k));
+ if(st>1.5&&st<2.5){float e=.5+.42*lob*lob,k=min(e*min(1.,.45+t*9.),lim)-r;al=smoothstep(0.,.02,k)*.96;vec3 u=normalize(cross(abs(N.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.),N)),w=cross(u,N);   // goo: burnt dark in the middle, a thick lip round it that glows for a moment and cools
+  float lip=1.-smoothstep(.02,.13,k),burn=smoothstep(.06,.3,k+(n-.5)*.2);vec3 M=normalize(N+(u*vQ.x+w*vQ.y)/max(r,.05)*(lip*1.1-.25)+(n-.5)*.5*u);
+  c=clay(mix(uRamp[p*5+3]*.34,vec3(.028,.024,.018)+uRamp[p*5+4]*.16,burn),M,V,.22);c+=uRamp[p*5+2]*(lip*smoothstep(0.,.03,k)*1.5+.25*(1.-burn))*exp(-t*2.1);}
+ else{float e=.58+.34*lob+.12*(n-.5),k=1.-r/e;al=smoothstep(0.,.42,k+(n-.5)*.22)*smoothstep(0.,.09,lim-r);
+  if(st>.5&&st<1.5){float cr=vn(vQ*9.+s);c=clay(mix(vec3(.62,.86,1.),vec3(.95,.99,1.),smoothstep(.3,.7,cr))*.52,N,V,.35);al*=.78;}
+  else{vec3 dk=st>3.5?uRamp[p*5+4]:st>2.5?vec3(.03,.014,.075):vec3(.035,.022,.018);al*=st>3.5?.26:.82;c=dk*mix(1.7,.8,smoothstep(0.,.8,k))*(st>3.5?.55:1.);
    float ve=abs(vn(vQ*6.+s*3.)-.5),em=(1.-smoothstep(.05,1.2,t+r*.5))*(1.-smoothstep(.015,.06,ve))*smoothstep(.1,.5,k)*step(st,3.5);c+=uRamp[p*5+2]*em*2.6;}}
  al*=1.-smoothstep(.75,1.,vS.y);if(al<.01)discard;gl_FragColor=vec4(c,al);`+TAIL+'}';
 // flash: a camera-facing fat star for a few frames. iC size,palette,seed
@@ -162,18 +164,22 @@ const floorUnder=(p,r)=>{try{const y=G.world?.ground?.(p.x,p.y+.3,p.z);if(y!==nu
 /** Direction in the open half space around the surface normal n (k 0 = anywhere, 1 = hugs the normal). */
 const outward=k=>{do v.set(rand(-1,1),rand(-1,1),rand(-1,1));while(v.lengthSq()>1||v.lengthSq()<.05);v.normalize();if(n.lengthSq()){const d=v.dot(n);if(d<.05)v.addScaledVector(n,-2*d+.05);v.addScaledVector(n,k).normalize()}return v};
 const spray=x=>{try{G.fx?.particles?.burst?.(x)}catch{}};
+const tn2=new THREE.Vector3(),tp=new THREE.Vector3(),tq=new THREE.Vector3(),mp=new THREE.Vector3(),mn=new THREE.Vector3(),mx=new THREE.Vector3(),my=new THREE.Vector3(),lims=[0,0,0,0];
+/** Lays a mark on what is really there: on the visible face, cut off where that face ends. Nothing to lie on = no mark. */
+function mark(p,nn,R,delay,life,i,style,dust){mp.copy(p);mn.copy(nn);try{surfaceAt(p,nn,mp,mn);if(mn.dot(nn)<.97&&Math.abs(nn.y)<.7){tn2.copy(nn);settle(mp,tn2,Math.min(R,1));mn.copy(tn2)}else settle(mp,mn,Math.min(R,1))}catch{}mn.normalize();mx.set(0,1,0);if(Math.abs(mn.y)>.9)mx.set(1,0,0);mx.cross(mn).normalize();my.crossVectors(mx,mn).multiplyScalar(R);mx.multiplyScalar(R);
+ if(spread(mp,mn,mx,my,lims)<.07)return false;mp.addScaledVector(mn,.014);MARK.put(mp.x,mp.y,mp.z,delay,mn.x,mn.y,mn.z,life,R,i,rand(TAU),lims[0],style,lims[1],lims[2],lims[3],dust);return true}
 /** A shock wave (shield, dive, a friend's drink) is a wall of air and dust that runs along the floor: a fireball would only blind the one who made it. */
 function wave(P,r,K){const y=floorUnder(o,r),low=o.y-y<2.2&&o.y>=y-.3,i=P.i,m=Math.max(5,Math.round(16*K)),a0=rand(TAU);if(low)o.y=y+.05;
  RING.put(o.x,o.y,o.z,0,0,1,0,.36,r,i,rand(TAU),.34,0,0,0,0,P.dust);RING.put(o.x,o.y,o.z,.07,0,1,0,.4,r*.66,i,rand(TAU),.22,0,0,0,0,P.dust);
  for(let k=0;k<m;k++){const a=a0+k/m*TAU+rand(-.15,.15),R=r*rand(.8,1)*6,c=k&1;LOBE.put(o.x,o.y+.1,o.z,.01,Math.cos(a)*R,rand(.4,1.4),Math.sin(a)*R,rand(.34,.48),rand(.16,.3)*(c?1:1.25),i,rand(TAU),6,.3,c?.75:0,c?0:2,.6,P.dust)}
- if(low)MARK.put(o.x,o.y,o.z,0,0,1,0,3,r*.55,i,rand(TAU),0,4,0,0,0,P.dust);
+ if(low)mark(o,UP,r*.55,0,3,i,4,P.dust);
  spray({pos:o,n:Math.round(16*K),colors:[P.hex[1],P.hex[2]],kind:'spark',size:.07,size2:.01,speed:r*3+3,dir:UP,spread:.95,life:.35,gravity:12,drag:2.4,stretch:1.4,glow:2.6});
  const L=lights[0].userData.t/lights[0].userData.life>=lights[1].userData.t/lights[1].userData.life?lights[0]:lights[1];L.color.copy(P.light);L.position.copy(o);L.position.y+=.6;L.distance=r*2.5;Object.assign(L.userData,{t:0,life:.26,peak:5*r})}
 /** Spawn the whole effect. e = the bus event {pos,r,a,def,color}. */
 export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r||3,.8,14),low=[.5,.65,.85,1][level()+1];heat+=1;const K=low*clamp(1.35-heat*.12,.4,1),F=clamp(Math.sqrt(r/3.2),.82,1.5),N=K*clamp(r/3.2,.8,1.6);o.copy(e.pos);   // F, N: a big blast burns longer and has more parts, a small one is a pop
  if(e.wave)return wave(P,r,K);
  // find the surface it went off against: marks and rings lie on it, the fireball is pushed out of it
- n.set(0,0,0);let near=r*.55+.35,hit=null;if(G.world?.ray)for(const d of DIRS){let h=null;try{h=G.world.ray(o,d,near)}catch{}if(h&&h.dist<near){near=h.dist;hit=h}}
+ n.set(0,0,0);let near=r*.55+.35,hit=null,two=null;const reachM=near;if(G.world?.ray)for(const d of DIRS){let h=null;try{h=G.world.ray(o,d,reachM)}catch{}if(!h)continue;if(h.dist<near){two=hit;near=h.dist;hit=h}else if(!two||h.dist<two.dist)two=h}
  else if(o.y<near){hit={point:q.set(o.x,0,o.z).clone(),normal:UP};near=o.y}
  let sx=o.x,sy=o.y,sz=o.z;if(hit){n.copy(hit.normal).normalize();sx=hit.point.x+n.x*.03;sy=hit.point.y+n.y*.03;sz=hit.point.z+n.z*.03;o.addScaledVector(n,Math.max(0,r*.24-near))}
  const fl=floorUnder(o,r),T=P===VOID?.13:0,party=P===PARTY,frost=P===FROST,goo=P.style===2,i=P.i,count=x=>Math.max(1,Math.round(x*K));
@@ -195,7 +201,8 @@ export function blast(e){if(!LOBE||!e?.pos)return;const P=lookOf(e),r=clamp(e.r|
  if(hit){RING.put(sx,sy,sz,T,n.x,n.y,n.z,.32*F,r,i,rand(TAU),r*.12,0,0,0,0,P.dust);
   tn.set(n.y,n.z,n.x).cross(n).normalize();bt.crossVectors(n,tn);const m=count(11),a0=rand(TAU);
   for(let k=0;k<m;k++){const a=a0+k/m*TAU+rand(-.2,.2),R=r*rand(.86,1.02)*7;v.copy(tn).multiplyScalar(Math.cos(a)).addScaledVector(bt,Math.sin(a));LOBE.put(sx,sy,sz,T+.02,v.x*R+n.x*r*.5,v.y*R+n.y*r*.5,v.z*R+n.z*r*.5,rand(.28,.4),r*rand(.07,.12),i,rand(TAU),7,.2,0,2,.5,P.dust)}
-  MARK.put(sx,sy,sz,T,n.x,n.y,n.z,party?4:9,r*(goo?.78:.72)*clamp(1.15-near/r*.8,.5,1.1),i,rand(TAU),0,P.style,0,0,0,P.dust)}
+  const R=r*(goo?.52:.6),L=party?4:goo?7:9;if(two){tp.copy(two.point);tq.copy(two.normal)}mark(q.set(sx,sy,sz),n,R*clamp(1.15-near/r*.8,.5,1.1),T,L,i,P.style,P.dust);
+  if(two)mark(tp,tq,R*clamp(1.1-two.dist/r*1.1,.35,1),T,L,i,P.style,P.dust)}                            // in a corner the floor and the wall both show it
  // things that fly: rubble, goo drops, ice, paper; the big ones drag a string of small fire lobes along their arc
  const g=15.7,arcs=count(party?0:frost?4:6);
  for(let k=0;k<arcs;k++){outward(.15);const sp=rand(2.2,3.4)*Math.sqrt(r)+3,vx=v.x*sp,vy=Math.abs(v.y)*sp*.6+rand(3,5.5),vz=v.z*sp,sz2=r*rand(.035,.055)+.04;

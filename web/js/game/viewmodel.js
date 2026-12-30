@@ -24,8 +24,8 @@ const SWING={
 const KNIFE=[{hit:[.1,.44],k:[key(0,[.42,-.3,-.36],[.5,.6,-.3],[.7,0,.7],lin),key(.12,[.27,-.0,-.4],[.35,.85,-.25],[.8,-.1,.6],out),key(.24,[.08,-.045,-.42],[-.22,.55,-.75],[.8,.6,.1],inn),key(.36,[-.14,-.13,-.4],[-.8,.05,-.55],[.6,.8,0],lin),key(.52,[-.24,-.2,-.37],[-.9,-.25,-.3],[.3,.9,-.3],out),key(.8,[-.44,-.42,-.34],[-.7,-.5,-.4],[.3,.9,-.3],inn)]},
  {hit:[.1,.44],k:[key(0,[-.42,-.28,-.36],[-.6,.5,-.3],[-.6,0,.7],lin),key(.12,[-.23,-.03,-.4],[-.75,.6,-.25],[-.7,-.3,.6],out),key(.24,[-.02,-.07,-.42],[-.05,.5,-.85],[-.85,.5,.1],inn),key(.36,[.17,-.11,-.4],[.65,.2,-.7],[-.6,.8,0],lin),key(.52,[.26,-.15,-.37],[.9,.1,-.35],[-.3,.9,-.3],out),key(.8,[.46,-.4,-.34],[.7,-.4,-.4],[-.3,.9,-.3],inn)]}];
 // V with a magic staff: the staff itself, its glowing end first. Over the top, or across from the left; both land at .3, where the rules land the blow.
-const STAFF={set:[{hit:[.12,.42],k:[key(.13,[.23,-.05,-.34],[.42,.88,-.2],[.4,.1,.9],out),key(.22,[.14,-.1,-.42],[.1,.62,-.78],[.2,.75,.6],inn),key(.32,[.05,-.17,-.5],[-.14,.03,-.99],[0,1,.03],lin),key(.5,[.03,-.19,-.47],[-.2,-.06,-.98],[0,1,-.06],out)]},
- {hit:[.12,.44],k:[key(.13,[.02,-.12,-.34],[-.86,.42,-.28],[-.35,.6,.7],out),key(.22,[.07,-.14,-.42],[-.5,.28,-.82],[-.5,.8,.3],inn),key(.34,[.16,-.17,-.48],[.2,.08,-.98],[-.3,.95,0],lin),key(.52,[.24,-.19,-.44],[.55,0,-.83],[-.2,.97,0],out)]}]};
+const STAFF={set:[{hit:[.12,.42],k:[key(.13,[.24,-.12,-.42],[.36,.84,-.4],[.4,.1,.9],out),key(.22,[.14,-.1,-.42],[.1,.62,-.78],[.2,.75,.6],inn),key(.32,[.05,-.17,-.5],[-.14,.03,-.99],[0,1,.03],lin),key(.5,[.03,-.19,-.47],[-.2,-.06,-.98],[0,1,-.06],out)]},
+ {hit:[.12,.44],k:[key(.13,[.02,-.2,-.42],[-.74,.4,-.54],[-.35,.6,.7],out),key(.22,[.07,-.14,-.42],[-.5,.28,-.82],[-.5,.8,.3],inn),key(.34,[.16,-.17,-.48],[.2,.08,-.98],[-.3,.95,0],lin),key(.52,[.24,-.19,-.44],[.55,0,-.83],[-.2,.97,0],out)]}]};
 /** A blade that met something hard: the picture stops there, flies back to where it was raised, then sinks into the hand. c = where in the swing it met, u = now. */
 function bounced(sw,u,c,a,b,p,q){const w=seg(u,c,1),up=sw.k[sw.k.length>4?1:0].t;swingPose(sw,lerp(c,Math.min(up,c),easeOut(seg(w,.07,.42))),a,b,p,q);const e=smooth(seg(w,.42,1));p.lerp(b.p,e);q.slerp(b.q,e)}
 const GUARD={slash:key(0,[.2,-.235,-.46],[-.93,.27,-.2],[-.15,-.2,.9]),slam:key(0,[.2,-.235,-.47],[-.93,.2,-.15],[0,.5,.8]),stab:key(0,[.22,-.23,-.46],[-.92,.3,-.2],[0,.4,.8])};   // held across the chest, below the ring: you see over it
@@ -237,14 +237,14 @@ export class ViewModel{
   if(re>=0&&!dropping){const two=this.reT>1.75,cut=.4,first=two&&re<cut,u=first?re/cut:two?(re-cut)/(1-cut):re;if(two&&this.reU>=0&&this.reU<cut&&re>=cut)this.thunk(.5*S);
    toss(u,this.reT*(first?cut:two?1-cut:1),S,!first);for(const i in R)R[i]=T[i];this.reU=re}
   else{if(this.reU>.88)this.thunk(clamp(.55+.45*S,.7,1.15));this.reU=-1;R.roll=Math.abs(wrapPi(R.roll))<.6?wrapPi(R.roll):0;for(const i in R)R[i]=damp(R[i],0,24,dt)}
-  x+=R.x*K0;y+=R.y*(R.y>0?.6*K0:1);z+=R.z;rx+=R.rx;rz+=R.rz;roll+=R.roll;str+=R.st;
+  x+=R.x*K0;y+=R.y*(R.y>0?.6*K0:1);z+=R.z;rx+=R.rx;rz+=R.rz;str+=R.st;if(e.pair){rx+=R.roll;z-=.11*Math.sin(Math.PI*clamp(-R.roll/TAU%1,0,1))}else roll+=R.roll;   // a pair twirls round its trigger fingers, one left and one right of the ring; rolled as one it was a propeller across it
 
   // --- thrown weapons: flick it away, the next one comes up from below
   if(this.throwT<9){this.throwT+=dt;const u=this.throwT/this.throwD;if(u>=1)this.throwT=9;else if(u<.34){const f=out(u/.34);z-=.2*f;y+=.05*bump(f)-.03*f;rx-=.9*f;x-=.06*f;str+=.2*f}else{const f=1-easeOutBack(seg(u,.34,1));y-=.3*f;rx-=.7*f;rz-=.5*f}}
 
   // --- standing still: it gets bored and plays with itself
   if(this.fidget>=0){this.fidget+=dt/(this.fidgetKind===1?1.9:.85);const u=this.fidget;if(u>=1){this.fidget=-1;if(this.fidgetKind===0)this.thunk(.4*S)}
-   else if(this.fidgetKind===0&&!e.melee){toss(u,.85,S,false);x+=T.x;y+=T.y*.75;z+=T.z;rx+=T.rx;rz+=T.rz;roll+=T.roll;str+=T.st}
+   else if(this.fidgetKind===0&&!e.melee){toss(u,.85,S,false);x+=T.x;y+=T.y*.75;z+=T.z;rx+=T.rx;rz+=T.rz;str+=T.st;if(e.pair)rx+=T.roll;else roll+=T.roll}
    else{const w=smooth(seg(u,0,.22))*(1-smooth(seg(u,.78,1))),w2=Math.sin(seg(u,.2,.8)*TAU);x-=.05*w;y+=.045*w;rY+=.55*w+.12*w2*w;rz+=.42*w-.3*w2*w;rx+=.12*w}}                 // hold it up and admire it
   else if(this.idle>this.nextFidget&&ads<.05){this.fidget=0;this.fidgetKind=1-this.fidgetKind;this.nextFidget=rand(6,11);this.idle=0}
 
@@ -257,7 +257,7 @@ export class ViewModel{
   if(e.melee){const gd=GUARD[e.style]||GUARD.slash;if(ads>0){B.p.lerp(gd.p,ads);B.q.slerp(gd.q,ads)}}else{B.p.lerp(_w.copy(e.ads).multiplyScalar(K),gunAds);B.q.slerp(_q.identity(),gunAds)}
   P.p.copy(B.p);P.q.copy(B.q);let swU=-1;
   if(sw){sw.t+=dt;if(a.melee?.t>=0&&a.melee.dur>0){sw.d=a.melee.dur;sw.t=Math.min(a.melee.t*sw.d,sw.d*.999)}   // the picture and the hit are the same moment
-   swU=sw.t/sw.d;if(!kn){if(swU<1){K=lerp(K,Math.max(K,.85*narrow(asp)),smooth(clamp(swU*6,0,1))*(1-smooth(seg(swU,.6,1))));if(sw.stop!=null)bounced(sw.sw,swU,sw.stop,this.from,B,P.p,P.q);else swingPose(sw.sw,swU,this.from,B,P.p,P.q);const h=sw.sw.hit,f=bump(seg(swU,h[0],h[1]));str+=.1*f;const m=lerp(1-.8*bump(swU),1,sw.stop!=null?seg(swU,sw.stop,sw.stop+.05):0);x*=m;y*=m;rx*=m;rY*=m;rz*=m;
+   swU=sw.t/sw.d;if(!kn){if(swU<1){K=lerp(K,Math.max(K,(e.melee?.85:.56)*narrow(asp)),smooth(clamp(swU*6,0,1))*(1-smooth(seg(swU,.6,1))));if(sw.stop!=null)bounced(sw.sw,swU,sw.stop,this.from,B,P.p,P.q);else swingPose(sw.sw,swU,this.from,B,P.p,P.q);const h=sw.sw.hit,f=bump(seg(swU,h[0],h[1]));str+=.1*f;const m=lerp(1-.8*bump(swU),1,sw.stop!=null?seg(swU,sw.stop,sw.stop+.05):0);x*=m;y*=m;rx*=m;rY*=m;rz*=m;
      if(!sw.met&&swU>=h[1]){sw.met=2;const s=sw.sw.k,D=_v.copy(s[s.length-1].p).sub(s[0].p);this.ix.kick(D.x*1.1);this.ir.kick(-D.x*4);this.dy.kick(D.y*2)}   // nothing there: its own weight pulls your arm along
      if(sw.thud&&swU>=sw.thud){sw.thud=0;this.dy.kick(.9);this.dr.kick(3.5);this.krz.kick(rand(-3,3));this.sq.kick(-2.4)}}}
    if(swU>=1){this.swing=null;swU=-1}}

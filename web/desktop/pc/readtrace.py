@@ -94,9 +94,15 @@ def read(f,least=100):
             F['who'][w]={'busy':round(busy/1000),'cpu':None if cpu is None else round(cpu/1000),'kinds':{x:round(d/1000) for x,d in sorted(K.items(),key=lambda x:-x[1]) if d>=1000},'longest':[[' > '.join(p[-3:]),round(d/1000)] for p,d in top if d>=1000]}
         h=[(d,p) for k in pool for p,d in work(S[k],a,b)[0].items()];h.sort(key=lambda x:-x[0]);F['helpers']=[[' > '.join(p[-3:]),round(d/1000)] for d,p in h[:2] if d>2e4]
         F['cause'],F['why']=blame(F);out.append(F)
+    # pictures really handed to the screen: the picture assembly in the graphics process notes every one, whatever draws (Direct3D, OpenGL, Vulkan). The game's own count only says how often it was asked to draw
+    P=[];
+    for n in('Graphics.Pipeline.DrawAndSwap','Display::DrawAndSwap','SkiaRenderer::SwapBuffers'):
+        P=sorted({e['ts'] for e in ev if e.get('name')==n and e.get('ph') in('X','B','b','S') and 'GPU' in proc.get(e.get('pid'),'GPU')})
+        if len(P)>20:break
+    gap=[(b-a)/1000 for a,b in zip(P,P[1:])];shown={'n':len(P),'fps':round((len(P)-1)/((P[-1]-P[0])/1e6),1) if len(P)>20 else None,'longest':round(max(gap,default=0)),'over100':sum(g>=100 for g in gap)}
     big=[x for k,l in S.items() if 'GPU' in proc.get(k[0],'') for x in l if x[2].startswith(('LoadTaskD3D::load','LinkTaskD3D::link','LinkTaskVk::link','LoadTaskVk','ProgramGL::linkJobImpl'))];made=len(big)-sum(1 for e in ev if e.get('name')=='kLinkProgram' and e.get('ph') in('X','B'))
     loads={'n':len(big),'ms':round(sum(x[1]-x[0] for x in big)/1000),'worst':round(max((x[1]-x[0] for x in big),default=0)/1000),'skia':made}   # finished programs handed to the driver during the fight; skia = the browser's own among them
-    return{'loads':loads,'file':str(f),'seconds':round((t1-t0)/1e6,1),'t0':t0,'t1':t1,'events':len(ev),'pids':{str(p):n for p,n in proc.items()},'threads':[w for w,_ in ids],'freezes':out}
+    return{'shown':shown,'loads':loads,'file':str(f),'seconds':round((t1-t0)/1e6,1),'t0':t0,'t1':t1,'events':len(ev),'pids':{str(p):n for p,n in proc.items()},'threads':[w for w,_ in ids],'freezes':out}
 def blame(F):
     """The kind of work that filled most of the freeze, looking at the graphics thread first, because everybody else waits for it."""
     W=F['who'];n=F['ms']
