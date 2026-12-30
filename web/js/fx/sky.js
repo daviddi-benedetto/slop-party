@@ -16,6 +16,26 @@ const col=(v,d)=>Array.isArray(v)?new THREE.Color(...v):new THREE.Color(v??d);
 /** A map's sky block with its painted colours laid over it. */
 export function lookOf(id,s={}){if(s.night)return s;const L=LOOKS[id];if(!L)return s;const hor=col(L.hor);return{...s,look:L,id,top:col(L.top),horizon:hor,fog:{...s.fog,color:col(s.fog?.color,0xffe3c4).lerp(hor,.5)}}}
 
+/* ---------- lights far away ---------- */
+const WARM=[1,.56,.2],GOLD=[1,.72,.34],CREAM=[1,.88,.66],COOL=[.62,.82,1],TEAL=[.3,.9,.85],PINK=[1,.42,.5];
+// shape, how many of them, lights in each, metres beyond the arena, height, colours, strength, twinkle. tower: windows above each other; string: fairy lights on a hanging line; mast: floodlights; slope: lamps up a hill; float: lanterns in the air; glint: sun on water and roofs
+const FAR={
+ Castle:[['float',12,4,[26,60],[9,34],[WARM,GOLD],.9,.3],['string',7,8,[24,40],[8,13],[GOLD,WARM],.75,.3],['glint',6,4,[40,70],[3,9],[CREAM],.8,1]],
+ Suburb:[['string',10,9,[20,38],[7,12],[GOLD,WARM,PINK],.8,.3],['tower',8,4,[34,60],[4,11],[WARM,CREAM],.8,0],['glint',5,4,[40,70],[4,10],[CREAM],.7,1]],
+ Stadium:[['mast',6,8,[24,34],[21,27],[CREAM,COOL],.45,0],['string',7,8,[26,44],[12,18],[GOLD,CREAM],.7,.3],['glint',7,4,[40,70],[8,18],[CREAM],.8,1]],
+ NeonYard:[['tower',17,9,[34,76],[8,42],[WARM,GOLD,WARM,PINK,TEAL],.95,.3],['string',6,8,[24,40],[9,14],[GOLD,WARM],.8,.3],['float',7,2,[30,60],[14,30],[COOL,PINK],.7,.3]],
+ FrostLine:[['slope',8,11,[26,80],[8,48],[GOLD,CREAM],.9,.3],['string',6,8,[22,36],[8,13],[WARM,GOLD],.8,.3],['glint',8,5,[34,66],[5,20],[CREAM,COOL],.8,1]],
+ SlopPalace:[['float',10,3,[24,60],[8,30],[WARM,GOLD,PINK],.8,.3],['tower',8,6,[34,70],[4,16],[WARM,GOLD],.8,.3],['string',6,8,[22,34],[8,13],[GOLD,WARM],.7,.3]]};
+/** The lights round one arena that only the lens sees (fx/blur.js opens each into a coin of light): [x,y,z,r,g,b,strength,twinkle,in the air]. All far outside, above the walls. x, z, half = middle and half size of the part people play in. */
+export function distantLights(id,night,x,z,half){let s=(LOOKS[id]?.seed||17)*7919+1;const r=()=>(s=Math.imul(s^s>>>15,2246822519)+0x6d2b79f5|0,((s^s>>>13)>>>0)/4294967296),out=[],mix=(a,b)=>a+(b-a)*r(),K=night?1.5:1.9;
+ for(const[kind,n,m,D,Y,C,k,tw]of FAR[id]||FAR.Suburb){const a0=r()*6.283;for(let i=0;i<n;i++){const a=a0+(i+.2+.6*r())/n*6.283,d=half+mix(D[0],D[1]),y=mix(Y[0],Y[1]),c=C[r()*C.length|0],wide=7+7*r();
+   for(let j=0;j<m;j++){const t=m>1?j/(m-1):0;let u=0,h=y,f=d;                                        // u: metres to the side, h: height, f: metres from the middle
+    if(kind==='tower'){u=((j%3)-1)*2.6+(r()-.5)*1.6;h=Y[0]+(y-Y[0]+4)*(j+.6*r())/m}else if(kind==='string'){u=(t-.5)*2*wide;h=y-2.6*(1-(2*t-1)**2)+(r()-.5)*.3}else if(kind==='mast'){u=((j&3)-1.5)*2.3;h=y+(j>>2)*2.3}
+    else if(kind==='slope'){u=(t-.5)*26+(r()-.5)*2;f=half+D[0]+(D[1]-D[0])*t;h=Y[0]+(Y[1]-Y[0])*t*(.6+.4*t)}else{u=(r()-.5)*22;h=y+(r()-.5)*7;f=d+(r()-.5)*8}
+    const q=kind==='string'||kind==='float'?C[(i+j)%C.length]:c;out.push([x+Math.sin(a)*f+Math.cos(a)*u,h,z+Math.cos(a)*f-Math.sin(a)*u,...q,k*K*(.55+.45*r()),tw,0])}}}
+ for(let i=0;i<54;i++){const a=i*2.39996,e=-.12+.62*r(),q=Math.cos(e),c=[GOLD,WARM,CREAM][i%3];out.push([Math.sin(a)*q,Math.sin(e),Math.cos(a)*q,...c,.6*K*(.35+.65*r()),.3,1])}      // round the camera itself: only behind the cards and the winners
+ return out}
+
 /* ---------- drawing it ---------- */
 export const SKY_GLSL=`uniform vec3 uTop,uHor,uGround,uSunCol,uSunDir;
 vec3 skyColor(vec3 d){float h=max(d.y,0.),s=max(dot(d,uSunDir),0.);vec2 a=d.xz/max(length(d.xz),.001),b=uSunDir.xz/max(length(uSunDir.xz),.001);

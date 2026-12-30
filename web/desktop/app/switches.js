@@ -1,15 +1,16 @@
 // Command line switches: turns ["--auto=Castle","--bench=30"] into one tidy options object. No Electron in here, so plain Node can test it.
 const path=require('path');
 const num=(v,d,lo,hi)=>{const n=parseFloat(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):d};
-/** What draws for us on Windows: Direct3D 11 (the default, the best tested one) or Vulkan (sometimes fewer stutters, sometimes no picture at all). */
-const ANGLES=exports.ANGLES=['d3d11','vulkan'];
+/** What draws for us on Windows: Direct3D 11 (null or 'd3d11': the default, the best tested one), Vulkan (sometimes fewer stutters, sometimes no picture at all) or OpenGL. Whoever wins the freeze test (desktop/pc/freezetest.py) goes into BEST;
+ *  a start that never gets a picture falls back to Direct3D by itself, but only for a choice made in the settings, so BEST needs a look on several PCs first. */
+const ANGLES=exports.ANGLES=['d3d11','vulkan','gl'],BEST=null;
 /** The choices the game may store: name -> the tidy value, or undefined if it makes no sense. null goes back to the default. */
 const KNOWN={angle:v=>v==null?null:ANGLES.includes(v)?v:undefined,vsync:v=>v==null?null:typeof v==='boolean'?v:undefined};
 exports.tidy=(name,v)=>Object.hasOwn(KNOWN,name)?KNOWN[name](v):undefined;
 /** Reads the stored text, whatever state the file is in. trying = the last start with this drawing way never got as far as a picture: forget it. */
 exports.stored=function(text){let j={};try{j=JSON.parse(text)||{}}catch{}const o={angle:null,vsync:null};for(const k in o){const v=exports.tidy(k,j[k]);if(v!==undefined)o[k]=v}if(j.trying&&o.angle&&o.angle!=='d3d11'){o.failed=o.angle;o.angle=null}return o};
 /** Turns the choices into Chromium's own switches: [name, value] pairs. */
-exports.chromium=function(o,win=process.platform==='win32'){const L=[];if(o.angle&&win)L.push(['use-angle',o.angle]);if(o.vsync===false)L.push(['disable-gpu-vsync'],['disable-frame-rate-limit']);return L};
+exports.chromium=function(o,win=process.platform==='win32'){const L=[];const a=o.angle||BEST;if(a&&win)L.push(['use-angle',a]);if(o.vsync===false)L.push(['disable-gpu-vsync'],['disable-frame-rate-limit']);return L};
 /** a "1280x720" size, or null */
 const size=v=>{const m=/^(\d{2,5})x(\d{2,5})$/i.exec(v||'');return m?{w:Math.max(320,+m[1]),h:Math.max(200,+m[2])}:null};
 exports.parse=function(argv,cwd){const s={};for(const a of argv){const m=/^--([a-z][\w-]*)(?:=([\s\S]*))?$/i.exec(a);if(m)s[m[1].toLowerCase()]=m[2]===undefined?true:m[2]}

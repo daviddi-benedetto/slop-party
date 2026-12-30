@@ -86,7 +86,10 @@ function buildIsland(stone,wood){const g=new THREE.Group(),r=rng(21),add=(q,m=st
 const col2=new THREE.Color(),pick2=(r,a)=>a[r()*a.length|0];
 const soft=()=>canvasTex(128,128,g=>{const r=g.createRadialGradient(64,64,4,64,64,64);r.addColorStop(0,'rgba(30,40,66,.8)');r.addColorStop(.5,'rgba(30,40,66,.4)');r.addColorStop(1,'rgba(30,40,66,0)');g.fillStyle=r;g.fillRect(0,0,128,128)});
 
-function build(){const r=G.renderer,sc=new THREE.Scene(),c=new THREE.PerspectiveCamera(26,1.6,.5,120);S={sc,cam:c};c.userData.sharp={x:0,z:0,r:1.3};
+/** Lamps between the clouds, far behind the island: only the lens sees them and opens each into a coin of light (fx/blur.js). [x,y,z,r,g,b,strength,twinkle]: loose garlands that hang from cloud to cloud, and glitter in the air. */
+function farLights(){const r=rng(41),L=[],W=[[1,.6,.22],[1,.74,.36],[1,.9,.7]];for(const[x0,y0,x1,y1,z,n,sag]of[[-15,3.4,-4.6,6.2,-26,9,1.6],[4.2,6.4,15,3.2,-26,10,1.7],[-13,-3.2,-3.4,-1.2,-24,8,1.1],[4.4,-1.6,13.5,-3.6,-24,8,1.2],[8.5,.6,17,2.6,-30,7,1.2],[-18,.4,-9,1.2,-30,7,1.2]])for(let i=0;i<n;i++){const t=(i+.3*r())/(n-1);L.push([x0+(x1-x0)*t,y0+(y1-y0)*t-sag*(1-(2*t-1)**2)+(r()-.5)*.35,z+(r()-.5)*2,...W[i%3],.85+.7*r(),.3])}
+ for(let i=0;i<22;i++)L.push([(r()-.5)*34,(r()-.5)*15+.5,-22-r()*14,1,.93,.76,.7+.6*r(),1]);return L}
+function build(){const r=G.renderer,sc=new THREE.Scene(),c=new THREE.PerspectiveCamera(26,1.6,.5,120);S={sc,cam:c};c.userData.sharp={x:0,z:0,r:1.3};c.userData.lights=farLights();
  // light from the sky: blue all round, one white window front right, a cool one on the left
  {const e=new THREE.Scene(),pm=new THREE.PMREMGenerator(r),tm=r.toneMapping,b=skyBall(.12);e.add(b);const p=(w,h,k,q,x,y,z)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:lin(k).multiplyScalar(q),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m)};p(15,11,0xfff8ee,8,15,16,15);p(6,16,0xeaf5ff,4,-20,8,7);p(26,5,0xffffff,2.4,0,13,-20);p(60,60,0xdfeefa,.8,0,-14,0);
   r.toneMapping=THREE.NoToneMapping;sc.environment=pm.fromScene(e,.03).texture;r.toneMapping=tm;sc.environmentIntensity=.5;pm.dispose();e.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})}
