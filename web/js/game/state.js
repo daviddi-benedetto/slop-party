@@ -6,5 +6,7 @@ export function makeActor(o){return{id:++n,name:'?',team:0xef4b3f,teamName:'RED'
  crouch:false,sprint:false,slide:{on:false,t:0},wall:{on:false,side:1,normal:new Vector3(),t:0},dash:{t:0,cd:0},jumps:0,airTime:0,fuel:0,alive:false,hp:100,maxHp:100,protect:0,kos:0,deaths:0,streak:0,respawn:0,cards:[],stats:null,
  weapon:{def:null,ammo:0,reload:-1,cool:0,spin:0,fireT:0,equip:1,bloom:0,shots:0},slots:[],ads:0,zoomFov:1,shield:{on:false,t:0,cd:0},melee:{t:-1,cd:0},status:{burn:0,burnBy:null,frost:0,frostT:0,poison:0,poisonT:0},lastHitBy:null,puppet:null,
  intent:{x:0,z:0,jump:false,jumpHeld:false,sprint:false,crouch:false,fire:false,fireHeld:false,ads:false,reload:false,dash:false,shield:false,melee:false,use:false,slot:-1},...o}}
+/** Same team (Zombies: everybody at the sofa and their bots, or two zombies): they do not hurt, block or aim at each other. No `side` = everyone for themselves. */
+export const mates=(a,b)=>!!a&&!!b&&a!==b&&!!a.side&&a.side===b.side;
 export const eyePos=(a,out)=>out.set(a.pos.x,a.pos.y+a.eye,a.pos.z);
 export const lookDir=(a,out)=>{const c=Math.cos(a.pitch);return out.set(-Math.sin(a.yaw)*c,Math.sin(a.pitch),-Math.cos(a.yaw)*c)};

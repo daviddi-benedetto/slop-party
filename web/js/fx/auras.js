@@ -165,7 +165,7 @@ function stepDrone(a,F,d,i,n,dt){const s=now*2.2/1.6+i*TAU/n+a.id,yaw=a.yaw,fx=-
  d.born=min(1,d.born+dt*2.5);if(d.pos.distanceToSquared(v1)>100)d.pos.copy(v1);
  v2.copy(v1).sub(d.pos);v3.copy(a.vel).sub(d.vel);d.vel.addScaledVector(v2,min(1,dt*90)).addScaledVector(v3,1-exp(-13*dt));if(!isFinite(d.vel.x))d.vel.set(0,0,0);d.pos.addScaledVector(d.vel,dt);
  // look for someone to shoot
- d.cool-=dt;d.look-=dt;const T0=d.near;if(d.look<=0){d.look=.2;d.near=null;let best=DRONE.range**2;if(G.phase==='play')for(const b of G.actors){if(b===a||!b.alive||b.protect>0)continue;chest(b,v2);const D=v2.distanceToSquared(d.pos);if(D<best&&(!G.world||G.world.los(d.pos,v2))){best=D;d.near=b}}if(!T0&&d.near)d.cool=max(d.cool,.35)}
+ d.cool-=dt;d.look-=dt;const T0=d.near;if(d.look<=0){d.look=.2;d.near=null;let best=DRONE.range**2;if(G.phase==='play')for(const b of G.actors){if(b===a||!b.alive||b.protect>0||a.side&&a.side===b.side)continue;chest(b,v2);const D=v2.distanceToSquared(d.pos);if(D<best&&(!G.world||G.world.los(d.pos,v2))){best=D;d.near=b}}if(!T0&&d.near)d.cool=max(d.cool,.35)}
  let ty=a.yaw,tp=0;const b=d.near;if(b?.alive){chest(b,v2).sub(d.pos);ty=Math.atan2(-v2.x,-v2.z);tp=Math.atan2(v2.y,hypot(v2.x,v2.z));
   if(d.cool<=0){d.cool=max(.28,.9);droneFire(a,d,b)}}else if(d.cool<.2)d.cool=.2;
  let dy=(ty-d.yaw)%TAU;if(dy>PI)dy-=TAU;if(dy<-PI)dy+=TAU;d.yaw+=dy*(1-exp(-12*dt));d.pitch=damp(d.pitch,tp,12,dt);d.fire=max(0,d.fire-dt*7);d.blink-=dt;if(d.blink<-.13)d.blink=rand(1.8,5);
@@ -269,7 +269,7 @@ export function init(scene){S=scene;beforeView(glassFor);import('../game/combat.
 /** Every frame after the camera, so your own shield sits exactly on your eyes. */
 export function update(dt){if(!S)return;if(warm)warmEnd();now+=dt;for(const n in T)T[n].count=0;
  for(const f of kits.values())if(!G.actors.includes(f.a))drop(f);
- for(const a of G.actors){const f=kitOf(a);
+ for(const a of G.actors){if(a.horde)continue;const f=kitOf(a);
   if(a.shield?.on&&!f.sOn&&a.alive)shieldUp(a);else if(f.sOn&&(!a.shield?.on||!a.alive))shieldDown(a);
   for(const n in steps)steps[n](a,f,dt);if(a.alive)f.fresh=f.arrive=false;
   if(f.pendT>0&&a.alive&&(f.pendT-=dt)<=0){cardBurst(a,f.pend);f.pend=null}

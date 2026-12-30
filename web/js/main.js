@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {bus,clamp,load} from './util.js';import {G} from './game/state.js';import {startAudio,setListeners} from './audio.js';import {modeOf} from './game/modes.js';import {stats as skies} from './fx/sky.js';
 import {FrameClock,probe} from './bench.js';import {loadWeapons,WEAPONS} from './weapons/index.js';import {loadSurfaces} from './surfaces.js';import {withSeat,home,layout,join} from './game/seats.js';import {Level} from './level.js';
-export const MAPS=['Castle','NeonYard','FrostLine','Suburb','Stadium'],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
+export const MAPS=['Castle','NeonYard','FrostLine','Suburb','Stadium','SlopPalace'],CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
 const params=new URLSearchParams(location.search),opt=(p)=>import(p).catch(e=>(console.error('module '+p,e.message),null));   // a broken part must not stop the game
 const FX=['particles','muzzle','shots','impacts','blast','hits','trails','auras'],UI=['banners','hud','draft','results','playground','settings','menu'],SFX=['sfx/move','sfx/combat','sfx/ui','sfx/ambience','music/player'];
 G.maps={};G.chars={};
@@ -51,10 +51,10 @@ async function getReady(){const P=G.bootParts={},lap=stopwatch(P);G.phase='menu'
  say(.88,'Hanging up the clouds');for(let i=0;i<3;i++){safe('stage',draw);await picture()}lap('upload');for(t=performance.now();!skies.menu&&performance.now()-t<4000;)await tick();safe('stage',draw);await shadersReady(null,3000);lap('clouds');say(.97,'Opening the door')}
 const stopwatch=P=>{let t=performance.now();const t0=t;return k=>{const n=performance.now();P[k]=Math.round((P[k]||0)+n-t);P.total=Math.round(n-t0);t=n}};
 let busy=false;   // a match is being set up: nothing moves and nothing is drawn by itself until the loading picture lifts. Drawing in between would make the driver finish one shader after the other while everybody waits
-export async function play(o){if(busy)return;busy=true;G.phase='loading';const ban=M.ui.banners,md=G.maps[o.map]||Object.values(G.maps)[0];M.stage?.leaveStage?.();const lap=stopwatch(G.loadParts={});await ban?.loading?.(.05,md.name,modeOf(o.mode).name);await picture();
+export async function play(o){if(busy)return;busy=true;G.phase='loading';const ban=M.ui.banners,md=G.maps[o.map]||Object.values(G.maps)[0],night=!!modeOf(o.mode).night;M.stage?.leaveStage?.();const lap=stopwatch(G.loadParts={});await ban?.loading?.(.05,md.name,modeOf(o.mode).name);await picture();
  try{M.mat.clearMatch?.();
-  if(G.level?.map!==md){if(G.level){G.scene.remove(G.level.root);G.level.root.traverse(m=>{if(m.isMesh)m.geometry.dispose();if(m.isInstancedMesh)m.dispose()})}
-   const L=new Level();L.sky=md.sky||{};L.map=md;md.build(L);lap('build');await tick();ban?.loading?.(.35);L.finish();lap('melt');G.level=L;G.map=md;ban?.loading?.(.5);await tick();
+  if(G.level?.map!==md||!!G.level.night!==night||night){if(G.level){G.scene.remove(G.level.root);G.level.root.traverse(m=>{if(m.isMesh)m.geometry.dispose();if(m.isInstancedMesh)m.dispose()})}
+   const L=new Level();L.night=night;L.sky=(night&&(await opt('./game/zombies/night.js'))?.sky?.(md))||md.sky||{};L.map=md;md.build(L);lap('build');await tick();ban?.loading?.(.35);L.finish();lap('melt');G.level=L;G.map=md;ban?.loading?.(.5);await tick();
    G.world=new M.phys.World(L.collision);lap('walls');ban?.loading?.(.6);await tick();G.nav=M.nav?.buildNav(L,G.world);lap('paths');ban?.loading?.(.66);await tick();G.scene.add(L.root);M.shr?.buildSpots(L);lap('spots');G.engine.setLevel(L);lap('light');G.engine.prewarm([G.scene]);lap('shaders');await tick()}   // the graphics driver starts on the shaders now, side by side with the toys being sewn below
   for(const s of G.seats){s.rig||=new M.cam.CameraRig(s);s.vm||=new M.vm.ViewModel(s);if(!s.camera.parent)G.scene.add(s.camera)}home();
   G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.7);await tick();bus.emit('levelready',{level:G.level});for(const v of real?G.seats:[])for(let n=-1;v.vm.guns&&v.vm.guns.size>n;){n=v.vm.guns.size;v.vm.warm?.();await tick()}step(1/60);lap('toys');   // every gun of every person: one that is built when you pick it up is a hiccup
@@ -75,9 +75,10 @@ const safe=(n,f,a,b)=>{try{f(a,b)}catch(e){if(!fail[n]){fail[n]=1;console.error(
 const J={think:(a,dt)=>a.bot.think(dt),move:(a,dt)=>M.mov.stepMovement(a,dt),shoot:(a,dt)=>M.com.stepWeapon(a,dt),proj:dt=>M.com.stepProjectiles(dt),match:dt=>M.mat.stepMatch(dt),spots:dt=>M.shr?.stepSpots(dt),tick:(f,dt)=>f(G.time,dt),
  input:dt=>G.input.update(dt),stage:dt=>M.stage?.renderStage?.(dt),puppet:(a,dt)=>a.puppet?.update(dt),camera:dt=>G.rig?.update(dt),vm:dt=>G.vm?.update(dt),eyes:(s,real,dt)=>withSeat(s,J.look,real,dt),look:(real,dt)=>{safe('camera',J.camera,real);safe('vm',J.vm,dt)},update:(m,dt)=>m?.update?.(dt),draw:dt=>G.engine.render(dt),ears:()=>setListeners(G.seats),cursor:dt=>M.cursor?.update?.(dt)};
 function step(dt){G.dt=dt;G.time+=dt;const A=G.actors;
- for(const a of A)if(a.bot&&a.alive)safe('bot',J.think,a,dt);
- for(const a of A)if(a.alive)safe('move',J.move,a,dt);
- for(const a of A)if(a.alive)safe('weapon',J.shoot,a,dt);
+ for(const a of A)if(a.bot&&a.alive&&!a.horde)safe('bot',J.think,a,dt);
+ if(G.pre)safe('pre',G.pre,dt);                                         // a mode may bend what people want before they move
+ for(const a of A)if(a.alive&&!a.horde)safe('move',J.move,a,dt);
+ for(const a of A)if(a.alive&&!a.horde)safe('weapon',J.shoot,a,dt);
  safe('proj',J.proj,dt);safe('match',J.match,dt);safe('spots',J.spots,dt);
  const T=G.level?.tick;if(T)for(const f of T)safe('tick',J.tick,f,dt)}
 let _t=0;const mark=k=>{const n=performance.now();probe[k]=n-_t;_t=n};

@@ -162,7 +162,7 @@ export function stepSpots(dt){if(!level||!root)return;time+=dt;const t=time,roun
 const inside=[],far=(a,s)=>(a.pos.x-s.pos.x)**2+(a.pos.z-s.pos.z)**2;
 /** The eyes nearest to a spot: arrows turn to them. */
 function eyesAt(p){let c=null,b=1e18;for(const q of G.seats){const e=q.camera.position,d=(e.x-p.x)**2+(e.z-p.z)**2;if(d<b){b=d;c=e}}return c}
-function stepShrine(s,dt,t){let who=null,best=1e9,meIn=false,botIn=null;inside.length=0;
+function stepShrine(s,dt,t){if(s.off)return;let who=null,best=1e9,meIn=false,botIn=null;inside.length=0;
  for(const a of G.actors){if(!a.alive)continue;const dx=a.pos.x-s.pos.x,dz=a.pos.z-s.pos.z,d=dx*dx+dz*dz,dy=a.pos.y-s.pos.y;if(d>16||dy<-1||dy>2.2)continue;const r=a.isMe?d-3:d;if(r<best){best=r;who=a}if(d<REACH*REACH&&dy<1.6){if(a.isMe){meIn=true;inside.push(a)}else botIn||=a}
   // the posts are solid enough to slide around
   if(dy<1&&d>1)for(const q of s.posts){const px=a.pos.x-q[0],pz=a.pos.z-q[2],l=Math.hypot(px,pz),m=.13+(a.radius||.4);if(l<m&&l>.001){a.pos.x+=px/l*(m-l);a.pos.z+=pz/l*(m-l)}}}

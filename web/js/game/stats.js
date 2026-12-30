@@ -219,7 +219,7 @@ export function computeStats(def,cards){
 
 /** Call after every change of gun or cards: sets a.stats, health maximum (same share of health) and body size. A used second wind stays used. */
 export function refreshStats(a){
- const old=a.stats,s=computeStats(a.weapon?.def,a.cards),k=clamp(a.hp/Math.max(1,a.maxHp),0,1),st=a.status||={};
+ const old=a.stats,s=computeStats(a.weapon?.def,a.cards);for(const f of a.mods||[])f(s,a.weapon?.def,a);const k=clamp(a.hp/Math.max(1,a.maxHp),0,1),st=a.status||={};
  a.stats=s;a.maxHp=s.maxHp;a.hp=s.maxHp*k;
  const eye=a.eye/(a.scale||1);a.scale=s.scale;a.height=1.65*s.scale;a.radius=.4*s.scale;a.eye=(eye>.5?eye:1.42)*s.scale;
  st.winds=clamp((st.winds||0)+s.secondWinds-(old?.secondWinds||0),0,s.secondWinds);

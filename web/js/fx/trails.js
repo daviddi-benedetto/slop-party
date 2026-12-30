@@ -101,7 +101,7 @@ function initRibs(){const nV=RA*2*RP*2,g=new THREE.BufferGeometry(),id=[];ribP=n
  const m=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide});m.onBeforeCompile=s=>{s.vertexShader='attribute vec4 aT;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvec3 rw=cross(aT.xyz,cameraPosition-position);transformed+=rw/max(length(rw),1e-5)*aT.w;')};   // aT = where the ribbon runs, and how far this edge lies from its middle
  rib=new THREE.Mesh(g,eyeMask(m));rib.frustumCulled=false;rib.visible=false;rib.renderOrder=4;scene.add(rib);for(let i=0;i<RA;i++)ribs.push({a:null,x:new Float32Array(RP*7),n:0,acc:0,live:0,z:false})}   // each point: left xyz, right xyz, strength
 function stepRibs(dt){let any=false;if(!G.camera)return;const many=G.seats.length>1,A=rib.geometry.attributes;
- for(let s=0;s<RA;s++){const r=ribs[s],a=G.actors[s]||null;if(r.a!==a){r.a=a;r.n=0}const X=r.x;let str=0;
+ for(let s=0;s<RA;s++){const r=ribs[s],a=G.actors[s]?.horde?null:G.actors[s]||null;if(r.a!==a){r.a=a;r.n=0}const X=r.x;let str=0;
   const sd=sides(a),eye=sd[sd.length-1].eye;   // people at this screen have one too, but do not see their own
   if(a&&a.alive&&(!a.isMe||many&&eye)){const sp=Math.hypot(a.vel.x,a.vel.y*.6,a.vel.z),S=st(a);str=a.dash.t>0||S.hot>0?1:a.slide?.on||a.wall?.on?.75:smooth((sp-15)/6)*.7;if(sp<4)str=0;const h=a.height*(a.crouch||a.slide?.on?.35:.5),w=a.radius*.8,cx=Math.cos(a.yaw)*w,cz=-Math.sin(a.yaw)*w;
    r.acc+=dt;if((str>0||r.n)&&(r.acc>.022||!r.n)){r.acc=0;X.copyWithin(7,0,(RP-1)*7);if(r.n<RP)r.n++;if(str<=0&&r.live<.03)r.n=0}
@@ -200,7 +200,7 @@ function slideTick(a,S,dt){const sp=Math.hypot(a.vel.x,a.vel.z);if(!a.onGround||
 
 export function init(s){scene=s;initRolls();initMarks();initRocks();initRibs();initWind();beforeView(windFor);for(const k in on)bus.on(k,on[k])}
 export function update(dt){if(!scene)return;time+=dt;markU.T.value=time;marks.visible=time<markLive;if(flameMat)flameMat.uniforms.T.value=time;
- if(dt>0)for(const a of G.actors){const S=st(a);S.hot=Math.max(0,S.hot-dt);stepJet(a,S,dt);if(!a.alive){S.ghosts=0;S.skidOn=S.scuffOn=false;continue}
+ if(dt>0)for(const a of G.actors){if(a.horde)continue;const S=st(a);S.hot=Math.max(0,S.hot-dt);stepJet(a,S,dt);if(!a.alive){S.ghosts=0;S.skidOn=S.scuffOn=false;continue}
   if(S.ghosts>0&&(S.ghostT-=dt)<=0){S.ghosts--;S.ghostT=.05;if(!far(a,60)){if(Math.hypot(a.vel.x,a.vel.z)>4)flat(a,S.dir);ghost(a,S.dir)}}
   const near=!far(a);if(near&&a.slide?.on)slideTick(a,S,dt);else S.skidOn=false;
   if(near&&a.wall?.on){S.wallT-=dt;if(S.wallT<=0){S.wallT=.055;wallFoot(a,S,false)}}else S.scuffOn=false}
