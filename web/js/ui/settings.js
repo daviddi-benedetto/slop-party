@@ -6,7 +6,7 @@ const phone=matchMedia?.('(hover:none) and (pointer:coarse)').matches;
 /** input.js reads the first two lines, camera.js fov and shake, engine.js quality and resScale, fx/hits.js numbers. */
 export const DEFAULTS={sens:1,aimSens:1,padSens:1,touchSens:1,invertY:false,aimAssist:1,rumble:true,
  toggleCrouch:false,toggleSprint:false,toggleAim:false,autoSprint:false,rawMouse:true,
- fov:100,shake:1,quality:phone?'medium':'high',frameRate:'60',resScale:1,dof:true,numbers:true,showFps:false};
+ fov:85,shake:1,quality:phone?'medium':'high',frameRate:'60',resScale:1,dof:true,numbers:true,showFps:false};
 const VOL={master:.8,sfx:.9,music:.5,ui:.8},LIMIT={sens:[.1,4],aimSens:[.2,2],padSens:[.3,2.5],touchSens:[.3,2.5],aimAssist:[0,1],fov:[70,120],shake:[0,1],resScale:[.5,1.5]};
 /** Saved values, but only the ones that still make sense (right type, inside the range). */
 export const settings=(()=>{const s={...DEFAULTS},o=load('settings',{})||{};for(const k in s){const v=o[k];if(typeof v!==typeof s[k]||(typeof v==='number'&&!Number.isFinite(v)))continue;s[k]=LIMIT[k]?Math.min(LIMIT[k][1],Math.max(LIMIT[k][0],v)):v}

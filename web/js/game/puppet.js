@@ -187,7 +187,7 @@ export class Puppet{
  update(dt){const a=this.a,D=this.doll;if(this.key!==a.char+a.team||this.look!==a.look){D.pop(true);this.build()}if(!this.rig)return;D.update(dt);
   if(!a.alive){if(this.was)this.knock(null);if(!D.on)this.rig.root.visible=false;this.center.copy(D.mid);return}
   if(!this.was)this.spawn();const R=this.rig,r=R.root;this.center.set(a.pos.x,a.pos.y+.62*a.height,a.pos.z);
-  if(a.isMe&&!this.force&&!G.rig?.third){r.visible=false;return}r.visible=true;if(!(dt>0))return;
+  if(a.isMe&&!this.force&&G.seats.length<2&&!G.rig?.third){r.visible=false;return}r.visible=true;if(!(dt>0))return;
   const cam=G.camera,far=cam?v.copy(cam.position).sub(a.pos).length()/(a.scale||1)/max(.3,1/(cam.zoom||1))*(min(cam.fov||75,75)/75):0;R.lod(far>(R.far?FAR-2:FAR));this.pose(dt,R,far)}
 
  pose(dt,R,far){const a=this.a,p=R.p,rest=R.rest,sx=this.sx,t=this.t+=dt,def=a.weapon?.def,over=G.phase==='over'&&G.actors.includes(a),win=over&&(this.won||G.match?.leader===a),st=a.status||{};
