@@ -1,0 +1,282 @@
+// Match flow for Practice and Rounds: who plays, where they start, score, the card draft, coming back, winning and the silly awards.
+import {Vector3} from 'three';
+import {bus,clamp,rand,pick,TAU,wrapPi} from '../util.js';import {G,makeActor} from './state.js';import {WEAPONS,WEAPON_IDS} from '../weapons/index.js';
+const M={};                                                          // the other game modules, loaded softly: a broken one must not stop the match
+const FILES={stats:'./stats.js',combat:'./combat.js',bot:'./bot.js',puppet:'./puppet.js'};
+/** Team colours, strongest contrasts first. startMatch({team}) takes an index into this list or a hex colour. */
+export const TEAMS=[['RED',0xef4b3f],['BLUE',0x2f8bff],['YELLOW',0xffc629],['GREEN',0x3fb950],['PURPLE',0x9a5bd6],['ORANGE',0xff8a2b],['PINK',0xff78b4],['TEAL',0x19bdb4]].map(([name,c])=>({name,c}));
+const CHARS=['Bear','Cat','Bunny','Fox','Panda','Frog','Duck','Croc'];
+const NAMES={Bear:'Bruno',Cat:'Mochi',Bunny:'Clover',Fox:'Ziggy',Panda:'Dumpling',Frog:'Gus',Duck:'Admiral',Croc:'Chomps'};
+const START='PewPistol',SILLY=new Set(['BananaBlaster','PopcornSMG','GumballCannon','PirateCannon','Sticky','Ripper']);
+const PRACTICE=['PewPistol','AssaultRifle','PumpShotgun','RocketLauncher','Longshot','Minigun','RayGun','Vortex','WarHammer'];   // keys 1-9; the wheel reaches the rest
+// Seconds. BEAT = one countdown number, DRAFT_IN = knocked out to cards, SOONEST = shortest time down, AFTER_PICK = card taken to playing, END_WAIT = winning KO to podium.
+const T={BEAT:.8,LEAD:.6,RESPAWN:3,PRACTICE:.8,DRAFT_IN:.7,AUTO:12,SOONEST:2.2,AFTER_PICK:.45,PROTECT:1.5,END_WAIT:2,CREDIT:5,CHAIN:4};
+// Each animal has a taste in cards, so a rival's build has a character you can learn.
+const TASTE={Bear:['Giant','Beefy','Juggernaut','BrassKnuckles','Haymaker','Thorns'],Cat:['Backstab','GhostDash','DashMaster','QuickJab','Parry','Bloodthirst'],Bunny:['SpringLegs','DoubleJump','FeatherFall','GoombaStomp','SkyHunter','Tiny'],Fox:['WallRunner','SpeedDemon','SlideBoost','FastFeet','LuckyDraw','Homing'],
+ Panda:['BubbleShield','LongGuard','HealingGuard','EchoGuard','VacuumGuard','ThickSkin'],Frog:['Bouncy','Ricochet','ToxicRounds','GroundSlam','Jetpack','DoubleJump'],Duck:['BuddyDrone','ExplosiveRounds','Deadeye','RadiantGuard','Marksman','ChainLightning'],Croc:['Rampage','Vampire','GlassCannon','Overdrive','BigBullets','HeavyHitter']};
+const v1=new Vector3(),v2=new Vector3(),v3=new Vector3();
+const alive=a=>a.alive&&a.hp>0,rounds=()=>G.mode==='rounds';
+const newFun=()=>({longest:0,silly:0,melee:0,blast:0,heads:0,guns:{},best:0,wallrun:0,air:0,bounces:0,jumps:0,shots:0,hits:0,dealt:0,taken:0,blocks:0,falls:0,own:0,dmgBy:{},koBy:{},pads:0,dashes:0});
+
+// ---------------------------------------------------------------- start and stop
+export async function startMatch(o={}){
+ clearMatch();
+ await Promise.all(Object.entries(FILES).map(async([k,p])=>{if(!M[k])try{M[k]=await import(p)}catch(e){console.error('match: '+p,e.message)}}));
+ const mode=o.mode==='rounds'?'rounds':'practice',n=clamp(Math.round(o.bots??5),mode==='rounds'?1:0,7);
+ G.mode=mode;G.slow=1;G.paused=false;G.draft=null;
+ const mt=G.match={target:mode==='rounds'?(o.target>0?o.target:10):0,time:0,leader:null,point:null,winner:null,difficulty:o.difficulty||'normal',table,draft:null,podium:null,awards:null,opts:o,_called:new Set(),_three:false,_cd:null,_over:-1,_done:false};
+ // you first, then rivals: every animal and every colour appears once
+ const myChar=CHARS.includes(o.char)?o.char:'Bear',mine=TEAMS[o.team]||TEAMS.find(t=>t.c===o.team)||(o.team>7?{name:'YOU',c:o.team}:TEAMS[0]);
+ const chars=shuffle(CHARS.filter(c=>c!==myChar)),teams=TEAMS.filter(t=>t!==mine);
+ const list=[makeActor({isMe:true,name:o.name||'You',char:myChar,team:mine.c,teamName:mine.name})];
+ for(let i=0;i<n;i++){const c=chars[i%chars.length],t=teams[i%teams.length];list.push(makeActor({name:G.chars?.[c]?.name||NAMES[c],char:c,team:t.c,teamName:t.name}))}
+ for(const a of list){a.gun=START;a.fun=newFun();a._m={dead:-1,wait:0,hand:null,handAt:0,pickAt:-1,picked:false,nemesis:null,hitBy:null,hitT:-99,koT:-99,chain:0,lost:0,wx:0,wz:0,card:null,brain:null}}
+ G.actors.length=0;G.actors.push(...list);G.me=list[0];
+ for(const a of list){place(a,true);revive(a,true)}
+ for(const a of list){
+  if(M.puppet)try{a.puppet=new M.puppet.Puppet(a)}catch(e){console.error('puppet '+a.char,e)}
+  if(!a.isMe&&M.bot)try{a.bot=new M.bot.Bot(a,mt.difficulty)}catch(e){console.error('bot',e)}}
+ if(mode==='rounds'){G.phase='countdown';mt._cd={t:-T.LEAD,n:4};for(const a of list){a._m.brain=a.bot;a.bot=new Hold(a)}}
+ // Practice stays in 'loading' until main.js has drawn the first picture, then plays at once
+ for(const a of list)bus.emit('spawn',{a,first:true})}
+
+/** Throws the match away: toys, shots, open cards. Safe to call at any time. */
+export function clearMatch(){
+ if(G.match?.draft||G.draft)bus.emit('drafted',{a:G.me,id:null});
+ for(const a of G.actors)try{a.puppet?.dispose?.()}catch(e){console.error('puppet dispose',e)}
+ G.actors.length=0;G.me=null;G.match=null;try{M.combat?.clearProjectiles?.()}catch(e){console.error('clearProjectiles',e)}}
+
+/** Play the same match again. */
+export const rematch=()=>bus.emit('play',G.playOpts||G.match?.opts||{mode:G.mode});
+
+// ---------------------------------------------------------------- every step
+export function stepMatch(dt){
+ const mt=G.match;if(!mt)return;
+ if(G.phase==='countdown')return countdown(mt,dt);
+ if(G.phase==='over')return ending(mt,dt);
+ if(G.phase!=='play')return;
+ mt.time+=dt;
+ const killY=G.level?.killY??-12;
+ for(const a of G.actors){
+  if(a.alive){track(a,dt);if(a.pos.y<killY||!Number.isFinite(a.pos.y))fall(a);continue}
+  down(a,dt);if(G.phase!=='play')return}}
+
+function countdown(mt,dt){const c=mt._cd;c.t+=dt;const n=3-Math.floor(c.t/T.BEAT);
+ if(c.t<0||n>=c.n)return;c.n=n;
+ if(n>0){bus.emit('countdown',{n});return}
+ for(const a of G.actors){a.bot=a._m.brain;a._m.brain=null;a.protect=T.PROTECT}
+ G.phase='play';mt._cd=null;bus.emit('countdown',{n:0})}
+
+/** One knocked-out toy: cards, then back in. Real waiting time is never more than the draft itself. */
+function down(a,dt){const m=a._m;m.dead+=dt;
+ if(!rounds()){a.respawn=Math.max(0,T.PRACTICE-m.dead);if(a.respawn<=0)respawn(a);return}
+ if(!m.hand&&!m.picked&&m.dead>=T.DRAFT_IN)deal(a);
+ if(m.hand){
+  if(a.isMe){const left=T.AUTO-(m.dead-m.handAt);a.respawn=left;if(G.match.draft)G.match.draft.left=left;if(left<=0)pickCard(a,taste(a,m.hand))}
+  else{a.respawn=Math.max(.1,T.RESPAWN-m.dead);if(m.dead>=m.pickAt)pickCard(a,taste(a,m.hand))}
+  return}
+ if(m.picked||m.dead>T.RESPAWN){a.respawn=Math.max(0,m.wait-m.dead);if(a.respawn<=0)respawn(a)}}
+
+function deal(a){const m=a._m;let hand=[];
+ a.weapon.def=WEAPONS[a.gun]||a.weapon.def;a.slots=[a.gun];          // cards are judged against the gun you come back with, not a borrowed one
+ try{hand=(M.stats?.drawHand?.(a)||[]).map(idOf).filter(Boolean)}catch(e){console.error('drawHand',e)}
+ if(!hand.length){m.picked=true;m.wait=T.RESPAWN;return}             // no deck: simply come back
+ m.hand=hand;m.handAt=m.dead;m.pickAt=m.dead+rand(.6,1.5);
+ if(a.isMe){G.match.draft={hand,left:T.AUTO};bus.emit('draft',{a,hand})}}
+const idOf=c=>typeof c==='string'?c:c?.id;
+
+/** Takes a card. During a draft it also starts the way back; at any other time (Practice playground) it works at once. */
+export function pickCard(a,cardId){
+ if(!a||!cardId||!G.match||G.phase==='over')return false;const m=a._m,id=idOf(cardId);
+ if(a.alive){addCard(a,id);tune(a,false);bus.emit('card',{a,id});return true}
+ if(!m.hand||!m.hand.includes(id))return false;
+ m.hand=null;m.picked=true;m.card=id;addCard(a,id);
+ m.wait=a.isMe?Math.max(T.SOONEST,m.dead+T.AFTER_PICK):Math.max(T.RESPAWN+rand(-.2,.4),m.dead+.3);
+ if(a.isMe){G.match.draft=null}
+ a.respawn=m.wait-m.dead;bus.emit('drafted',{a,id});return true}
+/** A gun card changes the gun you come back with; a power-up joins the stack. */
+const gunOf=id=>WEAPONS[id]?id:M.stats?.cardById?.(id)?.weapon||null;
+function addCard(a,id){const g=gunOf(id);if(g&&WEAPONS[g]){a.gun=g;if(a.alive)arm(a)}else a.cards.push(id)}
+
+/** Which card a bot takes: rarity first, then its own taste, then what fits its state. */
+export function taste(a,hand){const like=TASTE[a.char]||[],held=WEAPONS[a.gun]?.tier||0,low=a.maxHp<90;let best=hand[0],top=-1;
+ for(const id of hand){const c=M.stats?.cardById?.(id)||{},g=gunOf(id);let w=g?(((WEAPONS[g]?.tier||0)-held)*1.6+(held===0?2:.4)):({common:1.6,rare:2.6,epic:3.6}[c.rarity]||1.5);
+  if(like.includes(id))w+=2.4;if(low&&(id==='GlassCannon'||id==='Tiny'))w-=2.5;
+  if(id==='Giant'&&a.cards.includes('Tiny')||id==='Tiny'&&a.cards.includes('Giant'))w-=3;
+  if(id==='LuckyDraw'&&G.match?.target-a.kos<=2)w-=2;                // no time left to enjoy it
+  if(c.once&&a.cards.includes(id))w-=9;
+  w+=rand(1.8);if(w>top){top=w;best=id}}return best}
+
+// ---------------------------------------------------------------- coming back
+function respawn(a){const card=a._m.card;place(a,false);revive(a,false);a.protect=T.PROTECT;bus.emit('spawn',{a});if(card){a._m.card=null;bus.emit('card',{a,id:card})}}
+
+/** Recomputes stats and body size (stats.js). full = a new life: all health, fresh bubble and second winds. */
+function tune(a,full){try{const f=full?M.stats?.resetLife:M.stats?.refreshStats;if(f){f(a);return}}catch(e){console.error('stats',e)}
+ a.stats||={maxHp:100,scale:1};if(full)a.hp=a.maxHp}
+
+/** Hands out the guns: one in Rounds, the whole shelf in Practice. */
+function arm(a){let id=a.gun,slots;
+ if(!rounds()){const all=WEAPON_IDS.filter(w=>WEAPONS[w]);
+  if(a.isMe){const nine=PRACTICE.filter(w=>WEAPONS[w]);slots=[...nine,...all.filter(w=>!nine.includes(w))];id=a.gun=slots.includes(a.weapon.def?.id)?a.weapon.def.id:slots[0]}
+  else id=a.gun=pick(all)||START}
+ a.slots=slots?slots.slice():[id];const def=WEAPONS[id]||null;
+ try{M.combat?.giveWeapon?.(a,id)}catch(e){console.error('giveWeapon',e)}
+ if(slots&&a.slots.length<slots.length)a.slots=slots.slice();
+ if(a.weapon.def!==def&&def)Object.assign(a.weapon,{def,ammo:def.mag||1,reload:-1,cool:0,spin:0,fireT:0,equip:0,bloom:0,shots:0})}
+
+function revive(a,first){const m=a._m;
+ Object.assign(m,{dead:-1,wait:0,hand:null,picked:false,hitBy:null,hitT:-99,wall:0});
+ a.vel.set(0,0,0);a.onGround=true;a.groundNormal?.set(0,1,0);a.hitWall=null;a.crouch=a.sprint=false;a.slide.on=false;a.slide.t=0;a.wall.on=false;a.wall.t=0;a.dash.t=a.dash.cd=0;a.jumps=0;a.airTime=0;
+ a.shield.on=false;a.shield.t=a.shield.cd=0;a.melee.t=-1;a.melee.cd=0;for(const k in a.status)a.status[k]=k==='burnBy'?null:0;
+ a.streak=0;a.lastHitBy=null;a.respawn=0;a.ads=0;a.zoomFov=1;a.protect=first?0:T.PROTECT;for(const k in a.intent)a.intent[k]=typeof a.intent[k]==='number'?(k==='slot'?-1:0):false;
+ a.alive=true;arm(a);tune(a,true);if(a.weapon.def)a.weapon.ammo=Math.max(1,Math.round((a.stats.mag>=1?a.stats.mag:a.weapon.def.mag)||1));a.fuel=a.stats.jetpack||0}
+
+/** Picks a start: near the fight (about 18 m), never in an enemy's sight, never on top of someone, and turned to open space. */
+export function place(a,first){const S=G.level?.spawns?.length?G.level.spawns:[{x:0,y:1,z:0,yaw:0}],W=G.world;let best=S[0],top=-1e9;
+ for(const s of S){let near=60,seen=0;
+  for(const b of G.actors){if(b===a||!b.alive)continue;const d=Math.hypot(b.pos.x-s.x,b.pos.z-s.z,(b.pos.y-s.y)*1.5);near=Math.min(near,d);
+   if(d<60&&!first){v1.set(b.pos.x,b.pos.y+b.eye,b.pos.z);v2.set(s.x,s.y+1.1,s.z);if(sees(W,v1,v2))seen++}}
+  // at the start everybody spreads out; later, past 18 m more distance is only a longer walk
+  let w=(first?near:near<18?near:18-(near-18)*.4)+rand(3)-seen*(near<30?40:22);
+  if(near<2)w-=500;if(!first&&a._m?.spawn===s)w-=6;if(!first&&Math.hypot(a.pos.x-s.x,a.pos.z-s.z)<8)w-=8;
+  if(w>top){top=w;best=s}}
+ if(a._m)a._m.spawn=best;let y=best.y;try{const g=W?.ground?.(best.x,best.y+1,best.z);if(g!=null&&Math.abs(g-y)<2)y=g}catch{}
+ a.pos.set(best.x,y+.02,best.z);a.pitch=0;a.yaw=face(a,best.yaw||0)}
+const sees=(W,p,q)=>{try{return W?.los?!!W.los(p,q):false}catch{return false}};
+const free=(p,yaw,max)=>{try{v3.set(-Math.sin(yaw),0,-Math.cos(yaw));const h=G.world?.ray?.(p,v3,max);return h?h.dist:max}catch{return max}};
+/** The best way to look from here: far view first, then the map maker's own direction and the way to the nearest rival. */
+function face(a,yaw0){const p=v1.set(a.pos.x,a.pos.y+1.3,a.pos.z);let foe=null,fd=1e9;for(const b of G.actors)if(b!==a&&b.alive){const d=b.pos.distanceToSquared(a.pos);if(d<fd){fd=d;foe=b}}
+ const fy=foe?Math.atan2(-(foe.pos.x-a.pos.x),-(foe.pos.z-a.pos.z)):yaw0;let best=yaw0,top=-1e9;
+ for(let i=0;i<16;i++){const y=yaw0+i*TAU/16,open=Math.min(free(p,y,24),free(p,y+.22,24)+3,free(p,y-.22,24)+3),w=open+4*Math.cos(wrapPi(y-yaw0))+3*Math.cos(wrapPi(y-fy));if(w>top){top=w;best=y}}
+ return wrapPi(best)}
+
+// ---------------------------------------------------------------- knockouts and score
+function fall(a){const m=a._m,by=m.hitBy&&m.hitBy!==a&&G.time-m.hitT<T.CREDIT?m.hitBy:null;
+ if(!rounds()&&a.isMe){place(a,false);a.vel.set(0,0,0);a.airTime=0;a.protect=T.PROTECT;bus.emit('spawn',{a});return}
+ if(!Number.isFinite(a.pos.y))a.pos.set(0,0,0);
+ a.fun.falls++;a._m.fell=true;
+ if(M.combat?.kill)try{M.combat.kill(a,{a:by,kind:'fall'})}catch(e){console.error('kill',e)}
+ if(a._m.dead>=0)return;                                               // no combat module, or something saved it: count the fall here
+ a.hp=0;a.alive=false;bus.emit('ko',{a:by,v:a,def:by?.weapon?.def||null,pos:a.pos.clone(),dir:new Vector3(0,-1,0),head:false,melee:false,fall:true})}
+
+function onKo(e){const mt=G.match,v=e?.v,m=v?._m;if(!mt||!m||m.dead>=0)return;      // counted once, whatever is sent
+ const a=e.a&&e.a!==v?e.a:null;
+ if(v.isMe&&!rounds()){v.alive=true;v.hp=Math.max(1,v.hp);return}                   // Practice: you cannot be knocked out
+ v.alive=false;v.hp=0;m.dead=0;m.picked=false;m.hand=null;m.card=null;m.lost=v.streak;
+ v.respawn=rounds()?T.RESPAWN:T.PRACTICE;v.shield.on=false;v.slide.on=false;v.wall.on=false;v.ads=0;v.weapon.spin=0;v.weapon.reload=-1;
+ if(G.phase!=='play')return;
+ v.deaths++;v.streak=0;const fell=e.fall||m.fell;m.fell=false;if(!a){if(!fell)v.fun.own++;return}
+ a.kos++;a.streak++;tally(a,v,e,fell);
+ const am=a._m;am.chain=mt.time-am.koT<T.CHAIN?am.chain+1:1;am.koT=mt.time;m.nemesis=a;
+ if(am.chain>=2)bus.emit('streak',{a,n:am.chain});
+ if(rounds())score(mt,a,v,am)}
+
+function tally(a,v,e,fell){const f=a.fun,id=e.def?.id||a.weapon.def?.id,d=Math.hypot(a.pos.x-v.pos.x,a.pos.y-v.pos.y,a.pos.z-v.pos.z);
+ if(!fell)f.longest=Math.max(f.longest,d);if(e.melee||e.def?.cls==='melee')f.melee++;else if(id)f.guns[id]=1;
+ if(SILLY.has(id)&&!e.melee)f.silly++;if(e.kind==='explode'||e.kind==='blast'||e.def?.proj?.explode)f.blast++;if(e.head)f.heads++;
+ if(id&&!e.melee)f.koBy[id]=(f.koBy[id]||0)+1;f.best=Math.max(f.best,a.streak)}
+
+/** Lead, match point, the win, and one short line when the knockout meant something to you. */
+function score(mt,a,v,am){const left=mt.target-a.kos,old=mt.leader;
+ if(left<=0)return finish(a,v);
+ const lead=a!==old&&(!old||a.kos>old.kos);if(lead)mt.leader=a;
+ if(left===1&&!mt._called.has(a.id)){mt._called.add(a.id);mt.point=a;bus.emit('matchpoint',{a});am.nemesis=am.nemesis===v?null:am.nemesis;return}
+ if(left<=3&&left>1&&!mt._three&&!mt._called.size&&mt.target>5){mt._three=true;bus.emit('notice',{text:a.isMe?`You need ${left} more`:`${a.name} needs ${left} more`,sub:'',color:a.team});return}
+ if(lead&&old&&a.kos>1){bus.emit('lead',{a});return}
+ if(a.isMe&&am.nemesis===v){am.nemesis=null;bus.emit('notice',{text:'Payback!',sub:`${v.name} had it coming`,color:a.team})}
+ else if(a.isMe&&v._m.lost>=4)bus.emit('notice',{text:'Party over',sub:`${v.name} had ${v._m.lost} in a row`,color:v.team});
+ else if(v.isMe&&v._m.lost>=4)bus.emit('notice',{text:'Streak over',sub:`${a.name} ended your ${v._m.lost} in a row`,color:a.team});
+ else if(a.streak===5||a.streak===10)bus.emit('notice',{text:a.isMe?`${a.streak} in a row!`:`${a.name} is on a roll`,sub:a.isMe?'Nobody can stop you':`${a.streak} in a row. Somebody stop that`,color:a.team})}
+
+// ---------------------------------------------------------------- the end
+function finish(a,v){const mt=G.match;if(!mt||G.phase==='over')return;
+ mt.winner=mt.leader=a;mt.point=null;G.phase='over';mt._over=0;
+ if(mt.draft||G.me?._m.hand){mt.draft=null;bus.emit('drafted',{a:G.me,id:null})}
+ for(const b of G.actors){b._m.hand=null;b.respawn=0}
+ bus.emit('finalko',{a,v})}
+/** Ends the match now; whoever leads wins. */
+export function endMatch(){const mt=G.match;if(!mt||mt._done||G.phase==='over')return;if(mt._cd)for(const a of G.actors){a.bot=a._m.brain}mt._cd=null;finish(table()[0]?.a||G.me,null)}
+
+function ending(mt,dt){if(mt._done)return;mt._over+=Math.min(.1,dt/Math.max(.02,G.slow||1));      // real seconds: the slow motion must not stretch the wait
+ if(mt._over<T.END_WAIT)return;mt._done=true;
+ try{M.combat?.clearProjectiles?.()}catch{}
+ const tab=table(),aw=mt.awards=awards(tab);
+ try{podium(tab)}catch(e){console.error('podium',e)}
+ for(const r of tab)r.awards=aw.filter(w=>w.a===r.a);
+ bus.emit('matchend',{winner:mt.winner,table:tab,awards:aw,time:mt.time,podium:mt.podium})}
+
+/** The best three stand side by side on an open spot and celebrate; nobody can shoot any more. */
+function podium(tab){const w=tab[0].a,spots=[];if(w.alive&&w.onGround)spots.push({x:w.pos.x,y:w.pos.y,z:w.pos.z,yaw:w.yaw,home:3});
+ for(const s of G.level?.spawns||[])spots.push(s);if(!spots.length)spots.push({x:0,y:0,z:0,yaw:0});
+ let best=null;for(const s of spots){v1.set(s.x,s.y+1.2,s.z);let sum=s.home||0,front=0,yaw=s.yaw||0;for(let i=0;i<16;i++){const y=i*TAU/16,d=free(v1,y,9);sum+=Math.min(d,5);const f=Math.min(d,free(v1,y+.3,9),free(v1,y-.3,9));if(f>front){front=f;yaw=y}}
+  let flat=1;for(const k of[-1.5,1.5]){const g=floorAt(s.x+Math.cos(yaw)*k,s.y,s.z-Math.sin(yaw)*k);if(g==null)flat=0}
+  const q=sum+front*3+flat*25;if(!best||q>best.q)best={q,yaw,x:s.x,y:s.y,z:s.z}}
+ const {x,y,z,yaw}=best,R=[Math.cos(yaw),-Math.sin(yaw)],F=[-Math.sin(yaw),-Math.cos(yaw)],top=tab.slice(0,3).map(r=>r.a);
+ for(const b of G.actors){const i=top.indexOf(b);
+  if(i>=0){const side=[0,1.45,-1.45][i],back=i?-.35:.25,px=x+R[0]*side+F[0]*back,pz=z+R[1]*side+F[1]*back;if(!b.alive){revive(b,true);bus.emit('spawn',{a:b,podium:true})}
+   b.pos.set(px,(floorAt(px,y,pz)??y)+.02,pz);b.yaw=yaw;b.pitch=0}
+  else if(b.alive&&Math.hypot(b.pos.x-x,b.pos.z-z)<6)scoot(b,x,z);
+  b.vel.set(0,0,0);b.shield.on=false;b.ads=0;b.protect=0;b.weapon.spin=0;b.bot=new Cheer(b,i<0?9:i,b.yaw)}
+ G.match.podium={pos:new Vector3(x,y,z),yaw}}
+const floorAt=(x,y,z)=>{try{const g=G.world?.ground?G.world.ground(x,y+1,z):y;return g!=null&&Math.abs(g-y)<.5?g:null}catch{return null}};
+/** Moves a bystander out of the photo, to the free start farthest from it. */
+function scoot(b,x,z){let top=0,t=null;for(const s of G.level?.spawns||[]){const d=Math.hypot(s.x-x,s.z-z);if(d>top&&!G.actors.some(o=>o!==b&&Math.hypot(o.pos.x-s.x,o.pos.z-s.z)<1.2)){top=d;t=s}}if(t)b.pos.set(t.x,t.y+.02,t.z)}
+
+const still=i=>{for(const k in i)i[k]=typeof i[k]==='number'?(k==='slot'?-1:0):false};
+/** Before FIGHT: nobody walks or shoots; rivals hop on the spot because they cannot wait. It drives you too, but leaves your view alone. */
+class Hold{constructor(a){this.a=a;this.t=rand(.4,2.4)} think(dt){const i=this.a.intent;still(i);this.t-=dt;if(!this.a.isMe&&this.t<0){i.jump=true;this.t=rand(.9,2.2)}}}
+/** After the match: the winner jumps for joy, second place hops politely, the rest sulk. */
+class Cheer{constructor(a,rank,yaw){this.a=a;this.r=rank;this.yaw=yaw;this.t=rank?rand(.5,1.2):.15;this.n=0}
+ think(dt){const {a,r}=this,i=a.intent;still(i);this.t-=dt;
+  if(r===0){a.yaw=this.yaw+Math.sin(this.n*Math.PI/2)*.35;a.pitch=.12;if(this.t<0&&a.onGround){i.jump=i.jumpHeld=true;this.n++;this.t=this.n%4?.95:1.7}else if(this.n%4===0&&!a.onGround&&a.vel.y<1&&!this.dbl){i.jump=true;this.dbl=1}if(a.onGround)this.dbl=0}
+  else if(r===1){a.yaw=this.yaw-.22;if(this.t<0&&a.onGround){i.jump=true;this.t=rand(1.6,2.4)}}
+  else if(r===2){a.yaw=this.yaw+.22;i.crouch=this.t<.35;if(this.t<0)this.t=rand(1.1,1.8)}
+  else{a.pitch=-.35;i.crouch=true}}}
+
+// ---------------------------------------------------------------- table and awards
+/** Standings, best first: {a,id,name,char,team,teamName,isMe,rank,kos,deaths,cards,gun,fav,best,fun}. */
+export function table(){return G.actors.slice().sort((p,q)=>q.kos-p.kos||(q===G.match?.winner)-(p===G.match?.winner)||p.deaths-q.deaths||(q.fun?.dealt||0)-(p.fun?.dealt||0)).map((a,i)=>({a,id:a.id,name:a.name,char:a.char,team:a.team,teamName:a.teamName,isMe:a.isMe,rank:i+1,kos:a.kos,deaths:a.deaths,cards:a.cards.slice(),gun:a.gun,fav:fav(a),best:a.fun?.best||0,fun:a.fun}))}
+const fav=a=>{const f=a.fun||{};let id=null,top=0;for(const k in f.dmgBy){const w=f.dmgBy[k]+(f.koBy[k]||0)*60;if(w>top){top=w;id=k}}return id||a.gun||null};
+const s1=(n,w)=>`${n} ${w}${n===1?'':'s'}`,m0=n=>Math.round(n),times=n=>(n=m0(n))===1?'once':n===2?'twice':n+' times';
+// [id, title, lowest value that counts, value, line]. The value over its lowest decides which awards are the most special in this match.
+const AWARDS=[
+ ['sniper','Eagle eye',18,f=>f.longest,n=>`Knocked someone out from ${m0(n)} m away`],
+ ['clown','Clown',2,f=>f.silly,n=>`${n} knockouts with the silliest guns`],
+ ['melee','Too close',2,f=>f.melee,n=>`${n} knockouts at hugging distance`],
+ ['streak','On a roll',4,f=>f.best,n=>`${n} in a row without going down`],
+ ['boom','Kaboom',3,f=>f.blast,n=>`${n} explosive knockouts. Neighbours complained`],
+ ['guns','Gun hoarder',3,f=>Object.keys(f.guns).length,n=>`Knockouts with ${n} different guns`],
+ ['heads','Headhunter',3,f=>f.heads,n=>`${n} knockouts right between the ears`],
+ ['wall','Wallflower',12,f=>f.wallrun,n=>`Ran ${m0(n)} m along one wall. Floors are for losers`],
+ ['air','Frequent flyer',2.4,f=>f.air,n=>`${n.toFixed(1)} s in the air in one go`],
+ ['bounce','Pinball wizard',40,f=>f.bounces,n=>`${n} bounces, some of them on purpose`],
+ ['jumps','Kangaroo',40,f=>f.jumps,n=>`${n} jumps. Has never met a floor it liked`],
+ ['pads','Trampoline kid',4,f=>f.pads,n=>`${s1(n,'ride')} on the jump pads`],
+ ['aim','Spray and pray',1,f=>f.shots>=60&&f.hits/f.shots<.085?.085/Math.max(.02,f.hits/f.shots):0,(n,f)=>`Hit ${m0(100*f.hits/f.shots)}% of ${f.shots} shots. The wall is very dead`],
+ ['sharp','Sharp shooter',1,f=>f.shots>=25&&f.hits/f.shots>.3?f.hits/f.shots/.3:0,(n,f)=>`Hit with ${m0(100*Math.min(1,f.hits/f.shots))}% of all shots`],
+ ['block','Brick wall',5,f=>f.blocks,n=>`${n} hits stopped cold`],
+ ['own','Own goal',1,f=>f.own*1.3,n=>`Blew up their own bottom ${times(n/1.3)}`],
+ ['fall','Gravity tester',1,f=>f.falls*1.2,n=>`Fell off the map ${times(n/1.2)}. It still works`],
+ ['sponge','Bullet sponge',700,f=>f.taken,n=>`Soaked up ${m0(n)} damage`],
+ ['bag','Punching bag',6,(f,a)=>a.deaths,n=>`Knocked out ${n} times. Brave`],
+ ['cat','Nine lives',1,(f,a,mt)=>a.kos>0&&a.deaths<=mt.time/60?1.4+(a.deaths?0:1.5):0,(n,f,a)=>a.deaths?`Went down only ${times(a.deaths)}`:'Never went down'],
+ ['snack','Here for the snacks',1,(f,a)=>a.kos===0?1.5:0,()=>'Zero knockouts, lovely company']];
+/** Up to four awards: the most unusual feats of this match, spread over different toys. */
+export function awards(tab=table()){const mt=G.match||{time:0},c=[];
+ for(const [id,title,min,val,line] of AWARDS){let who=null,top=0;for(const r of tab){const n=val(r.fun||newFun(),r.a,mt)||0;if(n>=min&&n>top){top=n;who=r}}
+  if(who)c.push({id,title,blurb:line(top,who.fun,who.a),a:who.a,name:who.name,char:who.char,team:who.team,isMe:who.isMe,w:Math.min(3,top/min)*rand(.85,1.15)+(who.isMe?.4:0)})}
+ c.sort((p,q)=>q.w-p.w);const out=[],seen=new Set();for(let pass=0;pass<2;pass++)for(const w of c)if(out.length<4&&!out.includes(w)&&(pass||!seen.has(w.a))){out.push(w);seen.add(w.a)}
+ return out}
+
+/** Longest wall run and longest flight, measured while they happen. */
+function track(a,dt){const f=a.fun,m=a._m;
+ if(a.wall.on){if(m.wall)m.wall+=Math.hypot(a.pos.x-m.wx,a.pos.z-m.wz);else m.wall=.001;m.wx=a.pos.x;m.wz=a.pos.z;if(m.wall>f.wallrun)f.wallrun=m.wall}else m.wall=0;
+ m.air=a.onGround||a.wall.on?0:(m.air||0)+dt;if(m.air>f.air)f.air=m.air}
+const shuffle=l=>{for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
+
+const on=(n,f)=>bus.on(n,e=>{if(G.match&&G.phase==='play'&&e)f(e)}),count=(n,k)=>on(n,e=>{if(e.a?.fun)e.a.fun[k]++});
+bus.on('ko',onKo);
+on('hit',e=>{const {a,v}=e,d=e.dmg||0;if(v?._m&&a&&a!==v){v._m.hitBy=a;v._m.hitT=G.time}if(v?.fun)v.fun.taken+=d;
+ if(a?.fun&&a!==v){a.fun.dealt+=d;const id=e.def?.id;if(id&&!e.melee)a.fun.dmgBy[id]=(a.fun.dmgBy[id]||0)+d;if(!e.melee&&(!e.kind||e.kind==='shot'||e.kind==='bullet'||e.kind==='direct'))a.fun.hits+=1/Math.max(1,e.def?.pellets||1)}});
+count('shot','shots');count('jump','jumps');count('pad','pads');count('dash','dashes');count('block','blocks');
+on('bounce',e=>{const a=e.a||e.owner;if(a?.fun)a.fun.bounces++});

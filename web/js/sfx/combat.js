@@ -1,0 +1,210 @@
+// Combat sounds: shots, hit confirms, knockouts, blasts, impacts by material, reloads, blades, shields, pain and heartbeat.
+// It has its own small mixer inside the sfx bus: world, own (your gun), conf (your hits) and me (your body). Every confirmed hit
+// carves a hole at 1 to 4 kHz in world and own for a moment, so the hit tick cuts through any noise without being louder than it.
+import {bus,clamp,lerp,rand} from '../util.js';
+import {Voice,actx,defSound,duck} from '../audio.js';
+import {G} from '../game/state.js';
+const now=()=>actx()?.currentTime??0;
+// ---------------------------------------------------------------- mixer
+let mx=null;
+/** Generated room: a few hard slaps off walls, then a dark tail. Gives blasts and big guns a place to happen in. */
+function room(c){const n=c.sampleRate*1.3|0,b=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let y=0;
+  for(let i=0;i<n;i++){const t=i/c.sampleRate,k=.55*Math.exp(-t*3)+.02;y+=(Math.random()*2-1-y)*k;d[i]=y*Math.exp(-t*5.2)*Math.min(1,t*40)*.5}
+  for(const[t,g]of[[.023,.5],[.041,-.38],[.067,.3],[.098,-.2],[.15,.14]]){const i=(t+ch*.006)*c.sampleRate|0;for(let k=0;k<24;k++)d[i+k]+=g*(1-k/24)*.5}}return b}
+function mix(){const c=actx();if(!c)return null;if(mx)return mx;
+ const root=new Voice('sfx',null,1).g;root.disconnect=()=>{};                     // a voice that is never unplugged: our door to the sfx bus
+ const gain=(to,v=1)=>{const g=c.createGain();g.gain.value=v;g.connect(to);return g},eq=(to,type,f,q=1)=>{const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.connect(to);return b};
+ mx={c};mx.conf=gain(root,1);mx.me=gain(root,1);
+ mx.ownD=gain(root,.8);mx.ownE=eq(mx.ownD,'peaking',2100,.7);mx.own=gain(mx.ownE);
+ mx.worldD=gain(root,.8);mx.worldE=eq(mx.worldD,'peaking',2100,.7);mx.worldL=eq(mx.worldE,'lowpass',18000,.5);mx.world=gain(mx.worldL);
+ const v=c.createConvolver();v.buffer=room(c);v.connect(mx.worldE);mx.rev=gain(v,.9);return mx}
+/** Pull a parameter to v at once, then let it drift back to base after hold seconds. */
+function dip(p,v,base,hold,back){const n=mx.c.currentTime;p.cancelScheduledValues(n);p.setTargetAtTime(v,n,.004);p.setTargetAtTime(base,n+hold,back)}
+const carve=(k=1)=>{dip(mx.ownE.gain,-9*k,0,.05,.05);dip(mx.worldE.gain,-13*k,0,.07,.07);dip(mx.worldD.gain,lerp(.8,.5,k),.8,.06,.08);dip(mx.ownD.gain,lerp(.8,.62,k),.8,.04,.05)};
+let boomT=-9;
+const shock=(k)=>{dip(mx.ownD.gain,.8-.5*k,.8,.1+.12*k,.12);dip(mx.worldL.frequency,lerp(9000,900,k),muffled?4200:18000,.12+.35*k,.25)};   // a close blast dulls the world for a moment
+let muffled=false;
+// Where a sound is, seen from the camera: distance, side (-1..1) and how much it is behind you.
+function ear(p){const m=G.camera?.matrixWorld?.elements;if(!m)return{d:0,side:0,back:0};const x=p.x-m[12],y=p.y-m[13],z=p.z-m[14],d=Math.hypot(x,y,z)||1e-4;return{d,side:(x*m[0]+y*m[1]+z*m[2])/d,back:clamp((x*m[8]+y*m[9]+z*m[10])/d,0,1)}}
+let live=0;
+/** One sound of ours. It can do everything a Voice can, plus: p = pitch factor for all layers, layers = how many it may use (far away needs fewer). */
+class CVoice extends Voice{
+ static make(b,o){const c=mx.c,v=Object.create(CVoice.prototype);v.t=c.currentTime+(o.delay||0);v.p=(o.p||1)*(G.phase==='over'?lerp(.62,1,clamp(G.slow,0,1)):1);v.left=o.layers||99;v.far=0;v.g=c.createGain();let g=o.vol??1,n=v.g;
+  if(o.pos){const e=ear(o.pos),far=clamp(e.d/55,0,1);v.far=far;g*=1/(1+e.d*(o.fall||.11))*(1-far*.55);const lp=c.createBiquadFilter(),pan=c.createStereoPanner();lp.type='lowpass';lp.frequency.value=(17000*(1-far)**2+650)*(1-e.back*.6);
+   pan.pan.value=clamp(e.side*(e.d<1.2?e.d/1.2:1),-1,1)*.85;n.connect(lp);lp.connect(pan);n=pan}
+  v.g.gain.value=g;n.connect(mx[b]);let s=null;if(o.send){s=c.createGain();s.gain.value=o.send;n.connect(s);s.connect(mx.rev)}
+  live++;setTimeout(()=>{live--;n.disconnect();s?.disconnect()},(o.life||1)*1000+(o.delay||0)*1000);return v}
+ tone(o={}){return this.left-->0?super.tone({...o,f:(o.f||440)*this.p,f2:o.f2&&o.f2*this.p}):this}
+ noise(o={}){return this.left-->0?super.noise({...o,f:(o.f||1200)*this.p,f2:o.f2&&o.f2*this.p}):this}
+  /** o.fade = seconds until the recording has died away (raw files stop dead, which sounds cut off). */
+ sample(n,o={}){if(this.left--<=0)return this;const g=this.g;if(o.fade){const e=mx.c.createGain(),s=this.t+(o.delay||0);e.gain.setValueAtTime(1,s);e.gain.setTargetAtTime(0,s+o.fade*.12,o.fade*.24);e.connect(g);this.g=e}super.sample(n,{...o,rate:(o.rate||1)*this.p});this.g=g;return this}}
+const gaps={};
+/** Play fn on a mixer channel. o:{pos,vol,p,send,layers,life,delay,arg,gap:[key,seconds],must}. Crowded? Everything without must is dropped first. */
+function go(b,fn,o={}){if(!mix()||(!o.must&&live>46))return null;if(o.gap){const t=now();if(t-(gaps[o.gap[0]]??-9)<o.gap[1])return null;gaps[o.gap[0]]=t}
+ try{const v=CVoice.make(b,o);fn(v,o.arg||{});return v}catch(e){console.warn('combat sound',e);return null}}
+const hush=v=>{if(v)v.g.gain.setTargetAtTime(0,mx.c.currentTime,.02)};
+// ---------------------------------------------------------------- the sounds
+const PENTA=[0,2,4,7,9,12,14,16,19,21,24],HEAVY={pistol:.45,smg:.4,rifle:.65,sniper:.9,shotgun:.95,heavy:1.15,staff:.6,melee:.6,thrown:.25};
+const S={
+ /** Your hit: a mallet on hard wood, tuned. n 0..10 = note, head = bell on top, k = weight. */
+ hit(v,{n=3,head,k=.5}={}){const f=940*2**(PENTA[clamp(Math.round(n),0,10)]/12);
+  v.noise({type:'highpass',f:5600,t:.016,g:.55}).tone({f,f2:f*.97,t:.085,g:.62}).tone({f:f*2.76,t:.03,g:.26}).tone({type:'triangle',f:360,f2:190,t:.055,g:.3+.35*k});
+  if(head)v.noise({type:'highpass',f:7600,t:.035,g:.4}).tone({f:f*2,t:.3,g:.3}).tone({f:f*3.01,t:.2,g:.2}).tone({f:f*4.23,t:.11,g:.12})},
+ /** Knockout confirm: the same mallet twice, up a fifth. You know you got them without looking. */
+ kill(v,{head}={}){S.hit(v,{n:5,head,k:1});const f=1410;v.tone({f:f*1.5,t:.24,g:.5,delay:.06}).tone({f:f*3,t:.16,g:.18,delay:.06}).tone({f:f*4.14,t:.07,g:.12,delay:.06}).noise({type:'highpass',f:5600,t:.014,g:.35,delay:.06})},
+ /** A plush toy bursts: cork pop, body thud, stuffing puff, one squeak, buttons skipping over the floor. */
+ ko(v,{big=1}={}){v.thump(1*big,125,.3).noise({f:1500,f2:500,t:.045,g:.7}).tone({f:240,f2:1050,t:.055,g:.75,delay:.02}).noise({type:'lowpass',f:2400,f2:220,t:.34,g:.5,delay:.03,a:.012})
+   .tone({type:'triangle',f:1180,f2:640,t:.15,g:.13,delay:.085,a:.015,fm:{f:31,d:70}}).sample('thump',{g:.5,rate:.8});
+  let d=.24;for(let i=0;i<4;i++){v.tone({f:rand(1700,2500),t:.025,g:.1-.018*i,delay:d});d+=.13-.024*i+rand(.02)}},
+ /** r = blast radius in metres, near 0..1. Crack, fireball, sub drop, ringing tail, rubble. */
+ boom(v,{r=3,near=1,el}={}){const s=clamp(r/4,.4,1.9),t=.3+.28*s,q=1/Math.sqrt(s);
+  if(near>.35)v.noise({type:'highpass',f:2400,t:.028,g:.8*near});
+  v.tone({f:150*q,f2:27,t:t+.12,g:1.05,drive:.2}).noise({type:'lowpass',f:3600*q,f2:95,t:t+.1,g:1,a:.002}).noise({f:420*q,f2:120,q:.6,t:t*.7,g:.7,delay:.015}).sample(s>1.1?'mod_boom':'boom',{g:.6,rate:1.15*q,fade:.4+.42*s});
+  if(s>.7)v.tone({f:233*q,t:.6+s*.45,g:.05*s,delay:.05,a:.05}).tone({f:347*q,t:.5+s*.4,g:.035*s,delay:.05,a:.05}).tone({f:561*q,t:.4+s*.25,g:.02*s,delay:.04,a:.05});
+  if(near>.3)for(let i=0,n=2+s*3|0;i<n;i++)v.noise({f:rand(900,2600),q:3,t:rand(.02,.05),g:rand(.08,.2),delay:t*.6+rand(.1,.55)*s});
+  if(el==='frost')v.sample('glass',{g:.7,rate:.8}).tone({f:2900,f2:2100,t:.35,g:.1,delay:.03}).sample('glass',{g:.45,rate:1.3,delay:.09});
+  if(el==='fire')v.noise({type:'lowpass',f:900,f2:240,t:.75,g:.5,delay:.08,a:.12});
+  if(el==='void')v.tone({f:52,f2:240,t:.13,g:.5}).tone({f:420,f2:60,t:.5,g:.3,delay:.1,fm:{f:17,d:40}});
+  if(el==='goo')v.tone({f:170,f2:620,t:.09,g:.45,delay:.04}).tone({f:240,f2:760,t:.07,g:.3,delay:.13})},
+ /** mat from surfaceAt(); k 0..1 = how hard. */
+ impact(v,{mat='stone',k=.5}={}){const g=.45+.55*k;(IMPACT[KIND[mat]||'stone'])(v,g,rand(.9,1.1));if(k>.55)v.thump(.5*k,150,.09)},
+ /** Somebody hits you: a padded blow you feel, a dry slap that tells the side. */
+ hurt(v,{dmg=20}={}){const k=clamp(dmg/55,.2,1);v.thump(.65+.5*k,lerp(130,88,k),.14+.12*k).noise({f:1500,f2:420,q:.7,t:.06+.05*k,g:.5+.3*k}).tone({type:'triangle',f:300,f2:110,t:.1,g:.4,drive:.2}).sample('thump',{g:.5});if(k>.55)v.sample('hurt',{g:.3*k,rate:1.1,lp:2600})},
+ /** You are knocked out: the air goes out of the toy. */
+ death(v){v.thump(1.1,100,.5).noise({type:'lowpass',f:3000,f2:120,t:.8,g:.5,a:.01}).tone({type:'triangle',f:520,f2:88,t:.75,g:.3,delay:.04,fm:{f:9,d:26}}).tone({f:240,f2:980,t:.06,g:.45}).thump(.7,70,.25,.52)},
+ heart(v,{k=1}={}){v.tone({f:74,f2:44,t:.15,g:.95*k,drive:.25,lp:420}).tone({f:62,f2:38,t:.17,g:.7*k,drive:.25,lp:360,delay:.17})},
+ whoosh(v,{t=1,w=.6}={}){const n=clamp(Math.round(t*2.6),2,5);v.noise({f:900,f2:2600/(.6+w),q:1.1,t:.12,g:.3,a:.03}).tone({type:'triangle',f:210,f2:330,t:.05,g:.16});     // flick up, then one flutter per turn in the air
+  for(let i=0;i<n;i++){const d=t*(.14+.68*i/n);v.noise({f:lerp(620,420,w)*(1+.12*Math.sin(i/n*3.1)),f2:lerp(1500,900,w),q:2,t:.11+.04*w,g:.15+.05*Math.sin(i/n*3.1),delay:d,a:.05})}},
+ /** The gun lands back in the hand. w = weight. */
+ catch(v,{w=.6}={}){v.thump(.45+.45*w,lerp(210,105,w),.1+.07*w).noise({f:lerp(2600,1500,w),q:1.2,t:.03,g:.55}).sample('reload',{g:.9,rate:1.15-.3*w}).tone({type:'square',f:lerp(520,260,w),f2:lerp(300,150,w),t:.028,g:.2,lp:2400})
+  .noise({f:lerp(3600,2300,w),q:2.5,t:.022,g:.42,delay:.055}).tone({type:'triangle',f:lerp(980,560,w),t:.04,g:.16,delay:.055})},
+ dry(v){v.noise({f:3200,q:3,t:.012,g:.55}).tone({type:'square',f:640,f2:420,t:.018,g:.16,lp:2600}).noise({f:1900,q:4,t:.016,g:.3,delay:.045}).tone({f:1650,f2:1500,t:.06,g:.05,delay:.045})},
+ equip(v,{cls='pistol',w=.6}={}){if(cls==='staff')return v.noise({f:700,f2:2200,t:.16,g:.28,a:.05}).tone({f:392,t:.3,g:.14,delay:.05,a:.03}).tone({f:588,t:.34,g:.12,delay:.1,a:.03}).tone({f:988,t:.3,g:.06,delay:.15,a:.03}).thump(.4,140,.1,.05);
+  if(cls==='melee')return v.noise({f:1600,f2:5200,q:1.6,t:.16,g:.3,a:.05}).tone({f:1980,f2:2060,t:.34,g:.07,delay:.09}).tone({f:3170,t:.22,g:.04,delay:.09}).thump(.5,130,.1,.07);
+  if(cls==='thrown')return v.noise({f:1300,f2:2600,t:.07,g:.25,a:.02}).tone({f:2400,t:.06,g:.08,delay:.05});
+  v.noise({f:520,f2:1500,t:.1,g:.26,a:.035}).thump(.35+.4*w,lerp(190,110,w),.1,.07).noise({f:lerp(3000,1700,w),q:2,t:.026,g:.5,delay:.075}).tone({type:'square',f:lerp(560,300,w),f2:lerp(340,180,w),t:.026,g:.16,lp:2400,delay:.075})},
+ swing(v,{w=.4,style}={}){const t=lerp(.13,.26,w);v.noise({f:lerp(1100,420,w),f2:lerp(3200,1300,w),q:1.3,t,g:.5,a:t*.45}).noise({type:'highpass',f:4200,t:t*.8,g:.1,a:t*.4});if(style==='slam')v.tone({f:90,f2:150,t:.2,g:.3,a:.09});else v.sample('swing',{g:3.2,rate:1.1-.3*w})},
+ thwack(v,{w=.4,head}={}){v.thump(.8+.3*w,lerp(170,105,w),.13+.1*w).noise({f:lerp(2300,1200,w),f2:500,q:.8,t:.05,g:.8}).noise({type:'lowpass',f:900,f2:200,t:.12,g:.4,delay:.012}).sample('thump',{g:.7,rate:1.1-.3*w});if(w<.7)v.sample('slash',{g:.22,rate:1.25});if(head)v.tone({f:1300,t:.12,g:.2})},
+ shieldUp(v){v.thump(.5,150,.13).tone({type:'triangle',f:210,f2:640,t:.17,g:.34,a:.02}).tone({f:420,f2:1280,t:.19,g:.17,a:.03}).noise({f:1300,f2:5200,q:1.2,t:.17,g:.2,a:.06}).tone({f:1280,t:.3,g:.08,delay:.16})},
+ shieldDown(v){v.tone({type:'triangle',f:600,f2:190,t:.16,g:.2,a:.01}).noise({f:3600,f2:800,t:.13,g:.13,a:.02})},
+ /** A shot rings off the shield like a big glass bell. n climbs with every block in a row. */
+ block(v,{n=0,k=.5}={}){const f=587*2**(PENTA[Math.min(n,8)]/12);v.noise({type:'highpass',f:4200,t:.02,g:.6}).sample('block',{g:.55}).thump(.45+.4*k,165,.12).tone({f,t:.55,g:.34}).tone({f:f*2.01,t:.42,g:.22}).tone({f:f*2.98,t:.26,g:.15}).tone({f:f*5.1,t:.1,g:.1})},
+ /** A raised blade or a parry: steel on steel. */
+ clang(v,{k=.5}={}){v.noise({type:'highpass',f:3600,t:.025,g:.6}).thump(.4+.3*k,190,.09).tone({f:731,t:.2,g:.26}).tone({f:1187,t:.26,g:.24}).tone({f:1949,t:.22,g:.16}).tone({f:3307,t:.12,g:.1}).tone({type:'square',f:365,f2:300,t:.03,g:.16,lp:2200})},
+ /** Fresh from the capsule and untouchable: a dull rubber knock that says "that did nothing". */
+ dud(v){v.tone({f:260,f2:165,t:.07,g:.5}).noise({type:'lowpass',f:700,t:.03,g:.45})},
+ /** Shield shockwave: air, not fire. */
+ wave(v){v.tone({f:62,f2:190,t:.07,g:.5}).thump(1,120,.32,.05).noise({f:420,f2:1900,q:.8,t:.26,g:.5,delay:.03,a:.03}).tone({type:'triangle',f:330,f2:150,t:.28,g:.2,delay:.04})},
+ /** Extra body under an overcharged or empowered shot. */
+ charged(v){v.tone({type:'sawtooth',f:190,f2:48,t:.24,g:.4,drive:.3,lp:1500}).tone({f:1480,f2:740,t:.2,g:.14}).thump(.6,95,.24)},
+ /** The last knockout of a match, in slow motion: the floor drops away. */
+ final(v){v.thump(1.1,92,.55).tone({f:58,f2:24,t:1.5,g:.8,drive:.2,delay:.05,a:.03}).noise({type:'lowpass',f:2600,f2:70,t:1.3,g:.55,a:.004}).noise({f:300,f2:1600,q:1.6,t:.9,g:.14,delay:.35,a:.7})},
+ shatter(v,{k=1}={}){v.noise({type:'highpass',f:3000,t:.05,g:.6*k}).thump(.6*k,170,.13).sample('glass',{g:.9*k,rate:.85}).sample('glass',{g:.6*k,rate:1.15,delay:.045});let d=.06;for(let i=0;i<7;i++){v.tone({f:rand(2000,4600),t:rand(.04,.11),g:.13*k*(1-i/9),delay:d});d+=rand(.025,.075)}},
+ bubble(v){v.tone({f:380,f2:1500,t:.05,g:.6}).noise({f:2600,t:.02,g:.4}).tone({f:1500,f2:1900,t:.13,g:.14,delay:.035}).noise({type:'lowpass',f:1600,f2:500,t:.12,g:.2,delay:.02})},
+ ignite(v){v.noise({type:'lowpass',f:380,f2:2400,t:.2,g:.6,a:.07}).noise({f:900,f2:380,t:.4,g:.3,delay:.13,a:.05}).thump(.4,110,.16,.04)},
+ sizzle(v){v.noise({f:rand(1500,2200),f2:900,q:.7,t:.13,g:.26,a:.015});for(let i=0;i<3;i++)v.noise({f:rand(1800,3800),q:4,t:.008,g:.32,delay:rand(.13)})},
+ poison(v){v.tone({f:rand(190,260),f2:rand(480,640),t:.07,g:.26}).tone({f:rand(260,340),f2:rand(640,820),t:.05,g:.16,delay:rand(.06,.11)})},
+ /** Ice creeps over a body: crackle that speeds up, then sets. */
+ freeze(v){let d=0;for(let i=0;i<8;i++){v.noise({f:rand(2400,4800),q:5,t:.012,g:.22+.03*i,delay:d}).tone({f:rand(1900,3400),t:.03,g:.05,delay:d});d+=.05*.84**i}v.tone({f:2350,f2:2500,t:.4,g:.1,delay:d,a:.01}).tone({f:1175,t:.3,g:.12,delay:d}).sample('glass',{g:.35,rate:1.4,delay:d}).thump(.35,190,.1,d)},
+ whizz(v){v.noise({f:2600,f2:700,q:3.5,t:.14,g:.8,a:.03}).tone({type:'triangle',f:1500,f2:620,t:.12,g:.1,a:.03})},
+ bounce(v,{k=.5}={}){const f=rand(230,290)*(1.3-.4*k);v.tone({f:f*.8,f2:f*1.7,t:.09,g:.5}).noise({type:'lowpass',f:1500,t:.022,g:.5}).thump(.25+.3*k,170,.08)}};
+const KIND={stone:'stone',brick:'stone',concrete:'stone',cobble:'stone',asphalt:'stone',plaster:'chalk',marble:'tile',tiles:'tile',rooftile:'tile',planks:'wood',woodboard:'wood',wood:'wood',metalpanel:'metal',grate:'metal',hazard:'metal',metal:'metal',
+ grass:'soil',dirt:'soil',sand:'sand',snow:'sand',carpet:'cloth',fabric:'cloth',rubber:'rubber',plastic:'plastic',ice:'ice',glass:'ice'};
+export const IMPACT={
+ stone:(v,g,r)=>v.noise({f:2300*r,q:1.1,t:.03,g:.75*g}).tone({type:'triangle',f:820*r,f2:300,t:.035,g:.4*g}).sample('crumble',{g:.2*g,rate:1.5*r,lp:3200}),
+ chalk:(v,g,r)=>v.noise({type:'lowpass',f:2100*r,f2:500,t:.055,g:.75*g}).tone({type:'triangle',f:430*r,f2:210,t:.045,g:.35*g}).noise({type:'highpass',f:3500,t:.12,g:.06*g,delay:.02,a:.02}),
+ tile:(v,g,r)=>v.noise({type:'highpass',f:3000,t:.02,g:.5*g}).tone({f:1750*r,t:.07,g:.3*g}).tone({f:2870*r,t:.04,g:.16*g}).tone({type:'triangle',f:620*r,f2:320,t:.04,g:.3*g}),
+ wood:(v,g,r)=>v.noise({f:1300*r,t:.02,g:.5*g}).tone({type:'triangle',f:410*r,f2:290*r,t:.07,g:.5*g}).tone({f:690*r,t:.045,g:.25*g}).sample('wood',{g:.45*g,rate:1.35*r}),
+ metal:(v,g,r)=>v.noise({type:'highpass',f:3800,t:.015,g:.5*g}).tone({f:617*r,t:.3,g:.24*g}).tone({f:1021*r,t:.24,g:.2*g}).tone({f:1693*r,t:.17,g:.14*g}).tone({f:2911*r,t:.09,g:.08*g}).tone({type:'triangle',f:240*r,f2:170,t:.06,g:.35*g}),
+ soil:(v,g,r)=>v.noise({type:'lowpass',f:1150*r,f2:240,t:.075,g:.9*g}).tone({f:190*r,f2:80,t:.08,g:.5*g}).noise({f:2600*r,q:.6,t:.09,g:.12*g,delay:.025,a:.02}),
+ sand:(v,g,r)=>v.noise({type:'lowpass',f:2300*r,f2:420,t:.1,g:.6*g,a:.004}).tone({f:150*r,f2:75,t:.07,g:.4*g}).noise({type:'highpass',f:3600,t:.12,g:.09*g,delay:.02,a:.03}),
+ cloth:(v,g,r)=>v.noise({type:'lowpass',f:640*r,f2:200,t:.08,g:1*g}).tone({f:165*r,f2:85,t:.09,g:.55*g}),
+ rubber:(v,g,r)=>v.tone({f:205*r,f2:330*r,t:.09,g:.6*g}).noise({type:'lowpass',f:900,t:.03,g:.6*g}).tone({f:410*r,f2:300*r,t:.05,g:.15*g}),
+ plastic:(v,g,r)=>v.noise({f:1700*r,t:.018,g:.55*g}).tone({type:'triangle',f:520*r,f2:380*r,t:.06,g:.45*g}).tone({f:1180*r,t:.035,g:.2*g}),
+ ice:(v,g,r)=>v.noise({type:'highpass',f:4000,t:.018,g:.45*g}).tone({f:2050*r,t:.12,g:.2*g}).tone({f:3260*r,t:.08,g:.13*g}).sample('glass',{g:.32*g,rate:1.4*r}).tone({type:'triangle',f:480*r,f2:260,t:.04,g:.3*g})};
+for(const n in S)defSound('combat_'+n,S[n],{min:.03});      // others may use them: play('combat_shatter',{pos})
+// ---------------------------------------------------------------- what is this wall made of?
+// The level is scanned once: every triangle of a named surface drops samples into a 1 m grid, one slot per facing.
+let grid=new Map();const face=(x,y,z)=>{const a=Math.abs(x),b=Math.abs(y),c=Math.abs(z);return b>=a&&b>=c?(y>0?0:1):a>=c?(x>0?2:3):(z>0?4:5)};
+const key=(x,y,z,f)=>(((Math.floor(x)+512)*1024+Math.floor(z)+512)*256+Math.floor(y)+64)*6+f;
+const matName=m=>m?.name?.startsWith('surf_')?m.name.slice(5):m?.transparent?'glass':m?.metalness>.5?'metal':m?.emissiveIntensity>1.5?'glass':m?.clearcoat>0?'plastic':m?.roughness>.75?'plaster':'plastic';
+function scan(level){grid=new Map();const jobs=[];level?.root?.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.geometry?.attributes.position)jobs.push([o.geometry.index?o.geometry.toNonIndexed():o.geometry,o.matrixWorld.elements.slice(),matName(o.material)])});
+ const mine=grid;let i=0,at=0;const work=()=>{const t=performance.now();                      // 4 ms slices, so loading never stutters
+  while(i<jobs.length&&mine===grid){const[g,m,name]=jobs[i],p=g.attributes.position.array,X=k=>m[0]*p[k]+m[4]*p[k+1]+m[8]*p[k+2]+m[12],Y=k=>m[1]*p[k]+m[5]*p[k+1]+m[9]*p[k+2]+m[13],Z=k=>m[2]*p[k]+m[6]*p[k+1]+m[10]*p[k+2]+m[14];
+   for(;at+8<p.length;at+=9){const ax=X(at),ay=Y(at),az=Z(at),ux=X(at+3)-ax,uy=Y(at+3)-ay,uz=Z(at+3)-az,wx=X(at+6)-ax,wy=Y(at+6)-ay,wz=Z(at+6)-az;let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const A=Math.hypot(nx,ny,nz);if(A<.004)continue;nx/=A;ny/=A;nz/=A;
+    const f=face(nx,ny,nz),n=clamp(Math.ceil(Math.max(Math.hypot(ux,uy,uz),Math.hypot(wx,wy,wz),Math.hypot(ux-wx,uy-wy,uz-wz))/.7),1,120);
+    for(let a=0;a<n;a++)for(let b=0;b<n-a;b++){const s=(a+.33)/n,q=(b+.33)/n,K=key(ax+ux*s+wx*q-nx*.12,ay+uy*s+wy*q-ny*.12,az+uz*s+wz*q-nz*.12,f);if(A>.5||!mine.has(K))mine.set(K,name)}
+    if((at/9&255)===0&&performance.now()-t>4){at+=9;setTimeout(work,8);return}}
+   i++;at=0}};work()}
+/** Surface name ('stone','planks','grass',…, 'metal','plastic','glass') at a hit point, or null when unknown. Cheap: call it per impact. */
+export function surfaceAt(p,n){if(!p)return null;const x=n?.x||0,y=n?n.y:1,z=n?.z||0,f=face(x,y,z);
+ for(const[a,b,c]of NEAR){const m=grid.get(key(p.x-x*.12+a,p.y-y*.12+b,p.z-z*.12+c,f));if(m)return m}return null}
+const NEAR=[[0,0,0],[.5,0,0],[-.5,0,0],[0,0,.5],[0,0,-.5],[0,.6,0],[0,-.6,0]];
+bus.on('levelready',e=>scan(e.level));
+// ---------------------------------------------------------------- listeners
+const mine=a=>!!a&&a===G.me,weight=d=>HEAVY[d?.cls]??.5,isTick=k=>/burn|fire|frost|poison|tick|dot/.test(k||'');
+const chest=a=>({x:a.pos.x,y:a.pos.y+(a.height||1.6)*.6,z:a.pos.z});
+// One frame can bring eight pellets: gather them and play one sound with their total, right after the simulation step.
+let q=null;const later=()=>q||(queueMicrotask(flush),q={hits:new Map(),imp:new Map(),hurt:0,from:null});
+function flush(){const b=q;q=null;let best=null;for(const h of b.hits.values())if(!best||h.killed>best.killed||(h.killed===best.killed&&h.dmg>best.dmg))best=h;
+ if(best)confirm(best);for(const i of b.imp.values())impact(i);
+ if(b.hurt>.5)go('me',S.hurt,{arg:{dmg:b.hurt},pos:b.from,fall:.02,vol:.95,p:rand(.95,1.05),must:1,life:.7,gap:['hurt',.05]})}
+let lastHit=0,run=0;
+function confirm({v,dmg,head,killed}){const t=now();run=t-lastHit<.45?Math.min(run+.34,3):0;lastHit=t;if(!mix())return;                       // m: do not hollow out your own rocket's blast
+ if(killed){carve(t-boomT<.15?.35:1);go('conf',S.kill,{arg:{head},vol:.8,must:1,life:.7});return}
+ const m=t-boomT<.15?.3:1,low=v?1-clamp(v.hp/(v.maxHp||100),0,1):0,n=clamp(dmg/12,0,6)+low*2.2+run;                                      // harder hits, weaker targets and streaks all climb
+ carve((head?1:.75)*m);go('conf',S.hit,{arg:{n,head,k:clamp(dmg/70,0,1)},vol:head?.82:.74,p:rand(.992,1.008),must:1,life:.5,gap:['hit',.028]})}
+function impact({e,n}){const own=mine(e.a),d=e.def,x=ear(e.pos);if(!own&&x.d>28)return;if(d?.proj?.explode&&!e.melee)return;                       // blasts speak for themselves
+ const k=clamp(((d?.damage||20)*Math.sqrt(n))/75,.12,1);go('world',S.impact,{pos:e.pos,arg:{mat:e.mat||e.surface||surfaceAt(e.pos,e.normal)||'stone',k},vol:own?.95:.5,layers:own?9:3,p:rand(.94,1.06),life:.6,gap:own?['imp',.04]:['impO',.08]});}
+const fired=new WeakMap();
+function gun(e,vol=1){const d=e.def,a=e.a;if(!d?.fire||!a)return;const own=mine(a),t=now();if(t-(fired.get(a)||-9)<(own?.03:.075))return;fired.set(a,t);const w=weight(d);
+ if(own){if(toss){hush(toss);toss=null}if(e.last||e.empower)go('own',S.charged,{vol:.75,must:1,life:.6});go('own',d.fire,{vol,p:rand(.975,1.025),send:.05+.16*w,must:1,life:1.8});return}
+ const p=e.muzzle||e.pos||a.pos,x=ear(p);if(x.d>75)return;const near=x.d<14;if(!near&&live>30)return;                         // in a crowd the near guns win
+ go('world',d.fire,{pos:p,vol:.78*vol,p:rand(.95,1.05),layers:near?6:x.d<32?4:2,send:near?0:.12+.1*w,life:1.4,delay:Math.min(x.d/340,.12)})}
+bus.on('shot',e=>gun(e));
+bus.on('swing',e=>{const d=e.def,own=mine(e.a),w=d?.cls==='melee'?weight(d)+(d.melee?.style==='slam'?.4:0):.3;if(d?.cls==='melee')gun(e,.9);
+ go(own?'own':'world',S.swing,{pos:own?null:e.a&&chest(e.a),arg:{w:clamp(w,0,1),style:d?.melee?.style},vol:own?.75:.5,p:rand(.94,1.06),life:.6,must:own});if(own&&toss){hush(toss);toss=null}});
+bus.on('hit',e=>{const own=mine(e.a)&&!mine(e.v),b=later();
+ if(isTick(e.kind)){if(!e.killed){const near=e.v?.pos&&(mine(e.v)?null:chest(e.v)),frost=/frost/.test(e.kind);if(!frost)go(mine(e.v)?'me':'world',/poison/.test(e.kind)?S.poison:S.sizzle,{pos:near,vol:.7,life:.5,gap:['dot'+(e.v?.id||''),.16]});return}}
+ if(own){const h=b.hits.get(e.v)||{v:e.v,dmg:0,head:false,killed:false};h.dmg+=e.dmg||0;h.head||=!!e.head;h.killed||=!!e.killed;b.hits.set(e.v,h)}
+ if(e.melee||e.kind==='melee'){const w=e.def?.cls==='melee'?weight(e.def)+(e.def.melee?.style==='slam'?.4:0):.3;go(own?'own':'world',S.thwack,{pos:own?null:e.pos,arg:{w:clamp(w,0,1),head:e.head},vol:own?.95:.7,send:.1,must:own,life:.7,gap:own?['thw',.04]:null})}
+ if(mine(e.v)){b.hurt+=e.dmg||0;b.from=side(e)}});
+/** Where the pain came from, moved to arm's length so the pan is clear however far the shooter is. */
+function side(e){const v=e.v,s=e.a&&e.a!==v&&e.kind!=='explode'?e.a.pos:null,x=s?s.x-v.pos.x:-(e.dir?.x||0),z=s?s.z-v.pos.z:-(e.dir?.z||0),l=Math.hypot(x,z),c=G.camera?.position||v.pos;return l<.05?null:{x:c.x+x/l*2,y:c.y,z:c.z+z/l*2}}
+bus.on('ko',e=>{const p=e.pos||(e.v&&chest(e.v)),own=mine(e.a)&&!mine(e.v),frozen=e.v?.status?.frost>.3;
+ if(mine(e.v)){muffled=false;hush(toss);toss=null;go('me',S.death,{vol:.95,must:1,life:1.4});duck(.35,.7);return}
+ go(own?'own':'world',S.ko,{pos:own?null:p,arg:{big:own?1:.8},vol:own?.85:.75,delay:own?.012:0,p:rand(.94,1.07),send:.2,must:own,life:1.1});if(own)duck(.6,.25);
+ if(frozen)go('world',S.shatter,{pos:p,vol:.8,life:.9})});
+bus.on('explode',e=>{const r=e.r||3,x=ear(e.pos),near=clamp(1-x.d/28,0,1),P=e.def?.proj||{},el=P.pull?'void':P.frost?'frost':P.burn||P.kind==='flame'?'fire':P.sticky?'goo':null;if(!mix())return;if(e.wave){go('world',S.wave,{pos:e.pos,fall:.05,vol:.9,send:.2,life:1.2,must:1,gap:['wave',.05]});return}if(r>2&&x.d<30)boomT=now();
+ const v=go('world',S.boom,{pos:e.pos,arg:{r,near,el},fall:.055/clamp(r/4,.6,1.8),vol:clamp(.62+r*.07,.65,1.15),p:rand(.93,1.07),send:.22+.05*r*(1-near*.5),must:r>2.5,life:2.8,delay:Math.min(x.d/340,.16),gap:['boom'+(r>2.5?'':'s'),r>2.5?.035:.06]});
+ if(v&&r>2.5&&x.d<r*2.2){const k=clamp(1-x.d/(r*2.2),0,1);duck(1-.65*k,.35);if(k>.35)shock(k*clamp(r/6,.3,1))}});
+bus.on('impact',e=>{if(!e.pos)return;const m=later().imp,i=m.get(e.a);if(i)i.n++;else m.set(e.a,{e,n:1})});
+bus.on('bounce',e=>{if(e.pos&&ear(e.pos).d<30)go('world',S.bounce,{pos:e.pos,arg:{k:clamp((e.def?.damage||20)/80,0,1)},vol:.75,p:rand(.92,1.1),life:.5,gap:['bnc',.045]})});
+// a shot that passes close to your head
+bus.on('tracer',e=>{const c=G.camera?.position;if(!c||mine(e.a)||!e.from||!e.to||e.chain)return;const f=e.from,x=e.to.x-f.x,y=e.to.y-f.y,z=e.to.z-f.z,L=x*x+y*y+z*z,t=L?((c.x-f.x)*x+(c.y-f.y)*y+(c.z-f.z)*z)/L:0;if(t<=.05||t>=.98)return;
+ const p={x:f.x+x*t,y:f.y+y*t,z:f.z+z*t};if(Math.hypot(p.x-c.x,p.y-c.y,p.z-c.z)<2.2)go('world',S.whizz,{pos:p,vol:.8,p:rand(.85,1.2),life:.4,gap:['whz',.09]})});
+let toss=null;
+bus.on('reload',e=>{const d=e.a?.weapon?.def,t=e.time||d?.reload||1,w=weight(d);if(mine(e.a)){toss=go('own',S.whoosh,{arg:{t,w},vol:1.7,life:t+.4,must:1});if(d?.reloadSound){const r=go('own',d.reloadSound,{vol:.8,life:t+1,must:1}),a=toss;toss={g:{gain:{setTargetAtTime:(...k)=>{a?.g.gain.setTargetAtTime(...k);r?.g.gain.setTargetAtTime(...k)}}}}}}
+ else if(e.a&&ear(e.a.pos).d<9)go('world',S.whoosh,{pos:chest(e.a),arg:{t,w},vol:.45,life:t+.4})});
+bus.on('finalko',()=>{go('me',S.final,{vol:.75,send:.4,must:1,life:2.6});duck(.2,1.6)});
+bus.on('reloaded',e=>{const w=weight(e.a?.weapon?.def);if(mine(e.a)){hush(toss);toss=null;go('own',S.catch,{arg:{w},vol:e.instant?.6:.85,must:1,life:.7})}else if(e.a&&ear(e.a.pos).d<9)go('world',S.catch,{pos:chest(e.a),arg:{w},vol:.5,layers:4,life:.7})});
+bus.on('dry',e=>{if(mine(e.a))go('own',S.dry,{vol:1.2,must:1,life:.3,gap:['dry',.16]})});
+bus.on('equip',e=>{if(!mine(e.a))return;hush(toss);toss=null;if(G.phase==='play'||G.phase==='countdown')go('own',S.equip,{arg:{cls:e.def?.cls,w:weight(e.def)},vol:.7,p:rand(.97,1.03),must:1,life:.8,gap:['eq',.06]})});
+const up=new Map();let ring=0,ringT=0;
+bus.on('shield',e=>{const own=mine(e.a),o={pos:own?null:e.a&&chest(e.a),vol:own?.7:.5,life:.8,must:own},b=own?'own':'world';if(e.on){up.set(e.a,1);go(b,S.shieldUp,o)}else if(up.delete(e.a)&&e.a?.alive)go(b,e.broken?S.shatter:S.shieldDown,o)});
+bus.on('block',e=>{const own=mine(e.a),t=now(),pos=own?null:e.pos||(e.a&&chest(e.a));if(e.bubble){go(own?'me':'world',S.bubble,{pos,vol:.85,must:own,life:.5});return}
+ if(e.protect){if(own||mine(e.by)||ear(pos).d<12)go(mine(e.by)?'conf':'world',S.dud,{pos,vol:mine(e.by)?1.5:.7,life:.3,gap:['dud',.07]});return}
+ if(e.guard||e.parry){go(own?'conf':'world',S.clang,{pos,arg:{k:.6},vol:own?.7:.6,p:rand(.95,1.06),send:.12,must:own,life:.7,gap:['clg'+own,.05]});if(own)carve(.6);return}
+ if(own){ring=t-ringT<1.2?ring+1:0;ringT=t}go(own?'conf':'world',S.block,{pos,arg:{n:own?ring:2,k:clamp((e.dmg||30)/80,0,1)},vol:own?.62:.6,send:.15,must:own,life:1,gap:['blk'+own,.045]});if(own)carve(.6);else if(mine(e.by))go('conf',S.block,{arg:{n:0,k:.2},vol:.26,life:.8,gap:['blkBy',.08]})});
+// ---------------------------------------------------------------- things with no event: heartbeat, catching fire, freezing, motor whir
+let beat=0,motor=null;const was=new WeakMap();
+function whir(sp){const c=mx.c;if(!motor){if(sp<.02)return;const g=c.createGain(),lp=c.createBiquadFilter(),o=c.createOscillator(),o2=c.createOscillator();o.type='sawtooth';o2.type='triangle';lp.type='lowpass';lp.Q.value=2;g.gain.value=0;o.connect(lp);o2.connect(lp);lp.connect(g);g.connect(mx.own);o.start();o2.start();motor={g,lp,o,o2,idle:0}}
+ const n=c.currentTime,m=motor;m.g.gain.setTargetAtTime(sp*.15,n,.05);m.o.frequency.setTargetAtTime(48+sp*125,n,.07);m.o2.frequency.setTargetAtTime(150+sp*395,n,.07);m.lp.frequency.setTargetAtTime(300+sp*1100,n,.07);
+ m.idle=sp<.02?m.idle+1:0;if(m.idle>8){m.o.stop();m.o2.stop();m.g.disconnect();motor=null}}
+/** Runs 12 times a second by itself; also exported so a test can step it. */
+export function pulse(){if(!mix())return;const me=G.me,on=G.phase==='play'&&!G.paused;whir(on&&me?.alive&&me.weapon?.def?.spinup?me.weapon.spin||0:0);if(!on)return;const t=now();
+ for(const a of G.actors){const s=a.status;if(!s)continue;let w=was.get(a);if(!w)was.set(a,w={b:false,f:false});const b=a.alive&&s.burn>0,f=a.alive&&s.frost>.05,o={pos:mine(a)?null:chest(a),vol:mine(a)?.75:.65,life:1.1,must:mine(a),gap:['st'+a.id,.05]},c=mine(a)?'me':'world';
+  if(b&&!w.b)go(c,S.ignite,o);if(f&&!w.f)go(c,S.freeze,o);else if(w.f&&!f&&a.alive)go(c,S.shatter,{...o,arg:{k:.45}});w.b=b;w.f=f}
+ const hp=me?.alive?me.hp/(me.maxHp||100):1,low=hp<.3;if(low!==muffled){muffled=low;mx.worldL.frequency.setTargetAtTime(low?4200:18000,mx.c.currentTime,.25)}
+ if(low&&t>beat){beat=t+lerp(.56,.95,hp/.3);go('me',S.heart,{arg:{k:lerp(1,.65,hp/.3)},vol:.42,must:1,life:.6})}}
+if(typeof window!=='undefined')setInterval(pulse,80);

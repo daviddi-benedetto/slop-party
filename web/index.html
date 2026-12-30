@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Slop Party</title>
+<meta name="claude:search" content="Slop Party is a first-person party shooter played in the browser against bots: plush toy animals, 28 chunky toy weapons, wall runs and slides, and power-up cards that stack every time you are knocked out. Modes: Practice and Rounds. Mouse and keyboard, gamepad or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="./js/ui/style.css">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;color-scheme:light;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}#game{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;pointer-events:none}
+#boot{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#8fd0f5;color:#2e333d;font:400 26px "Lilita One",system-ui,sans-serif}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/examples/jsm/postprocessing/Pass.js":"./vendor/addons/Pass.js","postprocessing":"./vendor/postprocessing.js","n8ao":"./vendor/n8ao.js","three-mesh-bvh":"./vendor/three-mesh-bvh.js"}}</script></head>
+<body><canvas id="game"></canvas><div id="boot">Stuffing the toys</div><div id="ui"></div>
+<script type="module">import('./js/main.js').then(()=>{const t=setInterval(()=>{if(self.__ready){document.getElementById('boot').remove();clearInterval(t)}},50)}).catch(e=>{document.getElementById('boot').textContent='Could not start: '+e.message})</script></body></html>
