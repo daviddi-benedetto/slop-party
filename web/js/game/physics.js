@@ -8,7 +8,6 @@ const STEP=.37,      // tallest kerb you walk over (0.35 plus a hair)
  SNAP=.42,           // how far the ground may drop under a running foot before you are airborne
  WALK=.64,           // steepest floor: normal.y (50 degrees)
  SKIN=.02,           // walls this close still count as touched
- HEAD=.45,           // the top of the body that counts as a head shot
  RIM=[...Array(6)].map((_,i)=>[Math.cos(i*Math.PI/3)*.6,Math.sin(i*Math.PI/3)*.6]);
 const {abs,min,max,sqrt,hypot,exp,ceil}=Math,clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const ring=(n,f)=>{const a=Array.from({length:n},f);let i=0;return()=>a[i=(i+1)%n]};
@@ -23,28 +22,28 @@ const inside=(px,py,pz,k,uu,uv,vv,D)=>{const T=triT,pu=px*T[k+3]+py*T[k+4]+pz*T[
 
 export class World{
  constructor(geometry){this.n=0;this.cand=new Int32Array(1024);this.nc=0;const pos=geometry?.attributes?.position;if(!pos||!pos.count){console.warn('physics: this level has no collision');return}
-  const bvh=new MeshBVH(geometry,{strategy:SAH,maxLeafTris:4}),idx=geometry.index.array,n=this.n=idx.length/3,T=this.T=new Float64Array(n*9),N=this.N=new Float64Array(n*3);this.geometry=geometry;
+  const bvh=new MeshBVH(geometry,{strategy:SAH,maxLeafTris:4}),idx=geometry.index.array,n=this.n=idx.length/3,T=this.T=new Float64Array(n*9),N=this.N=new Float64Array(n*3),tag=geometry.userData.ghost,H=this.H=new Uint8Array(n);this.geometry=geometry;if(tag)for(let i=0;i<n;i++)H[i]=tag[idx[i*3]/3|0]||0;   // H = 1: an invisible map border
   this.roots=bvh._roots.map(b=>({f:new Float32Array(b),u:new Uint32Array(b),s:new Uint16Array(b)}));
   // triangles copied flat in tree order: corner, edge 1, edge 2; and the unit normal
   for(let i=0;i<n;i++){const a=idx[i*3],b=idx[i*3+1],c=idx[i*3+2],o=i*9,ax=pos.getX(a),ay=pos.getY(a),az=pos.getZ(a),ux=pos.getX(b)-ax,uy=pos.getY(b)-ay,uz=pos.getZ(b)-az,vx=pos.getX(c)-ax,vy=pos.getY(c)-ay,vz=pos.getZ(c)-az;
    T[o]=ax;T[o+1]=ay;T[o+2]=az;T[o+3]=ux;T[o+4]=uy;T[o+5]=uz;T[o+6]=vx;T[o+7]=vy;T[o+8]=vz;const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=hypot(x,y,z);if(l>1e-10){N[i*3]=x/l;N[i*3+1]=y/l;N[i*3+2]=z/l}}}
 
  // ---- rays --------------------------------------------------------------------------------------------------------
- /** Closest triangle along a unit direction, or -1; the distance goes to hitT. mode: 0 both sides, 1 only faces that look at the ray, 2 any hit will do. */
- cast(ox,oy,oz,dx,dy,dz,far,mode){let best=-1;hitT=far;if(!this.n)return-1;const T=this.T,N=this.N,ix=1/(dx||1e-20),iy=1/(dy||1e-20),iz=1/(dz||1e-20);
+ /** Closest triangle along a unit direction, or -1; the distance goes to hitT. mode: 0 both sides, 1 only faces that look at the ray, 2 any hit will do. seen: ignore invisible map borders. */
+ cast(ox,oy,oz,dx,dy,dz,far,mode,seen){let best=-1;hitT=far;if(!this.n)return-1;const T=this.T,N=this.N,H=this.H,ix=1/(dx||1e-20),iy=1/(dy||1e-20),iz=1/(dz||1e-20);
   for(const {f,u,s} of this.roots){let sp=0;stack[sp++]=0;
    while(sp){const o=stack[--sp];
     let a=(f[o]-ox)*ix,b=(f[o+3]-ox)*ix,t0=a<b?a:b,t1=a<b?b:a;a=(f[o+1]-oy)*iy;b=(f[o+4]-oy)*iy;t0=max(t0,a<b?a:b);t1=min(t1,a<b?b:a);a=(f[o+2]-oz)*iz;b=(f[o+5]-oz)*iz;t0=max(t0,a<b?a:b);t1=min(t1,a<b?b:a);
     if(t1<t0-1e-6||t1<0||t0>hitT)continue;
-    if(s[o*2+15]===0xffff){for(let i=u[o+6],e=i+s[o*2+14];i<e;i++){const n=i*3,dn=dx*N[n]+dy*N[n+1]+dz*N[n+2];if(mode===1?dn>-1e-9:abs(dn)<1e-9)continue;
+    if(s[o*2+15]===0xffff){for(let i=u[o+6],e=i+s[o*2+14];i<e;i++){if(seen&&H[i])continue;const n=i*3,dn=dx*N[n]+dy*N[n+1]+dz*N[n+2];if(mode===1?dn>-1e-9:abs(dn)<1e-9)continue;
       const k=i*9,rx=ox-T[k],ry=oy-T[k+1],rz=oz-T[k+2],t=-(rx*N[n]+ry*N[n+1]+rz*N[n+2])/dn;if(t<0||t>=hitT)continue;
       // inside the triangle? (barycentric, borders included so rays never slip through a seam)
       const px=rx+dx*t,py=ry+dy*t,pz=rz+dz*t,ux=T[k+3],uy=T[k+4],uz=T[k+5],vx=T[k+6],vy=T[k+7],vz=T[k+8],uu=ux*ux+uy*uy+uz*uz,uv=ux*vx+uy*vy+uz*vz,vv=vx*vx+vy*vy+vz*vz,pu=px*ux+py*uy+pz*uz,pv=px*vx+py*vy+pz*vz,D=uu*vv-uv*uv,g=(vv*pu-uv*pv)/D,h=(uu*pv-uv*pu)/D;
       if(g<-1e-6||h<-1e-6||g+h>1.000001)continue;hitT=t;best=i;if(mode===2)return i}}
     else{const l=o+8,r=u[o+6],ax=u[o+7];if((ax===0?dx:ax===1?dy:dz)>=0){stack[sp++]=r;stack[sp++]=l}else{stack[sp++]=l;stack[sp++]=r}}}}
   return best}
- /** First thing hit from o along the unit vector d: {point, normal (towards you), dist} or null. */
- ray(o,d,far=1e3){const i=this.cast(o.x,o.y,o.z,d.x,d.y,d.z,far,0);if(i<0)return null;const h=newHit(),N=this.N,k=i*3,s=d.x*N[k]+d.y*N[k+1]+d.z*N[k+2]>0?-1:1;h.dist=hitT;h.point.set(o.x+d.x*hitT,o.y+d.y*hitT,o.z+d.z*hitT);h.normal.set(N[k]*s,N[k+1]*s,N[k+2]*s);return h}
+ /** First thing hit from o along the unit vector d: {point, normal (towards you), dist} or null. solid: invisible map borders count too. */
+ ray(o,d,far=1e3,solid=false){const i=this.cast(o.x,o.y,o.z,d.x,d.y,d.z,far,0,!solid);if(i<0)return null;const h=newHit(),N=this.N,k=i*3,s=d.x*N[k]+d.y*N[k+1]+d.z*N[k+2]>0?-1:1;h.dist=hitT;h.point.set(o.x+d.x*hitT,o.y+d.y*hitT,o.z+d.z*hitT);h.normal.set(N[k]*s,N[k+1]*s,N[k+2]*s);return h}
  /** Is the line between two points free of walls? */
  los(a,b){const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=hypot(x,y,z);return l<.02||this.cast(a.x,a.y,a.z,x/l,y/l,z/l,l-.01,2)<0}
  /** Height of the first upward-facing surface at or just above y, going down; null over a void. normal: optional Vector3 to fill. */
@@ -52,13 +51,14 @@ export class World{
 
  // ---- actors ------------------------------------------------------------------------------------------------------
  /** First living actor along the unit vector d: a body capsule and a head ball. ignore: an actor, an array or a Set. radius fattens the shot. */
- actorRay(o,d,far=1e3,ignore=null,radius=0){let who=null,best=far,ball=false;const many=ignore&&(ignore.has||Array.isArray(ignore)),L=G.actors;
+ actorRay(o,d,far=1e3,ignore=null,radius=0){let who=null,best=far;const many=ignore&&(ignore.has||Array.isArray(ignore)),L=G.actors;
   for(let i=0;i<L.length;i++){const a=L[i];if(!a.alive||a===ignore||(many&&(ignore.has?ignore.has(a):ignore.includes(a))))continue;
    const s=a.scale||1,h=tall(a),r=a.radius,x=o.x-a.pos.x,y=o.y-a.pos.y,z=o.z-a.pos.z,R=hypot(r,h)+radius,m=clamp(-(x*d.x+(y-h/2)*d.y+z*d.z),0,best);
    if((x+d.x*m)**2+(y+d.y*m-h/2)**2+(z+d.z*m)**2>R*R)continue;       // nowhere near
-   let t=sphere(x,y-(h-.36*s),z,d,.38*s+radius);if(t<best){best=t;who=a;ball=true}
-   t=pill(x,y,z,d,r+radius,r,max(r,h-.36*s-r));if(t<best){best=t;who=a;ball=false}}
-  if(!who)return null;const h=newActorHit(),p=h.point.set(o.x+d.x*best,o.y+d.y*best,o.z+d.z*best),top=who.pos.y+tall(who);h.actor=who;h.dist=best;h.head=ball||p.y>top-HEAD*(who.scale||1);
+   let t=sphere(x,y-(h-.36*s),z,d,.38*s+radius);if(t<best){best=t;who=a}
+   t=pill(x,y,z,d,r+radius,r,max(r,h-.36*s-r));if(t<best){best=t;who=a}}
+  if(!who)return null;const h=newActorHit(),p=h.point.set(o.x+d.x*best,o.y+d.y*best,o.z+d.z*best),top=who.pos.y+tall(who);h.actor=who;h.dist=best;
+  {const s=who.scale||1,x=who.pos.x-o.x,y=top-.17*s-o.y,z=who.pos.z-o.z,m=x*d.x+y*d.y+z*d.z,q=.2*s+radius*.3;h.head=x*x+y*y+z*z-m*m<q*q}      // a head shot is aimed: the line must pass through the middle of the head, a graze is a body shot
   if(radius>0){const x=p.x-who.pos.x,z=p.z-who.pos.z,l=hypot(x,z),k=min(1,who.radius/(l||1));p.set(who.pos.x+x*k,clamp(p.y,who.pos.y,top),who.pos.z+z*k)}   // a fat shot still marks the body, not the air beside it
   return h}
  /** Living actors whose body touches the ball (pos, r). */
@@ -97,7 +97,7 @@ export class World{
   let ex=0,ez=0;if(!(a.dash?.t>0))for(const b of G.actors){if(b===a||!b.alive||abs(b.pos.y-y)>(b.pos.y>y?full:b.height)*.8)continue;const dx=x-b.pos.x,dz=z-b.pos.z,R=(r+b.radius)*.85,d2=dx*dx+dz*dz;if(d2>=R*R)continue;const d=sqrt(d2),w=min(5,(R-d)*8);if(d>.001){ex+=dx/d*w;ez+=dz/d*w}else{ex+=Math.cos(a.id*2.4)*w;ez+=Math.sin(a.id*2.4)*w}}
   const reach=hypot(v.x+ex,ground?0:v.y,v.z+ez)*dt,m=reach+r+.45;this.gather(x-m,y-reach-.5,z-m,x+m,y+reach+full+.6,z+m);
   // crouched and sliding bodies are lower; they only get back up where there is room
-  const low=min(a.height,full*.7),duck=a.crouch||a.slide?.on;let high=a.height;a.lowCeiling=false;if(duck||S.low){if(!this.fits(x,z,y+STEP+r,y+full-r,r*.9))a.lowCeiling=true;if(duck||a.lowCeiling)high=low}S.low=high<full;
+  const low=min(a.height,full*.7),duck=a.crouch||a.slide?.on;let high=a.height;a.lowCeiling=false;if(duck||S.low||ground){if(!this.fits(x,z,y+STEP+r,y+full-r,r*.9))a.lowCeiling=true;if(duck||a.lowCeiling)high=low}      // landed on a stall counter under its roof: duck, or you are wedged there for goodS.low=high<full;
   const step=clamp(high-2*r+.02,.05,STEP),lo=step+r,hi=max(lo,high-r),X=x,Y=y,Z=z,ivx=v.x,ivy=v.y,ivz=v.z;
   let wallScore=2,held=false;const n=clamp(ceil(reach/min(r*.5,.2)),1,64),h=dt/n;
   for(let i=0;i<n;i++){const x0=x,y0=y,z0=z;let planes=0,pushed=false;
@@ -107,7 +107,7 @@ export class World{
    for(let it=0;it<7;it++){let depth=0,bx=0,by=0,bz=0,px=0,pz=0,edgy=false;
     for(let c=0;c<this.nc;c++){const t=this.cand[c],d=this.touch(t,x,z,y+lo,y+hi,r+SKIN);if(d===Infinity)continue;const k=t*3,flush=nx*this.N[k]+ny*this.N[k+1]+nz*this.N[k+2]>.95;
      if(ground&&flush&&this.N[k+1]>=WALK)continue;                        // floor: the ground ray looks after it
-     if(it===0&&abs(ny)<WALK){const s=nx*ivx+ny*ivy+nz*ivz,q=s/(hypot(ivx,ivy,ivz)||1);if(q<wallScore){wallScore=q;S.wall.set(nx,ny,nz)}}
+     if(it===0&&abs(ny)<WALK){const s=nx*ivx+ny*ivy+nz*ivz,q=s/(hypot(ivx,ivy,ivz)||1);if(q<wallScore){wallScore=q;S.wall.set(nx,ny,nz);S.wall.ghost=this.H[t]}}
      if(r-d>depth){depth=r-d;bx=nx;by=ny;bz=nz;px=qx;pz=qz;edgy=!flush}}
     if(depth<1e-5)break;pushed=true;const fl=hypot(bx,bz);
     if(ground){if(fl<.2){                                                  // straight into a low ceiling: this way is shut

@@ -27,11 +27,11 @@ void main(){vec4 c=texture(t,u);vec3 col=film(c.rgb/max(c.a,.001));float g=dot(c
  s=s/16.*.46;h=min(h/16.*.55,vec3(.75));vec3 p=col*c.a+h*(1.-col*c.a);float a=c.a+(s*(1.-c.a));a=max(a,max(h.r,max(h.g,h.b)));o=vec4(p/max(a,.001),a);}`});
  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),dev);quad.frustumCulled=false;const qs=new THREE.Scene();qs.add(quad);
  return{r,scene,raw,out,qs,cam:new THREE.PerspectiveCamera(26,1,.5,30),flat:new THREE.Camera(),hold:new THREE.Group()}}
-const V=new THREE.Vector3(),M4=new THREE.Matrix4(),box=new THREE.Box3(),sph=new THREE.Sphere();
+const V=new THREE.Vector3(),M4=new THREE.Matrix4(),box=new THREE.Box3(),bit=new THREE.Box3(),sph=new THREE.Sphere();
 /** Aim the camera from dir, then stretch the lens so the toy exactly fills the frame. */
-function frame(S,o,dir,roll,fill){const{cam,hold,scene}=S;hold.clear();hold.position.set(0,0,0);hold.scale.setScalar(1);hold.add(o);scene.add(hold);hold.updateMatrixWorld(true);box.setFromObject(hold).getBoundingSphere(sph);const k=1/(sph.radius||1);hold.scale.setScalar(k);hold.position.copy(sph.center).multiplyScalar(-k);hold.updateMatrixWorld(true);
+function frame(S,o,dir,roll,fill){const{cam,hold,scene}=S;hold.clear();hold.position.set(0,0,0);hold.scale.setScalar(1);hold.add(o);scene.add(hold);hold.updateMatrixWorld(true);box.makeEmpty();hold.traverseVisible(m=>{if(!m.isMesh||m.isInstancedMesh)return;const g=m.geometry;g.boundingBox||g.computeBoundingBox();box.union(bit.copy(g.boundingBox).applyMatrix4(m.matrixWorld))});box.getBoundingSphere(sph);const k=1/(sph.radius||1);hold.scale.setScalar(k);hold.position.copy(sph.center).multiplyScalar(-k);hold.updateMatrixWorld(true);
  cam.position.set(...dir).normalize().multiplyScalar(5.2);cam.up.set(0,1,0);cam.lookAt(0,0,0);cam.rotateZ(roll);cam.updateMatrixWorld(true);cam.updateProjectionMatrix();
- let x0=9,x1=-9,y0=9,y1=-9;hold.traverse(m=>{const p=m.isMesh&&m.visible&&m.geometry.attributes.position;if(!p)return;M4.multiplyMatrices(cam.matrixWorldInverse,m.matrixWorld).premultiply(cam.projectionMatrix);const st=Math.max(1,p.count/500|0);for(let i=0;i<p.count;i+=st){V.fromBufferAttribute(p,i).applyMatrix4(M4);x0=Math.min(x0,V.x);x1=Math.max(x1,V.x);y0=Math.min(y0,V.y);y1=Math.max(y1,V.y)}});
+ let x0=9,x1=-9,y0=9,y1=-9;hold.traverseVisible(m=>{const p=m.isMesh&&!m.isInstancedMesh&&m.geometry.attributes.position;if(!p)return;M4.multiplyMatrices(cam.matrixWorldInverse,m.matrixWorld).premultiply(cam.projectionMatrix);const st=Math.max(1,p.count/500|0);for(let i=0;i<p.count;i+=st){V.fromBufferAttribute(p,i).applyMatrix4(M4);x0=Math.min(x0,V.x);x1=Math.max(x1,V.x);y0=Math.min(y0,V.y);y1=Math.max(y1,V.y)}});
  if(x1<=x0)return;const s=fill*2/Math.max(x1-x0,y1-y0);cam.projectionMatrix.premultiply(M4.makeScale(s,s,1).setPosition(-(x0+x1)/2*s,-(y0+y1)/2*s+.03,0));cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()}
 /** Take one photo. Leaves the renderer exactly as it found it: the game shares it. */
 function shoot(key){const r=G.renderer;if(!studio||studio.r!==r)studio=build(r);const S=studio,[kind,id]=key.split(':');let o,dir=[.42,.34,1],roll=0,fill=.84;
@@ -47,7 +47,7 @@ async function develop(key){let c=null;try{c=await shoot(key)}catch(e){console.w
 // One photo a frame when somebody is waiting for it; otherwise only while nobody is fighting, so a match never pays.
 function pump(){if(!queue.length){running=false;return}requestAnimationFrame(pump);if(!G.renderer)return;const urgent=wait.has(queue[0]),calm=G.phase==='menu'||G.phase==='loading'||G.paused;
  if(!urgent&&(!calm||++skip%3))return;const key=queue.shift();if(!pics.has(key))develop(key)}
-function want(key,now){const i=queue.indexOf(key);if(now){if(i>=0)queue.splice(i,1);let n=0;while(n<queue.length&&wait.has(queue[n]))n++;queue.splice(n,0,key)}else if(i<0)queue.push(key);if(!running){running=true;requestAnimationFrame(pump)}}
+function want(key,now){const i=queue.indexOf(key);if(now){if(i>=0){if(wait.get(key)?.length>1)return;queue.splice(i,1)}let n=0;while(n<queue.length&&wait.has(queue[n]))n++;queue.splice(n,0,key)}else if(i<0)queue.push(key);if(!running){running=true;requestAnimationFrame(pump)}}
 function image(key,px){const el=document.createElement('canvas');el.width=el.height=Math.min(px||OUT,OUT);el.className='toypic';const c=pics.get(key);if(c)paint(el,c);else{(wait.get(key)||wait.set(key,[]).get(key)).push(el);key[0]==='c'?loadArt().then(()=>want(key,true)):want(key,true)}return el}
 export const cardImage=(id,px)=>image('c:'+id,px),weaponImage=(id,px)=>image('w:'+id,px);
 /** Photograph everything ahead of time, a little at a time, while the player is in the menu. */

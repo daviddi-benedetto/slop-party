@@ -147,7 +147,7 @@ export class Engine{
   const r=this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,alpha:false});this.canvas=canvas;
   r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;      // only for scenes others draw straight to the screen (menu stage, card pictures)
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
-  const S=this.scene=new THREE.Scene();this.camera=new THREE.PerspectiveCamera(75,1,.05,900);this.camera.rotation.order='YXZ';S.add(this.camera);
+  const S=this.scene=new THREE.Scene();this.camera=new THREE.PerspectiveCamera(75,1,.03,900);this.camera.rotation.order='YXZ';S.add(this.camera);
   this.sunDir=new THREE.Vector3(.5,.6,.6).normalize();
   const light=(name)=>{const l=new THREE.DirectionalLight(0xffffff,0);l.name=name;l.castShadow=true;l.shadow.autoUpdate=false;l.shadow.needsUpdate=false;S.add(l,l.target);return l};
   this.sun=light('sun');this.sunLive=light('sunLive');this.skyLight=light('skyHeight');     // order matters: the shader uses them by number
@@ -223,8 +223,10 @@ export class Engine{
   const s=this.sunLive.shadow;if(s.mapSize.x!==q.live){s.mapSize.set(q.live,q.live);s.map?.dispose();s.map=null}this._bakeSun();this.renderer.autoClear=true}
  resize(){const c=this.canvas,w=Math.max(2,c.clientWidth||innerWidth),h=Math.max(2,c.clientHeight||innerHeight),user=clamp(+(G.settings?.resScale??G.settings?.resolution??G.settings?.renderScale??1)||1,.4,1.5),pr=Math.min(devicePixelRatio||1,this.q.dpr)*this.scale*user;
   const r=this.renderer;r.setPixelRatio(pr);r.setSize(w,h,false);this.composer.setSize(w,h,false);r.getDrawingBufferSize(_v2);this.mid.setSize(_v2.x,_v2.y);r.autoClear=true;this.camera.aspect=w/h;this.camera.updateProjectionMatrix()}
- /** Compile the materials of things that are not in the scene yet (weapons, effects), so their first appearance does not stutter. */
- prewarm(list){for(const o of list||[])try{this.renderer.compile(o,this.camera,this.scene)}catch(e){console.warn('prewarm',e.message)}}
+ /** Compile the materials of things that are hidden or not in the scene yet (weapons, effects), so their first appearance does not stutter.
+  *  Same target and tone mapping as the real picture, or three.js would build a different shader and compile again later. */
+ prewarm(list){const r=this.renderer,tm=r.toneMapping,rt=r.getRenderTarget();r.toneMapping=THREE.NoToneMapping;r.setRenderTarget(this.composer.inputBuffer);
+  for(const o of list||[])try{r.compile(o,this.camera,this.scene)}catch(e){console.warn('prewarm',e.message)}r.setRenderTarget(rt);r.toneMapping=tm}
  /** Holds the frame rate: first fewer pixels, then a lower tier; climbs back carefully. */
  _pace(){const t=performance.now(),ms=t-this._t;this._t=t;if(ms>250||document.hidden){this._slow=this._good=0;return}this.fps=damp(this.fps,1000/Math.max(ms,1),1.5,ms/1000);if(!this.autoScale||G.phase!=='play')return;
   const s=ms/1000;this._hold-=s;if(this._hold>0)return;

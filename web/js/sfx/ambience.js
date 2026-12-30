@@ -3,7 +3,7 @@
 import {Vector3} from 'three';
 import {bus,clamp,rand,pick,TAU} from '../util.js';
 import {G} from '../game/state.js';
-import {actx,volumes} from '../audio.js';
+import {actx,sfxBus} from '../audio.js';
 const LEVEL=1,AHEAD=.45,TICK=100;            // overall loudness; seconds scheduled ahead; ms between updates
 
 // ---------- synth: works on the live context and on offline ones ----------
@@ -145,7 +145,7 @@ class Scene{
   this.to(this.wild.gain,1-.85*clamp(this.fear*1.3,0,1),this.fear>.6?.12:1);
   const w=G.world,c=G.camera;if(w?.ray&&c&&!this.off){let h=0;pos.setFromMatrixPosition(c.matrixWorld);for(const u of UPS)try{if(w.ray(pos,ray.set(...u),14))h+=.25}catch{}this.cover+=((h>.6?1:h*.5)-this.cover)*.25}
   this.to(this.roof.frequency,18000*(1-this.cover)**2.6+850,.25);
-  const v=LEVEL*(volumes.master*volumes.sfx)**1.6*(1-this.cover*.35)*(G.paused?.25:1);if(Math.abs(v-this.level)>.004){this.level=v;this.to(this.out.gain,v,this.born?.25:.8);this.born=1}
+  const v=LEVEL*(1-this.cover*.35)*(G.paused?.25:1);if(Math.abs(v-this.level)>.004){this.level=v;this.to(this.out.gain,v,this.born?.25:.8);this.born=1}
   for(let i=this.spots.length;i--;){const q=this.spots[i];if(q.end<n&&!this.off){q.c.disconnect();q.wet?.disconnect();this.spots.splice(i,1)}else this.place(q,n)}
   this.def.acts.forEach((a,i)=>{if(this.next[i]>n+AHEAD)return;const t=Math.max(n+.02,this.next[i]);this.next[i]=t+rand(a[0],a[1])*(a[3]?1+this.fear:1);if(a[3]&&this.fear>.45)return;this.acting=a[3];a[2](this.s,this,t);this.acting=0})}
  boom(){const n=this.ctx.currentTime+(this.off||0);if(n<this.boomNext)return;this.boomNext=n+rand(5,8);this.def.boom(this.s,this,n)}
@@ -155,7 +155,7 @@ class Scene{
 /** Waits for the loops only; the crowd's shouts drop in when ready (all = wait for everything). */
 const bakes=async(ctx,id,all)=>{const o={},L=Object.entries(BAKES[id]||{}).map(([k,[d,f,w]])=>[w,()=>bake(k,ctx,d,f,w).then(b=>{o[k]=b})]);await Promise.all(L.filter(l=>l[0]).map(l=>l[1]()));const rest=(async()=>{for(const l of L)if(!l[0])await l[1]()})().catch(e=>console.warn('ambience '+id,e));if(all)await rest;return o};
 function sizeOf(level){const g=level?.collision;if(!g)return 24;g.boundingBox||g.computeBoundingBox();const b=g.boundingBox;return clamp(Math.min(b.max.x-b.min.x,b.max.z-b.min.z)/2,14,34)}
-async function start(ctx,id){starting=1;try{const B=await bakes(ctx,id);if(want===id&&!cur){cur=new Scene(ctx,ctx.destination,id,B);cur.size=sizeOf(G.level);cur.begin()}}catch(e){console.warn('ambience '+id,e);want=null}starting=0}
+async function start(ctx,id){starting=1;try{const B=await bakes(ctx,id);if(want===id&&!cur){cur=new Scene(ctx,sfxBus()||ctx.destination,id,B);cur.size=sizeOf(G.level);cur.begin()}}catch(e){console.warn('ambience '+id,e);want=null}starting=0}
 function tick(){if(want&&G.phase==='menu')stop();const ctx=actx();if(!want){clearInterval(timer);timer=0;return}if(!ctx||ctx.state!=='running')return;if(cur&&cur.id!==want){cur.end();cur=null}if(!cur){if(!starting)start(ctx,want);return}cur.update()}
 export function stop(){want=null;cur?.end();cur=null}
 bus.on('levelready',e=>{const m=e?.level?.map,id=m?.id||Object.keys(G.maps||{}).find(k=>G.maps[k]===m)||G.playOpts?.map;want=PLACES[id]?id:null;if(cur&&(cur.id!==want)){cur.end();cur=null}if(cur){cur.heat=cur.fear=0}if(!timer&&want)timer=setInterval(tick,TICK)});

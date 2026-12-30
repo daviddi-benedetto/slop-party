@@ -119,7 +119,7 @@ export function eyes(head,{x=.13,y=.06,z=-.3,r=.052,color=0x1a1512,white=false,l
   if(white)e.add(blob(mat(0xffffff,{rough:.18,clear:1}),0,0,.015,r*1.5,r*1.7,r*.8));
   else e.add(mesh(new THREE.TorusGeometry(1,.13,6,22),thread,0,0,-rz*.12,0,0,0,[rx,ry,r*1.1]));
   e.add(mesh(dome,eyeMat(color),0,0,-f,0,0,0,[rx,ry,rz]),spot(.33,.4,.27,.31),spot(-.36,-.38,.13,.14));open.add(e);
-  const lx=white?r*1.56:rx*1.16,ly=white?r*1.76:ry*1.14,lz=white?r*.9:rz*1.14,o=white?.012:0;l.add(mesh(ball(1,18),L,0,0,o,0,0,0,[lx,ly,lz]));
+  const lx=white?r*1.56:rx*1.16,ly=white?r*1.76:ry*1.14,lz=white?r*1.15:rz*1.14,o=white?.012:0;l.add(mesh(ball(1,18),L,0,0,o,0,0,0,[lx,ly,lz]));
   l.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-.86,-.5,0,.5,.86].map(u=>{const v=-.42+.3*u*u;return new THREE.Vector3(u*lx,v*ly,o-lz*sqrt(max(0,1-u*u-v*v))-.001)})),10,r*.1,5),thread));lids.add(l);
   for(const a of[-1,1])k.add(mesh(rbox(r*2.3,r*.5,.022,.011),thread,0,0,-r*.3,0,0,a*PI/4));ko.add(k)}
  const O=bake(open),K=bake(ko),D=bake(lids);K.visible=D.visible=false;head.add(O,K,D);return{open:O,ko:K,lids:D}}

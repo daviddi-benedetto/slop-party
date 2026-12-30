@@ -31,7 +31,7 @@ export async function play(o){G.phase='loading';const ban=M.ui.banners,md=G.maps
    const L=new Level();L.sky=md.sky||{};L.map=md;md.build(L);await tick();ban?.loading?.(.35);L.finish();G.level=L;G.map=md;ban?.loading?.(.5);await tick();
    G.world=new M.phys.World(L.collision);ban?.loading?.(.65);await tick();G.nav=M.nav?.buildNav(L,G.world);ban?.loading?.(.8);await tick();G.scene.add(L.root);M.shr?.buildSpots(L);G.engine.setLevel(L)}
   G.rig||=new M.cam.CameraRig();G.vm||=new M.vm.ViewModel();
-  G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.9);await tick();bus.emit('levelready',{level:G.level});step(1/60);G.engine.render(1/60);await tick();G.engine.render(1/60);ban?.loading?.(1);ban?.loaded?.();
+  G.mode=o.mode;G.playOpts=o;await M.mat.startMatch(o);ban?.loading?.(.9);await tick();bus.emit('levelready',{level:G.level});step(1/60);G.engine.prewarm([G.scene]);G.engine.render(1/60);await tick();G.engine.render(1/60);ban?.loading?.(1);ban?.loaded?.();
   if(G.phase==='loading')G.phase='play';M.snd['music/battle']?.start?.(Math.random()*2|0);if(!params.has('auto'))G.input.lock?.()}
  catch(e){console.error('play',e.stack||e);toMenu()}}
 export function toMenu(){G.phase='menu';G.paused=false;G.slow=1;M.mat?.clearMatch?.();M.snd['music/battle']?.stop?.();M.snd['music/menu']?.start?.();G.input.unlock?.();M.stage?.enterStage?.();M.ui.menu?.show?.()}
@@ -51,5 +51,5 @@ function tickFrame(real){safe('input',()=>G.input.update(real));
  if(!G.paused){for(const a of G.actors)safe('puppet',()=>a.puppet?.update(dt));safe('camera',()=>G.rig?.update(real));safe('vm',()=>G.vm?.update(dt));for(const f of M.fx)safe('fx',()=>f.update?.(dt))}
  const c=G.camera;if(c){setListener(c.position.x,c.position.y,c.position.z,c.rotation.order==='YXZ'?c.rotation.y:new THREE.Euler().setFromQuaternion(c.quaternion,'YXZ').y)}
  for(const k in M.ui)safe('ui '+k,()=>M.ui[k].update?.(real));safe('render',()=>G.engine.render(real))}
-self.__frame=tickFrame;self.G=G;self.M=M;self.bus=bus;
+self.__frame=tickFrame;self.M_play=play;self.G=G;self.M=M;self.bus=bus;
 boot().catch(e=>{console.error('boot',e.stack||e);self.__ready=1});

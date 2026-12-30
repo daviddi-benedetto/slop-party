@@ -15,6 +15,7 @@ const T={BEAT:.8,LEAD:.6,RESPAWN:3,PRACTICE:.8,DRAFT_IN:.7,AUTO:12,SOONEST:2.2,A
 const TASTE={Bear:['Giant','Beefy','Juggernaut','BrassKnuckles','Haymaker','Thorns'],Cat:['Backstab','GhostDash','DashMaster','QuickJab','Parry','Bloodthirst'],Bunny:['SpringLegs','DoubleJump','FeatherFall','GoombaStomp','SkyHunter','Tiny'],Fox:['WallRunner','SpeedDemon','SlideBoost','FastFeet','LuckyDraw','Homing'],
  Panda:['BubbleShield','LongGuard','HealingGuard','EchoGuard','VacuumGuard','ThickSkin'],Frog:['Bouncy','Ricochet','ToxicRounds','GroundSlam','Jetpack','DoubleJump'],Duck:['BuddyDrone','ExplosiveRounds','Deadeye','RadiantGuard','Marksman','ChainLightning'],Croc:['Rampage','Vampire','GlassCannon','Overdrive','BigBullets','HeavyHitter']};
 const v1=new Vector3(),v2=new Vector3(),v3=new Vector3();
+const gap=(a,b)=>Math.abs((a>>16)-(b>>16))+Math.abs((a>>8&255)-(b>>8&255))+Math.abs((a&255)-(b&255));
 const alive=a=>a.alive&&a.hp>0,rounds=()=>G.mode==='rounds';
 const newFun=()=>({longest:0,silly:0,melee:0,blast:0,heads:0,guns:{},best:0,wallrun:0,air:0,bounces:0,jumps:0,shots:0,hits:0,dealt:0,taken:0,blocks:0,falls:0,own:0,dmgBy:{},koBy:{},pads:0,dashes:0});
 
@@ -26,8 +27,8 @@ export async function startMatch(o={}){
  G.mode=mode;G.slow=1;G.paused=false;G.draft=null;
  const mt=G.match={target:mode==='rounds'?(o.target>0?o.target:10):0,time:0,leader:null,point:null,winner:null,difficulty:o.difficulty||'normal',table,draft:null,podium:null,awards:null,opts:o,_called:new Set(),_three:false,_cd:null,_over:-1,_done:false};
  // you first, then rivals: every animal and every colour appears once
- const myChar=CHARS.includes(o.char)?o.char:'Bear',mine=TEAMS[o.team]||TEAMS.find(t=>t.c===o.team)||(o.team>7?{name:'YOU',c:o.team}:TEAMS[0]);
- const chars=shuffle(CHARS.filter(c=>c!==myChar)),teams=TEAMS.filter(t=>t!==mine);
+ const myChar=CHARS.includes(o.char)?o.char:'Bear',near=TEAMS[o.team]||(o.team>7?TEAMS.reduce((p,q)=>gap(q.c,o.team)<gap(p.c,o.team)?q:p):TEAMS[0]),mine={name:near.name,c:o.team>7?o.team:near.c};   // the menu's shades differ a little: no rival may get your green
+ const chars=shuffle(CHARS.filter(c=>c!==myChar)),teams=TEAMS.filter(t=>t!==near);
  const list=[makeActor({isMe:true,name:o.name||'You',char:myChar,team:mine.c,teamName:mine.name})];
  for(let i=0;i<n;i++){const c=chars[i%chars.length],t=teams[i%teams.length];list.push(makeActor({name:G.chars?.[c]?.name||NAMES[c],char:c,team:t.c,teamName:t.name}))}
  for(const a of list){a.gun=START;a.fun=newFun();a._m={dead:-1,wait:0,hand:null,handAt:0,pickAt:-1,picked:false,nemesis:null,hitBy:null,hitT:-99,koT:-99,chain:0,lost:0,wx:0,wz:0,card:null,brain:null}}
@@ -143,7 +144,7 @@ export function place(a,first){const S=G.level?.spawns?.length?G.level.spawns:[{
  if(a._m)a._m.spawn=best;let y=best.y;try{const g=W?.ground?.(best.x,best.y+1,best.z);if(g!=null&&Math.abs(g-y)<2)y=g}catch{}
  a.pos.set(best.x,y+.02,best.z);a.pitch=0;a.yaw=face(a,best.yaw||0)}
 const sees=(W,p,q)=>{try{return W?.los?!!W.los(p,q):false}catch{return false}};
-const free=(p,yaw,max)=>{try{v3.set(-Math.sin(yaw),0,-Math.cos(yaw));const h=G.world?.ray?.(p,v3,max);return h?h.dist:max}catch{return max}};
+const free=(p,yaw,max)=>{try{v3.set(-Math.sin(yaw),0,-Math.cos(yaw));const h=G.world?.ray?.(p,v3,max,true);return h?h.dist:max}catch{return max}};
 /** The best way to look from here: far view first, then the map maker's own direction and the way to the nearest rival. */
 function face(a,yaw0){const p=v1.set(a.pos.x,a.pos.y+1.3,a.pos.z);let foe=null,fd=1e9;for(const b of G.actors)if(b!==a&&b.alive){const d=b.pos.distanceToSquared(a.pos);if(d<fd){fd=d;foe=b}}
  const fy=foe?Math.atan2(-(foe.pos.x-a.pos.x),-(foe.pos.z-a.pos.z)):yaw0;let best=yaw0,top=-1e9;
