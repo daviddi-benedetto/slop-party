@@ -490,5 +490,6 @@ words15:{a:'Duck',f:[0x54a14a,0xe2f4e0,0x2c5926],t:0xe2dd36,bg:[0x6e35a0,0xa163d
 ending14:{a:'Cat',f:[0x658240,0xebf4e0,0x435926],t:0x36c2e2,bg:[0x35a041,0x63d871,'bars'],hat:['crown',0xdf431f,0xaea8ef],face:[['lash']],toy:['trophy'],look:'strict',yaw:-0.10,tilt:0.03},
 wishes14:{a:'Elephant',f:[0x6d52cb,0xe4e0f4,0x312659],t:0x3639e2,bg:[0xa0353e,0xd8636e,'hill'],hat:['bow',0xdfdb1f,0xe7a8ef],face:[['mous',0x3034e8]],toy:['clipboard'],look:'up',yaw:-0.15,tilt:-0.04},
 dof16:{a:'Cat',f:[0xc9b7a0,0xf6efe4,0x6a5848],t:0xe8772e,bg:[0x16223a,0xf0953a,'dots'],hat:['wool',0xe8772e,0xffe0b0],face:[['loupe']],toy:['bulb'],look:'wink',yaw:0.12,tilt:-0.06},
+freeze16:{a:'Penguin',f:[0x3d6f9e,0xeaf6ff,0x1f3c5a],t:0xef4b3f,bg:[0x9fd8f7,0xe6f6ff,'rays'],hat:['hard',0xef4b3f,1],face:[['square',0xffffff]],toy:['snow'],look:'strict',yaw:-0.14,tilt:0.05},
 feedrelay10:{a:'Frog',f:[0xc885ae,0xf4e0ec,0x592645],t:0xe24236,bg:[0xa0355e,0xd86390,'dots'],hat:['mail',0x1fd0df,0xefeda8],face:[['three']],toy:['envelope'],look:'sly',yaw:0.13,tilt:-0.13},
 };
