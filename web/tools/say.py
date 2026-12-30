@@ -1,5 +1,7 @@
 import sys,time,json,os,fcntl
-a=sys.argv[1:];i=a.pop(0);pic=re=None;d=False
+a=sys.argv[1:];i=a.pop(0) if a else '';
+if i.startswith('-') or not a or i not in json.load(open('.swarm/people.json')): sys.exit('tools/say.sh <agent-id> [--pic f.jpg] [--re N] [done] "text"   (nothing was posted)')
+pic=re=None;d=False
 while a and a[0] in('--pic','--re','done') and len(a)>1:
   k=a.pop(0)
   if k=='done': d=True
